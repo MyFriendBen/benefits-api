@@ -3,7 +3,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("programs", "0205_add_lawful_health_care_legal_statuses"),
+        ("programs", "0216_alter_program_year"),
     ]
     operations = [
         migrations.AlterField(
