@@ -1231,7 +1231,8 @@ class ExpiryTest(InboundMixin, TestCase):
 
     def test_a_number_whose_conversation_already_ended_gets_the_reentry_reply(self) -> None:
         for status in (AssistantConversationStatus.EXPIRED, AssistantConversationStatus.CLOSED):
-            with self.subTest(status=status):
+            # The value, not the enum: pytest 9 sends subtest params between xdist workers.
+            with self.subTest(status=status.value):
                 self.create.reset_mock()
                 BenjiSmsStrangerReply.objects.all().delete()
                 BenjiSmsDelivery.objects.all().delete()
