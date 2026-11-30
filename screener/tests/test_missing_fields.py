@@ -12,7 +12,7 @@ from unittest.mock import MagicMock
 from django.test import SimpleTestCase, TestCase
 
 from programs.programs.testing_fixtures.households import add_expense, add_income, add_member, make_screen
-from programs.programs.white_labels.co.tabor.calculator import Tabor
+from programs.programs.white_labels.federal.wic.calculator import FederalWic
 from programs.util import Dependencies, MalformedValue
 from screener.models import Expense, IncomeStream
 
@@ -156,9 +156,9 @@ class TestBlankIncomeTypeIsNotUnearned(TestCase):
         self.assertEqual(self.member.calc_gross_income("monthly", ["all"]), 1_200)
 
 
-class TestTaborGatesOnIncome(TestCase):
-    def test_hourly_income_without_hours_gates_tabor(self) -> None:
-        """TABOR sums every income stream, so an hourly row with no hours has to gate it
+class TestAllIncomeCalculatorGatesOnIncome(TestCase):
+    def test_hourly_income_without_hours_gates_federal_wic(self) -> None:
+        """Federal WIC sums every income stream, so an hourly row with no hours has to gate it
         rather than raise TypeError inside `_hour_to_month`."""
         screen = make_screen(household_size=1)
         member = add_member(screen, age=30)
@@ -166,6 +166,6 @@ class TestTaborGatesOnIncome(TestCase):
         income.hours_worked = None
         income.save()
 
-        calculator = Tabor(screen, MagicMock(), {}, screen.missing_fields())
+        calculator = FederalWic(screen, MagicMock(), {}, screen.missing_fields())
 
         self.assertFalse(calculator.can_calc())
