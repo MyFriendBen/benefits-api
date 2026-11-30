@@ -1286,6 +1286,31 @@ class TurnTest(InboundMixin, TestCase):
         self.enqueue_media_deletion.assert_not_called()
         self.assertFalse(BenjiSmsDelivery.objects.exists())
 
+    def test_a_text_overtaken_by_stop_and_start_while_handled_is_not_queued(self) -> None:
+        """A STOP and then a START land while this text (an ordinary one, or a "yes" that
+        carried on as one) is past its revocation check but not yet recorded: the later
+        STOP stands for it, so it is not answered in the conversation the START resumed."""
+        binding = self.bind()
+        original = BenjiSmsBinding.record_inbound
+        keyword_sids = iter(f"SM{n:032x}" for n in range(0xA0, 0xB0))
+
+        def stop_and_start_meanwhile(self_: BenjiSmsBinding, *args: Any, **kwargs: Any) -> bool:
+            result = original(self_, *args, **kwargs)
+            phone = BenjiSmsPhone.objects.get()
+            phone.revoke(inbound_sid=next(keyword_sids))
+            phone.clear_revocation(inbound_sid=next(keyword_sids))
+            return result
+
+        for body, text_sid in (("what is snap", SID), ("yes", "SM" + "e" * 32)):
+            with self.subTest(body=body):
+                with patch.object(BenjiSmsBinding, "record_inbound", stop_and_start_meanwhile):
+                    self.assert_acknowledged(self.post(body, sid=text_sid))
+
+                self.enqueue_turn.assert_not_called()
+                self.create.assert_not_called()
+                self.assertEqual(BenjiSmsInboundReceipt.objects.get(inbound_sid=text_sid).outcome, "revoked")
+                self.assertEqual(BenjiSmsBinding.objects.get(pk=binding.pk).status, AssistantConversationStatus.ACTIVE)
+
     def test_it_records_the_inbound_time(self) -> None:
         binding = self.bind()
         self.assertIsNone(binding.last_inbound_at)

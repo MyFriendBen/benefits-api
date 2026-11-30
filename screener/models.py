@@ -1778,14 +1778,27 @@ class BenjiSmsInboundReceiptManager(models.Manager):
         recorded its decision first: the caller follows that one, never its own.
 
         Overwrites only the placeholder `clear_revocation` wrote for a "yes" that changed
-        nothing and then carried on as an ordinary answer; creates one for any other
-        text, and the first record of a SID is final.
+        nothing and then carried on as an ordinary answer, or the text's `pending`
+        arrival; creates one for any other text, and the first record of a SID is final.
+
+        Under the phone's row lock, like STOP and START: if a STOP arrived after this
+        text, the text is recorded as `revoked` instead, even if a START has lifted the
+        STOP since. A text still being handled when STOP (and START) land is never
+        answered after them.
         """
-        updated = self.filter(inbound_sid=inbound_sid, outcome__in=[BENJI_SMS_START_IGNORED, BENJI_SMS_PENDING]).update(
-            outcome=outcome, conversation_id=conversation_id
-        )
-        if not updated:
-            self.record(phone, inbound_sid, outcome, conversation_id=conversation_id)
+        with transaction.atomic():
+            BenjiSmsPhone.objects.select_for_update().filter(pk=phone.pk).exists()
+            placeholder = self.filter(
+                inbound_sid=inbound_sid, outcome__in=[BENJI_SMS_START_IGNORED, BENJI_SMS_PENDING]
+            ).first()
+            if placeholder is None:
+                self.record(phone, inbound_sid, outcome, conversation_id=conversation_id)
+            else:
+                if BenjiSmsInboundReceipt.objects.filter(
+                    phone_id=phone.pk, outcome=BENJI_SMS_STOPPED, created_at__gt=placeholder.created_at
+                ).exists():
+                    outcome, conversation_id = BenjiSmsOutcome.REVOKED.value, None
+                self.filter(pk=placeholder.pk).update(outcome=outcome, conversation_id=conversation_id)
         return self.get(inbound_sid=inbound_sid)
 
     def purge_expired(self, now: Optional[datetime] = None) -> int:

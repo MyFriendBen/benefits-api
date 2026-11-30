@@ -172,7 +172,11 @@ fallback URL after that.
   final as `start_ignored` and never becomes a turn. A turn or a picture reply is redone only in the
   conversation it was first meant for, and only if that white label's channel is still
   on; if that conversation has been deleted, nothing is redone. When two posts of one
-  text race, the first decision recorded is the one both follow. If the first post failed before its
+  text race, the first decision recorded is the one both follow. Every decision is
+  recorded under the phone's row lock, like STOP and START, and a text that a STOP
+  arrived after is recorded as `revoked` instead, even if a START has lifted the STOP
+  since: a text still being handled when STOP (and START) land is never answered after
+  them. If the first post failed before its
   decision was recorded (a crash mid-request), the replay decides afresh, knowing when
   the text first arrived (each text's arrival is noted first, as a `pending` receipt):
   a START retried after a crash never undoes a STOP that arrived after it, even one

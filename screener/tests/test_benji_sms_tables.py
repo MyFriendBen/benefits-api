@@ -11,9 +11,9 @@ import importlib
 import threading
 import time
 import uuid
-from unittest.mock import patch
 from collections.abc import Callable
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.contrib.admin.sites import AdminSite
 from django.db import IntegrityError, connection, transaction
@@ -975,6 +975,28 @@ class TestRevokeAndStart(TestCase):
         self.phone.revoke(inbound_sid=stop1)
         self.assertIsNone(BenjiSmsPhone.objects.get().revoked_at)
         self.assertEqual(self.statuses(), ("active", "active"))
+
+    def test_a_text_decided_after_a_later_stop_is_recorded_as_revoked(self) -> None:
+        """A text still being handled when a STOP and a START land: the STOP stands for it."""
+        text, stop, start = sid(5), sid(6), sid(7)
+        BenjiSmsInboundReceipt.objects.arrive(self.phone, text)
+        self.phone.revoke(inbound_sid=stop)
+        self.phone.clear_revocation(inbound_sid=start)
+
+        receipt = BenjiSmsInboundReceipt.objects.decide(self.phone, text, "queued", uuid.uuid4())
+
+        self.assertEqual((receipt.outcome, receipt.conversation_id), ("revoked", None))
+
+    def test_a_text_decided_before_any_stop_keeps_its_decision(self) -> None:
+        text, stop = sid(5), sid(6)
+        self.phone.revoke(inbound_sid=stop)
+        self.phone.clear_revocation(inbound_sid=sid(7))
+        BenjiSmsInboundReceipt.objects.arrive(self.phone, text)
+        conversation_id = uuid.uuid4()
+
+        receipt = BenjiSmsInboundReceipt.objects.decide(self.phone, text, "queued", conversation_id)
+
+        self.assertEqual((receipt.outcome, receipt.conversation_id), ("queued", conversation_id))
 
     def test_finalizing_an_overtaken_yes_leaves_a_decision_another_post_recorded(self) -> None:
         """A plain "yes" left at the placeholder, then a STOP. If a racing post of the yes
