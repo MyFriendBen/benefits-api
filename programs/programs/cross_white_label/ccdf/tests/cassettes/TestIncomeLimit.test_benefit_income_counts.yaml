@@ -16,7 +16,7 @@ interactions:
       {"family": {"members": ["73021", "73022"]}}, "households": {"household": {"members":
       ["73021", "73022"], "state_code": {"2026": "MA"}}}, "spm_units": {"spm_unit":
       {"members": ["73021", "73022"], "spm_unit_assets": {"2026": 0}, "ma_ccfa_eligible":
-      {"2026": null}}}, "marital_units": {}}, "version": "2.145.6"}'
+      {"2026": null}}}, "marital_units": {}}, "version": "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -51,11 +51,11 @@ interactions:
         "73022"]}}, "households": {"household": {"members": ["73021", "73022"], "state_code":
         {"2026": "MA"}}}, "spm_units": {"spm_unit": {"members": ["73021", "73022"],
         "spm_unit_assets": {"2026": 0}, "ma_ccfa_eligible": {"2026": false}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.145.6", "data_version": null,
+        {}}, "policyengine_bundle": {"model_version": "2.153.8", "data_version": null,
         "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
       Content-Length:
       - '1475'
       access-control-allow-origin:
@@ -63,15 +63,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Mon, 30 Nov 2026 20:03:31 GMT
+      - Mon, 30 Nov 2026 20:22:51 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-13801ae6fd9e2c52466c927fda137490-b0a6be47a8c77e2a-00
+      - 00-d74fb074e2eff78f403938b41698f7d9-fa320078bd487e99-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 13801ae6fd9e2c52466c927fda137490
+      - d74fb074e2eff78f403938b41698f7d9;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -79,9 +79,9 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - d1eb4fb6-6046-46ef-b4f2-0944c253d987
+      - 9118804c-c13a-4c2e-b957-ba2953a47492
       x-policyengine-route-channel:
-      - current
+      - frontier
     status:
       code: 200
       message: OK

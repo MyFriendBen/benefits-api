@@ -16,7 +16,7 @@ interactions:
       {"family": {"members": ["73061", "73062"]}}, "households": {"household": {"members":
       ["73061", "73062"], "state_code": {"2026": "MA"}}}, "spm_units": {"spm_unit":
       {"members": ["73061", "73062"], "spm_unit_assets": {"2026": 0}, "ma_ccfa_eligible":
-      {"2026": null}}}, "marital_units": {}}, "version": "2.145.6"}'
+      {"2026": null}}}, "marital_units": {}}, "version": "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -51,11 +51,11 @@ interactions:
         "73062"]}}, "households": {"household": {"members": ["73061", "73062"], "state_code":
         {"2026": "MA"}}}, "spm_units": {"spm_unit": {"members": ["73061", "73062"],
         "spm_unit_assets": {"2026": 0}, "ma_ccfa_eligible": {"2026": true}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.145.6", "data_version": null,
+        {}}, "policyengine_bundle": {"model_version": "2.153.8", "data_version": null,
         "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      - h3=":443"; ma=2592000
       Content-Length:
       - '1470'
       access-control-allow-origin:
@@ -63,15 +63,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Mon, 30 Nov 2026 20:03:40 GMT
+      - Mon, 30 Nov 2026 20:23:01 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-0d1c03da207f65220098c887b4358b78-c044a4b8fa6f20fb-01
+      - 00-adefa9e4720d5f4202d2d263786e3c54-5b305b8af4e49f18-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 0d1c03da207f65220098c887b4358b78;o=1
+      - adefa9e4720d5f4202d2d263786e3c54;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -79,9 +79,9 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 0158753c-f31d-4c3e-bb53-b2e4ff73b9e6
+      - d68d6991-8ffc-42d7-95a9-d8410869cbae
       x-policyengine-route-channel:
-      - current
+      - frontier
     status:
       code: 200
       message: OK

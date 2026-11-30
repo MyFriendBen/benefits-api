@@ -29,7 +29,7 @@ interactions:
       ["1101", "1102", "1103"], "tanf": {"2026": null}, "receives_tanf": {"2026":
       false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap": {"2026":
       false}, "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units": {"1101-1102":
-      {"members": ["1101", "1102"]}}}, "version": "2.145.6"}'
+      {"members": ["1101", "1102"]}}}, "version": "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -77,10 +77,10 @@ interactions:
         {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap":
         {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units":
         {"1101-1102": {"members": ["1101", "1102"]}}}, "policyengine_bundle": {"model_version":
-        "2.145.6", "data_version": null, "dataset": null}}'
+        "2.153.8", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      - h3=":443"; ma=2592000
       Content-Length:
       - '2536'
       access-control-allow-origin:
@@ -88,15 +88,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Mon, 30 Nov 2026 20:05:20 GMT
+      - Mon, 30 Nov 2026 20:24:41 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-bfbdb3e536bcaa2d6379277c3ab5af3b-22bad4e7e134ce45-00
+      - 00-fd249883855e27703c0cc6b760f998c0-b00716d0e52a6289-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - bfbdb3e536bcaa2d6379277c3ab5af3b
+      - fd249883855e27703c0cc6b760f998c0
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -104,9 +104,9 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 03552308-633c-450b-ab5a-2f0dcc53933a
+      - b685d2aa-8bfd-4d69-9243-53c7a402d985
       x-policyengine-route-channel:
-      - current
+      - frontier
     status:
       code: 200
       message: OK

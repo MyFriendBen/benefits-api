@@ -33,7 +33,7 @@ interactions:
       false}, "heating_cooling_expense": {"2026": 0.0}, "childcare_expenses": {"2026":
       0.0}, "water_expense": {"2026": 0.0}, "phone_expense": {"2026": 0.0}, "homeowners_association_fees":
       {"2026": 0.0}, "homeowners_insurance": {"2026": 0.0}, "snap_if_takes_up": {"2026-01":
-      null}}}, "marital_units": {}}, "version": "2.145.6"}'
+      null}}}, "marital_units": {}}, "version": "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -85,11 +85,11 @@ interactions:
         {"2026": 0.0}, "childcare_expenses": {"2026": 0.0}, "water_expense": {"2026":
         0.0}, "phone_expense": {"2026": 0.0}, "homeowners_association_fees": {"2026":
         0.0}, "homeowners_insurance": {"2026": 0.0}, "snap_if_takes_up": {"2026-01":
-        487.0}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.145.6",
+        487.0}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.153.8",
         "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
       Content-Length:
       - '3061'
       access-control-allow-origin:
@@ -97,15 +97,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Mon, 30 Nov 2026 20:11:32 GMT
+      - Mon, 30 Nov 2026 20:31:31 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-df56f3566181cd5085f20053c646f5a5-624ac212fb8a569e-00
+      - 00-610790929409a630929725d59ce61597-cf37b0b20b3ed3b5-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - df56f3566181cd5085f20053c646f5a5
+      - 610790929409a630929725d59ce61597;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -113,9 +113,9 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - c8836e06-9594-44a3-b494-9d2892e7d12c
+      - 6cbd4894-e3d6-4359-9be5-d390f7f2bfc0
       x-policyengine-route-channel:
-      - current
+      - frontier
     status:
       code: 200
       message: OK

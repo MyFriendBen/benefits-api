@@ -15,7 +15,7 @@ interactions:
       "WYANDOTTE_COUNTY_KS"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf":
       {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
-      {"2026": false}}}, "marital_units": {}}, "version": "2.145.6"}'
+      {"2026": false}}}, "marital_units": {}}, "version": "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -49,7 +49,7 @@ interactions:
         {"members": ["1"], "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false},
         "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap": {"2026": false},
         "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units": {}}, "policyengine_bundle":
-        {"model_version": "2.145.6", "data_version": null, "dataset": null}}'
+        {"model_version": "2.153.8", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
@@ -60,15 +60,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Mon, 30 Nov 2026 20:03:18 GMT
+      - Mon, 30 Nov 2026 20:22:37 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-2015f0bf5515df831afbe0e1abf1ab8d-7eb2d39791a213d2-00
+      - 00-8b6f1fc06bbf7e93a502bb9e0c3fa662-aec7337c0ac3a42c-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 2015f0bf5515df831afbe0e1abf1ab8d
+      - 8b6f1fc06bbf7e93a502bb9e0c3fa662
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -76,9 +76,9 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 59a60a07-d970-40d2-b14f-f6677489ca56
+      - 91c61823-02e1-4c39-ab5b-88278be76c18
       x-policyengine-route-channel:
-      - current
+      - frontier
     status:
       code: 200
       message: OK

@@ -14,7 +14,7 @@ interactions:
       "state_code": {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["1"],
       "tanf": {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
-      {"2026": false}}}, "marital_units": {}}, "version": "2.145.6"}'
+      {"2026": false}}}, "marital_units": {}}, "version": "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -47,11 +47,11 @@ interactions:
         {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026":
         0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
         false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
-        false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.145.6",
+        false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.153.8",
         "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      - h3=":443"; ma=2592000
       Content-Length:
       - '1325'
       access-control-allow-origin:
@@ -59,15 +59,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Mon, 30 Nov 2026 20:06:09 GMT
+      - Mon, 30 Nov 2026 20:25:47 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-c5f5c17a3dc30028435347d5f757ce07-868bbd0bdd74c4fa-00
+      - 00-4e3f96ee21a4ea9587ca2957edf48c7e-b66e30c53d95db9e-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - c5f5c17a3dc30028435347d5f757ce07
+      - 4e3f96ee21a4ea9587ca2957edf48c7e
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -75,9 +75,9 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 74e951e6-d413-46fa-b70d-66c706974e9f
+      - 4139b6d6-c8a4-415d-9c34-a987e4b571bc
       x-policyengine-route-channel:
-      - current
+      - frontier
     status:
       code: 200
       message: OK

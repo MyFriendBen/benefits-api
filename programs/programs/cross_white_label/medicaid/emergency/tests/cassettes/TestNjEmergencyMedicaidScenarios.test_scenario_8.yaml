@@ -14,7 +14,7 @@ interactions:
       "NJ"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026": null},
       "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false},
       "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}},
-      "marital_units": {}}, "version": "2.145.6"}'
+      "marital_units": {}}, "version": "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -47,7 +47,7 @@ interactions:
         {"2026": "NJ"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026":
         0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
         false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
-        false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.145.6",
+        false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.153.8",
         "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
@@ -59,15 +59,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Mon, 30 Nov 2026 20:06:05 GMT
+      - Mon, 30 Nov 2026 20:25:33 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-54c0a12ff7c91fd7d2829285674523c4-0cd38ec13f209ceb-00
+      - 00-1831b4df0435cf423ade000baa67c74f-3866289f8ce20d03-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 54c0a12ff7c91fd7d2829285674523c4
+      - 1831b4df0435cf423ade000baa67c74f
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -75,9 +75,9 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 66b248b6-38f0-4ecf-9a99-9be74e9fb014
+      - cdf563e2-41a0-4f2e-bde5-be31fa7f0d69
       x-policyengine-route-channel:
-      - current
+      - frontier
     status:
       code: 200
       message: OK

@@ -5,7 +5,7 @@ interactions:
       {"family": {"members": ["1201"]}}, "households": {"household": {"members": ["1201"],
       "state_code": {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["1201"],
       "school_meal_countable_income": {"2026": 24600.0}, "csfp_countable_income":
-      {"2026": 24600.0}}}, "marital_units": {}}, "version": "2.145.6"}'
+      {"2026": 24600.0}}}, "marital_units": {}}, "version": "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -29,11 +29,11 @@ interactions:
         ["1201"]}}, "households": {"household": {"members": ["1201"], "state_code":
         {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["1201"], "school_meal_countable_income":
         {"2026": 24600.0}, "csfp_countable_income": {"2026": 24600.0}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.145.6", "data_version": null,
+        {}}, "policyengine_bundle": {"model_version": "2.153.8", "data_version": null,
         "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      - h3=":443"; ma=2592000
       Content-Length:
       - '584'
       access-control-allow-origin:
@@ -41,15 +41,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Mon, 30 Nov 2026 20:04:32 GMT
+      - Mon, 30 Nov 2026 20:23:54 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-d846d648c431368926f289c89dad5b6e-aa773e23c866f172-00
+      - 00-3e482137a5003d896a59307a4340212f-64e4f70f51ad3f5f-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - d846d648c431368926f289c89dad5b6e
+      - 3e482137a5003d896a59307a4340212f
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -57,9 +57,9 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 62d4b1d2-f4d2-485b-86ad-3a43b28cdea7
+      - a42b0838-ff86-4786-bb95-9ef90a5cebb9
       x-policyengine-route-channel:
-      - current
+      - frontier
     status:
       code: 200
       message: OK
