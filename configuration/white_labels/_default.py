@@ -55,6 +55,8 @@ class DefaultConfigurationData(ConfigurationData):
         # Empty means every publicly launched state. Referrers that narrow the dropdown declare it
         # in the config for the state path they are handed out under, not here.
         "stateOptions": {"default": []},
+        # This config's uiOptions leave the Immediate Help tab showing, so it keeps the message that
+        # points at the tab. The base default assumes the tab is hidden.
         "noResultMessage": {
             "default": {
                 "_label": "noResultMessage",

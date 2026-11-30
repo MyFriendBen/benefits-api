@@ -413,6 +413,50 @@ class TestNj211ReferrerConfiguration(SimpleTestCase):
         )
 
 
+class TestNoResultMessageMatchesImmediateHelp(SimpleTestCase):
+    """
+    A referrer that hides the Immediate Help tab must not show a no-results message that sends people to it.
+    """
+
+    HIDE_TAB_OPTION = "no_results_more_help"
+    # Labels whose text points at the tab. Checked as well as the English text, because the tab has been
+    # renamed before and a reworded message would slip past a text match.
+    TAB_MENTIONING_LABELS = {"noResultMessage", "noResultMessage.coEnergy"}
+
+    @staticmethod
+    def _resolve(referrer_data: dict, key: str, referrer: str):
+        """Mirror the frontend's getReferrer: the referrer's entry if present, else `default`."""
+        values = referrer_data[key]
+        return values.get(referrer, values["default"])
+
+    def test_referrers_that_hide_the_tab_do_not_point_at_it(self) -> None:
+        """Covers every referrer named in uiOptions or noResultMessage, plus `default`."""
+        for code, white_label_data in white_label_config.items():
+            referrer_data = white_label_data.referrer_data
+            referrers = {"default", *referrer_data["uiOptions"], *referrer_data["noResultMessage"]}
+
+            for referrer in sorted(referrers):
+                with self.subTest(white_label=code, referrer=referrer):
+                    ui_options = self._resolve(referrer_data, "uiOptions", referrer)
+                    if self.HIDE_TAB_OPTION not in ui_options:
+                        continue
+
+                    message = self._resolve(referrer_data, "noResultMessage", referrer)
+                    self.assertNotIn(
+                        message["_label"],
+                        self.TAB_MENTIONING_LABELS,
+                        f'White label "{code}" referrer "{referrer}" hides the Immediate Help tab but its '
+                        f'noResultMessage label {message["_label"]!r} points at it. Override noResultMessage '
+                        'with "noResultMessage.noImmediateHelp".',
+                    )
+                    self.assertNotIn(
+                        "immediate help",
+                        message["_default_message"].lower(),
+                        f'White label "{code}" referrer "{referrer}" hides the Immediate Help tab but its '
+                        "noResultMessage names it.",
+                    )
+
+
 class TestPublicChargeRuleConfiguration(SimpleTestCase):
     """
     Asserts every white label's public charge rule carries both a link and a visible label. The
