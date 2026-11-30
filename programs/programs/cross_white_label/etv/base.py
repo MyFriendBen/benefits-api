@@ -65,7 +65,7 @@ class Etv(ProgramCalculator, abstract=True):
 
     dependencies = ["age", "student"]
 
-    def __init_subclass__(cls, abstract: bool = False, **kwargs) -> None:
+    def __init_subclass__(cls, abstract: bool = False, **kwargs: object) -> None:
         super().__init_subclass__(abstract=abstract, **kwargs)
         if abstract:
             return
