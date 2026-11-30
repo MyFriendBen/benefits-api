@@ -84,10 +84,17 @@ jobs:
     needs: [test, lint]
     name: Deploy Backend to Heroku Staging
     runs-on: ubuntu-latest
+    # Longer than the release phase wait (65 minutes), which outlasts Heroku's 1-hour limit.
+    timeout-minutes: 75
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+
+      # The release phase wait only accepts a release created after this.
+      - name: Record deploy start
+        id: deploy_start
+        run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
 
       - name: Deploy to Heroku
         uses: ./.github/actions/deploy-to-heroku
@@ -103,18 +110,21 @@ jobs:
           echo "message=$(git log -1 --pretty=%B | head -n 1)" >> $GITHUB_OUTPUT
           echo "author=$(git log -1 --pretty=%an)" >> $GITHUB_OUTPUT
 
-      - name: Run database migrations
+      # migrate and add_config run in Heroku's release phase (bin/release.sh), before the new
+      # code takes traffic. This waits for it.
+      - name: Wait for release phase
         if: success()
-        id: migrations
-        uses: ./.github/actions/heroku-migrations
+        id: release_phase
+        uses: ./.github/actions/heroku-release-phase
         with:
           heroku-api-key: ${{ secrets.HEROKU_API_KEY }}
           heroku-app-name: ${{ secrets.HEROKU_STAGING_APP_NAME }}
+          deploy-started-at: ${{ steps.deploy_start.outputs.epoch }}
 
-      - name: Add configurations
+      # FPL and feature-flag syncs, and the vintage audit. Not in the release phase: see the action.
+      - name: Post-release steps
         if: success()
-        id: config
-        uses: ./.github/actions/heroku-config
+        uses: ./.github/actions/heroku-post-release
         with:
           heroku-api-key: ${{ secrets.HEROKU_API_KEY }}
           heroku-app-name: ${{ secrets.HEROKU_STAGING_APP_NAME }}
@@ -131,7 +141,8 @@ jobs:
           commit-author: ${{ steps.commit_info.outputs.author }}
 
       - name: Send failure notification to Slack
-        if: failure()
+        # cancelled() too: a job stopped by its timeout counts as cancelled, not failed.
+        if: failure() || cancelled()
         uses: ./.github/actions/slack-notify
         with:
           slack-webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
