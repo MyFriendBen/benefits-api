@@ -21,7 +21,7 @@ interactions:
       "MO"}}}, "spm_units": {"spm_unit": {"members": ["2001", "2002"], "tanf": {"2026":
       null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
       false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
-      false}}}, "marital_units": {}}, "version": "2.116.16"}'
+      false}}}, "marital_units": {}}, "version": "2.145.6"}'
     headers:
       Accept:
       - '*/*'
@@ -30,7 +30,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '1765'
+      - '1764'
       Content-Type:
       - application/json
       User-Agent:
@@ -61,26 +61,26 @@ interactions:
         "2002"], "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
         {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
         {"2026": false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version":
-        "2.116.16", "data_version": null, "dataset": null}}'
+        "2.145.6", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
       Content-Length:
-      - '1867'
+      - '1866'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Thu, 19 Nov 2026 18:41:37 GMT
+      - Mon, 30 Nov 2026 20:05:44 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-2f861030bf6525f610032842e3e6297c-8d65f5de42eacdfc-00
+      - 00-9a20930b7a18f2693959011e13cd97f1-973cec62ae84794a-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 2f861030bf6525f610032842e3e6297c
+      - 9a20930b7a18f2693959011e13cd97f1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -88,7 +88,7 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 910d45df-dd76-4fec-b801-6c27004194a0
+      - 3da46adc-6fe1-4211-8d34-f982e955cd49
       x-policyengine-route-channel:
       - current
     status:

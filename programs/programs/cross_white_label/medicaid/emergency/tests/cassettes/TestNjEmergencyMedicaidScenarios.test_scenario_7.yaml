@@ -24,7 +24,7 @@ interactions:
       {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
       {"2026": false}}}, "marital_units": {"1-2": {"members": ["1", "2"]}}}, "version":
-      "2.116.16"}'
+      "2.145.6"}'
     headers:
       Accept:
       - '*/*'
@@ -33,7 +33,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '1993'
+      - '1992'
       Content-Type:
       - application/json
       User-Agent:
@@ -51,7 +51,7 @@ interactions:
         {"2026": 0}, "is_medicare_eligible": {"2026": false}, "meets_ssi_disability_criteria":
         {"2026": false}, "ssi_engaged_in_sga": {"2026": false}, "ssi": {"2026": 0.0},
         "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false},
-        "medicaid": {"2026": 13083.253}, "medicaid_category": {"2026": "ADULT"}},
+        "medicaid": {"2026": 11683.835}, "medicaid_category": {"2026": "ADULT"}},
         "2": {"age": {"2026": 38}, "is_pregnant": {"2026": false}, "ssi_countable_resources":
         {"2026": 0}, "employment_income": {"2026": 0}, "self_employment_income": {"2026":
         0}, "rental_income": {"2026": 0}, "taxable_pension_income": {"2026": 0}, "social_security":
@@ -60,33 +60,33 @@ interactions:
         {"2026": 0}, "is_medicare_eligible": {"2026": false}, "meets_ssi_disability_criteria":
         {"2026": false}, "ssi_engaged_in_sga": {"2026": false}, "ssi": {"2026": 0.0},
         "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false},
-        "medicaid": {"2026": 12755.898}, "medicaid_category": {"2026": "ADULT"}}},
+        "medicaid": {"2026": 11391.495}, "medicaid_category": {"2026": "ADULT"}}},
         "tax_units": {"main_tax_unit": {"members": ["1", "2"]}}, "families": {"family":
         {"members": ["1", "2"]}}, "households": {"household": {"members": ["1", "2"],
         "state_code": {"2026": "NJ"}}}, "spm_units": {"spm_unit": {"members": ["1",
         "2"], "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
         {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
         {"2026": false}}}, "marital_units": {"1-2": {"members": ["1", "2"]}}}, "policyengine_bundle":
-        {"model_version": "2.116.16", "data_version": null, "dataset": null}}'
+        {"model_version": "2.145.6", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
       Content-Length:
-      - '2110'
+      - '2109'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Thu, 19 Nov 2026 18:41:57 GMT
+      - Mon, 30 Nov 2026 20:06:02 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-54c3db09d37584f2b10fee3abb945100-7afb01f010b8ebc7-00
+      - 00-16d7037c55fb1a1d24b4a61f2a23de3a-500fb907208a206b-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 54c3db09d37584f2b10fee3abb945100
+      - 16d7037c55fb1a1d24b4a61f2a23de3a
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -94,7 +94,7 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 57de463d-bc55-4ea7-bcdf-964cc20aeb90
+      - 7f7cf468-08ca-4335-b00b-5cd902341c08
       x-policyengine-route-channel:
       - current
     status:

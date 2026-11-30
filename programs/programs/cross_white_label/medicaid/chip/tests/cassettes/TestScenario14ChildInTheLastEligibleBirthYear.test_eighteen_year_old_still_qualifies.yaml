@@ -21,7 +21,7 @@ interactions:
       "MO"}}}, "spm_units": {"spm_unit": {"members": ["1401", "1402"], "tanf": {"2026":
       null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
       false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
-      false}}}, "marital_units": {}}, "version": "2.116.16"}'
+      false}}}, "marital_units": {}}, "version": "2.145.6"}'
     headers:
       Accept:
       - '*/*'
@@ -30,7 +30,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '1765'
+      - '1764'
       Content-Type:
       - application/json
       User-Agent:
@@ -61,26 +61,26 @@ interactions:
         "1402"], "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
         {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
         {"2026": false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version":
-        "2.116.16", "data_version": null, "dataset": null}}'
+        "2.145.6", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
       Content-Length:
-      - '1867'
+      - '1866'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Thu, 19 Nov 2026 18:41:25 GMT
+      - Mon, 30 Nov 2026 20:05:28 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-131262bb9ed5acd6d756d15c6bde1058-a394f473da390a80-00
+      - 00-8f4408373947aa52fc2a884dc3d6281f-3d7986f45e6ad859-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 131262bb9ed5acd6d756d15c6bde1058
+      - 8f4408373947aa52fc2a884dc3d6281f;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -88,7 +88,7 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 20571763-4e36-45a3-9b59-13e348ba3cc4
+      - e244a100-336d-407a-94d3-8731598a6c6f
       x-policyengine-route-channel:
       - current
     status:

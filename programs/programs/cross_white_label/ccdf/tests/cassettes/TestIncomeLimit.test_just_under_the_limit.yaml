@@ -16,7 +16,7 @@ interactions:
       {"family": {"members": ["73021", "73022"]}}, "households": {"household": {"members":
       ["73021", "73022"], "state_code": {"2026": "MA"}}}, "spm_units": {"spm_unit":
       {"members": ["73021", "73022"], "spm_unit_assets": {"2026": 0}, "ma_ccfa_eligible":
-      {"2026": null}}}, "marital_units": {}}, "version": "2.116.16"}'
+      {"2026": null}}}, "marital_units": {}}, "version": "2.145.6"}'
     headers:
       Accept:
       - '*/*'
@@ -25,7 +25,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '1388'
+      - '1387'
       Content-Type:
       - application/json
       User-Agent:
@@ -51,27 +51,27 @@ interactions:
         "73022"]}}, "households": {"household": {"members": ["73021", "73022"], "state_code":
         {"2026": "MA"}}}, "spm_units": {"spm_unit": {"members": ["73021", "73022"],
         "spm_unit_assets": {"2026": 0}, "ma_ccfa_eligible": {"2026": true}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.116.16", "data_version":
-        null, "dataset": null}}'
+        {}}, "policyengine_bundle": {"model_version": "2.145.6", "data_version": null,
+        "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
       Content-Length:
-      - '1491'
+      - '1490'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Thu, 19 Nov 2026 18:39:36 GMT
+      - Mon, 30 Nov 2026 20:03:32 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-6e566ef6ae80c50cdc3b3c880e82dede-c5a28ad0aaebe9e4-00
+      - 00-ee245620ed91c9310980e9b149938f66-88148990acee82f1-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 6e566ef6ae80c50cdc3b3c880e82dede
+      - ee245620ed91c9310980e9b149938f66
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -79,7 +79,7 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - f616a811-8746-41ec-884d-c98bcf388cd2
+      - 8442cf82-fcde-4776-bc76-cfd43f762ba6
       x-policyengine-route-channel:
       - current
     status:

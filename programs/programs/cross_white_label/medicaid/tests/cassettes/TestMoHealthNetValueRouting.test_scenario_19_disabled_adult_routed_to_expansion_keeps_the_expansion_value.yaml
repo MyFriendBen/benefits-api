@@ -14,7 +14,7 @@ interactions:
       "state_code": {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["1"],
       "tanf": {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
-      {"2026": false}}}, "marital_units": {}}, "version": "2.116.16"}'
+      {"2026": false}}}, "marital_units": {}}, "version": "2.145.6"}'
     headers:
       Accept:
       - '*/*'
@@ -23,7 +23,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '1217'
+      - '1216'
       Content-Type:
       - application/json
       User-Agent:
@@ -40,34 +40,34 @@ interactions:
         0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions": {"2026":
         0}, "ssi": {"2026": 0.0}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
         {"2026": false}, "meets_ssi_disability_criteria": {"2026": true}, "is_blind":
-        {"2026": false}, "medicaid": {"2026": 12559.627}, "medicaid_category": {"2026":
+        {"2026": false}, "medicaid": {"2026": 11474.309}, "medicaid_category": {"2026":
         "ADULT"}, "is_optional_senior_or_disabled_for_medicaid": {"2026": true}}},
         "tax_units": {"main_tax_unit": {"members": ["1"]}}, "families": {"family":
         {"members": ["1"]}}, "households": {"household": {"members": ["1"], "state_code":
         {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026":
         0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
         false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
-        false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.116.16",
+        false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.145.6",
         "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
       Content-Length:
-      - '1323'
+      - '1322'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Thu, 19 Nov 2026 18:42:18 GMT
+      - Mon, 30 Nov 2026 20:06:16 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-0feb9d6b836aa890163aedfb9c9b36c2-8282d9d31aeb6925-01
+      - 00-d7ec5c345c18b107fb09332c2d0d5230-415faeeef908bb23-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 0feb9d6b836aa890163aedfb9c9b36c2;o=1
+      - d7ec5c345c18b107fb09332c2d0d5230
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -75,7 +75,7 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 27a940ee-a79e-48f9-9358-d52e60bc30f6
+      - 3fe89687-81e9-4f66-8dcb-5e7a9889a88b
       x-policyengine-route-channel:
       - current
     status:

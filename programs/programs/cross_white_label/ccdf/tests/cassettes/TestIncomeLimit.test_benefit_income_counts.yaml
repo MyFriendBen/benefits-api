@@ -16,7 +16,7 @@ interactions:
       {"family": {"members": ["73021", "73022"]}}, "households": {"household": {"members":
       ["73021", "73022"], "state_code": {"2026": "MA"}}}, "spm_units": {"spm_unit":
       {"members": ["73021", "73022"], "spm_unit_assets": {"2026": 0}, "ma_ccfa_eligible":
-      {"2026": null}}}, "marital_units": {}}, "version": "2.116.16"}'
+      {"2026": null}}}, "marital_units": {}}, "version": "2.145.6"}'
     headers:
       Accept:
       - '*/*'
@@ -25,7 +25,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '1372'
+      - '1371'
       Content-Type:
       - application/json
       User-Agent:
@@ -51,27 +51,27 @@ interactions:
         "73022"]}}, "households": {"household": {"members": ["73021", "73022"], "state_code":
         {"2026": "MA"}}}, "spm_units": {"spm_unit": {"members": ["73021", "73022"],
         "spm_unit_assets": {"2026": 0}, "ma_ccfa_eligible": {"2026": false}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.116.16", "data_version":
-        null, "dataset": null}}'
+        {}}, "policyengine_bundle": {"model_version": "2.145.6", "data_version": null,
+        "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
       Content-Length:
-      - '1476'
+      - '1475'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Thu, 19 Nov 2026 18:39:34 GMT
+      - Mon, 30 Nov 2026 20:03:31 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-76eebfa8c64ed2073ccfa2a403d24e15-e5f8631144a3ebce-00
+      - 00-13801ae6fd9e2c52466c927fda137490-b0a6be47a8c77e2a-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 76eebfa8c64ed2073ccfa2a403d24e15
+      - 13801ae6fd9e2c52466c927fda137490
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -79,7 +79,7 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 59032195-a922-4b2e-a9ff-1d5947de4017
+      - d1eb4fb6-6046-46ef-b4f2-0944c253d987
       x-policyengine-route-channel:
       - current
     status:

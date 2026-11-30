@@ -36,7 +36,7 @@ interactions:
       {"spm_unit": {"members": ["1201", "1202", "1203", "1204"], "tanf": {"2026":
       null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
       false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
-      false}}}, "marital_units": {}}, "version": "2.116.16"}'
+      false}}}, "marital_units": {}}, "version": "2.145.6"}'
     headers:
       Accept:
       - '*/*'
@@ -45,7 +45,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '3030'
+      - '3029'
       Content-Type:
       - application/json
       User-Agent:
@@ -90,27 +90,27 @@ interactions:
         {"spm_unit": {"members": ["1201", "1202", "1203", "1204"], "tanf": {"2026":
         0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
         false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
-        false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.116.16",
+        false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.145.6",
         "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
       Content-Length:
-      - '3136'
+      - '3135'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Thu, 19 Nov 2026 18:41:20 GMT
+      - Mon, 30 Nov 2026 20:05:22 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-61b73bcaaf42407b0ea61ba0d229c37e-5be23018cd67a09e-00
+      - 00-7deed8835cf12da76ac73afce76fde08-ee57ec7cdd17855c-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 61b73bcaaf42407b0ea61ba0d229c37e
+      - 7deed8835cf12da76ac73afce76fde08
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -118,7 +118,7 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 47b08e14-e3f9-41f9-8646-cf650c0b7906
+      - e235742b-d2d0-4293-bd07-57cac6e8ec11
       x-policyengine-route-channel:
       - current
     status:

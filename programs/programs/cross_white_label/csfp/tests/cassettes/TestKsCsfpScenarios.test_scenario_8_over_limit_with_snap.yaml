@@ -56,15 +56,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Mon, 23 Nov 2026 23:57:17 GMT
+      - Mon, 30 Nov 2026 20:04:26 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-f31d49c30f6b75cd4d0b8806b9ccbde2-1200efdae1ea7b92-00
+      - 00-aa181c38886ab980b7cf83a28808e516-07ea7d4227d8ebf3-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - f31d49c30f6b75cd4d0b8806b9ccbde2
+      - aa181c38886ab980b7cf83a28808e516;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -72,9 +72,9 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - d874cad0-fb28-4985-bd8f-9127d5fd90e1
+      - 4cced8e0-e952-4777-8110-f3151ea6603d
       x-policyengine-route-channel:
-      - frontier
+      - current
     status:
       code: 200
       message: OK

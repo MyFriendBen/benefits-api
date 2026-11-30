@@ -36,7 +36,7 @@ interactions:
       ["401", "402", "403", "404"], "tanf": {"2026": null}, "receives_tanf": {"2026":
       false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap": {"2026":
       false}, "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units": {"401-402":
-      {"members": ["401", "402"]}}}, "version": "2.116.16"}'
+      {"members": ["401", "402"]}}}, "version": "2.145.6"}'
     headers:
       Accept:
       - '*/*'
@@ -45,7 +45,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '3049'
+      - '3048'
       Content-Type:
       - application/json
       User-Agent:
@@ -91,26 +91,26 @@ interactions:
         {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap":
         {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units":
         {"401-402": {"members": ["401", "402"]}}}, "policyengine_bundle": {"model_version":
-        "2.116.16", "data_version": null, "dataset": null}}'
+        "2.145.6", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
       Content-Length:
-      - '3155'
+      - '3154'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Thu, 19 Nov 2026 18:41:04 GMT
+      - Mon, 30 Nov 2026 20:05:04 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-64d04c88c81e9b346c5e00e3caf3b5a4-ad54509b7eb86de5-00
+      - 00-cc6666aae84a60012ecbf49212e853d3-b08b7ec2bdc884a4-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 64d04c88c81e9b346c5e00e3caf3b5a4
+      - cc6666aae84a60012ecbf49212e853d3
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -118,7 +118,7 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 8961bab1-203e-439d-89cc-0f2a06a38349
+      - ca3b2d9b-4f14-4148-87a4-3d10ee89d6c5
       x-policyengine-route-channel:
       - current
     status:

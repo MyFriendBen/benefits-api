@@ -16,7 +16,7 @@ interactions:
       {"family": {"members": ["73061", "73062"]}}, "households": {"household": {"members":
       ["73061", "73062"], "state_code": {"2026": "MA"}}}, "spm_units": {"spm_unit":
       {"members": ["73061", "73062"], "spm_unit_assets": {"2026": 0}, "ma_ccfa_eligible":
-      {"2026": null}}}, "marital_units": {}}, "version": "2.116.16"}'
+      {"2026": null}}}, "marital_units": {}}, "version": "2.145.6"}'
     headers:
       Accept:
       - '*/*'
@@ -25,7 +25,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '1368'
+      - '1367'
       Content-Type:
       - application/json
       User-Agent:
@@ -51,27 +51,27 @@ interactions:
         "73062"]}}, "households": {"household": {"members": ["73061", "73062"], "state_code":
         {"2026": "MA"}}}, "spm_units": {"spm_unit": {"members": ["73061", "73062"],
         "spm_unit_assets": {"2026": 0}, "ma_ccfa_eligible": {"2026": true}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.116.16", "data_version":
-        null, "dataset": null}}'
+        {}}, "policyengine_bundle": {"model_version": "2.145.6", "data_version": null,
+        "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
       Content-Length:
-      - '1471'
+      - '1470'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Thu, 19 Nov 2026 18:39:45 GMT
+      - Mon, 30 Nov 2026 20:03:40 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-4c5d89b6114ac5ec6523794866612b14-27941baeafb24daa-00
+      - 00-0d1c03da207f65220098c887b4358b78-c044a4b8fa6f20fb-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 4c5d89b6114ac5ec6523794866612b14
+      - 0d1c03da207f65220098c887b4358b78;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -79,7 +79,7 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - bd96e56a-447a-4d1d-9a66-28bcf487121a
+      - 0158753c-f31d-4c3e-bb53-b2e4ff73b9e6
       x-policyengine-route-channel:
       - current
     status:

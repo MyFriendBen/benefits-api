@@ -48,7 +48,7 @@ interactions:
         "2.145.6", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      - h3=":443"; ma=2592000
       Content-Length:
       - '1197'
       access-control-allow-origin:
@@ -56,15 +56,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Mon, 23 Nov 2026 23:56:50 GMT
+      - Mon, 30 Nov 2026 20:04:01 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-d54f75a85edcd9b9d9316e292f36a542-3f450860fea188e6-01
+      - 00-4c50e3c8a3e3543db8ee40ccc7ee0526-f7db2177e59f048b-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - d54f75a85edcd9b9d9316e292f36a542;o=1
+      - 4c50e3c8a3e3543db8ee40ccc7ee0526
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -72,9 +72,9 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - ef80390c-65cf-4b87-8696-efffa334f506
+      - d1540cb8-18a9-479e-890f-27dc4d24fe3a
       x-policyengine-route-channel:
-      - frontier
+      - current
     status:
       code: 200
       message: OK
