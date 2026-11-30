@@ -118,3 +118,8 @@ wsl -- redis-cli -p <port> shutdown
 
 Opt out per invocation with `--no-redis`, or persistently by setting
 `AUTO_START_REDIS=false` in your `.env` or shell environment.
+
+This Redis is for the cache only. Don't point a local Celery broker at it, even
+on another database number: eviction is server-wide, so queued jobs can be
+silently evicted once the cache fills. Run the broker on its own
+`redis-server` (see [docs/BENJI_SMS_WORKER.md](docs/BENJI_SMS_WORKER.md#local-development)).
