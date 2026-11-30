@@ -6,17 +6,14 @@
 # The current release keeps serving while this runs, so every migration has to work with the
 # code already live (docs/DEPLOYMENT.md, "Migrations run before the new code").
 #
-# Heroku also runs this on config var changes and rollbacks; every command here is idempotent.
+# Heroku also runs this on config var changes and rollbacks, so it only holds commands that are
+# safe on old code: migrate leaves newer migrations applied, and add_config only writes. The
+# sync_fpl_values and sync_feature_flags syncs delete what the running code doesn't know, so they
+# run after real deploys instead (.github/actions/heroku-post-release).
 set -euo pipefail
 
 echo "release: migrate"
 python manage.py migrate --noinput
-
-echo "release: sync_fpl_values"
-python manage.py sync_fpl_values
-
-echo "release: sync_feature_flags"
-python manage.py sync_feature_flags
 
 echo "release: add_config --all"
 python manage.py add_config --all

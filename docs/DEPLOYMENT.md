@@ -22,8 +22,8 @@ All composite actions are located in `.github/actions/`:
 1. **setup-python-django** - Sets up Python 3.12 with pip caching and installs dependencies from `requirements.txt`
 2. **run-django-checks** - Runs Django system checks, fails on missing or conflicting migrations (`python manage.py check_migrations`), and applies the migrations
 3. **deploy-to-heroku** - Installs Heroku CLI and deploys using `akhileshns/heroku-deploy@v3.14.15`
-4. **heroku-release-phase** - Waits for the Heroku release phase of this deploy's release (`bin/release.sh`: migrations, FPL and feature-flag syncs, `add_config`) and fails if it failed. See [Release phase](#release-phase-migrations-and-config-run-before-the-new-code)
-5. **heroku-vintage-audit** - Reports program FPL vintages that disagree with `programs/vintage.py` (report-only)
+4. **heroku-release-phase** - Waits for the Heroku release phase of this deploy's release (`bin/release.sh`: `migrate`, `add_config`) and fails if it failed. See [Release phase](#release-phase-migrations-and-config-run-before-the-new-code)
+5. **heroku-post-release** - After the release phase: syncs FPL values and feature flags, then audits program vintages (report-only)
 6. **slack-notify** - Sends deployment notifications with status (success/failure/in-progress/completed-with-warnings)
 7. **run-tests** - Configurable test execution with VCR modes and optional Codecov upload
 
@@ -136,8 +136,8 @@ gh workflow view "Deploy to Staging"
 1. **Tests run** - Full test suite with pytest (VCR `new_episodes` mode - uses cached API responses)
 2. **Linting checks** - Code formatting validated with Black (line-length = 120)
 3. **Code deploys to Heroku Staging** (only if tests pass)
-4. **Release phase** runs `bin/release.sh` on the new code: migrations, FPL and feature-flag syncs, `add_config --all`. The new code takes traffic only if it succeeds ([Release phase](#release-phase-migrations-and-config-run-before-the-new-code))
-5. Program vintage audit (report-only)
+4. **Release phase** runs `bin/release.sh` on the new code: `migrate`, `add_config --all`. The new code takes traffic only if it succeeds ([Release phase](#release-phase-migrations-and-config-run-before-the-new-code))
+5. **Post-release steps**: FPL and feature-flag syncs, program vintage audit (report-only)
 6. Slack notification sent on failure only
 
 **Important**: Deployment will NOT proceed if tests or linting fail. Fix the issues and push again.
@@ -213,8 +213,8 @@ When you create a draft release, the following automated process begins:
 #### Stage 2: Production Deployment (runs when you manually publish)
 1. **You click "Publish release"** in GitHub UI (after reviewing test results)
 2. **Code deployment** - Exact code from the release tag is deployed to Heroku Production (30-minute timeout)
-3. **Release phase** - `bin/release.sh` runs on the new code before it takes traffic: migrations, FPL and feature-flag syncs, `add_config --all`. If any of it fails, Heroku doesn't deploy the release, the previous release keeps serving, and the workflow fails ([Release phase](#release-phase-migrations-and-config-run-before-the-new-code))
-4. **Program vintage audit** and **PolicyEngine version pin check**
+3. **Release phase** - `bin/release.sh` runs on the new code before it takes traffic: `migrate`, `add_config --all`. If either fails, Heroku doesn't deploy the release, the previous release keeps serving, and the workflow fails ([Release phase](#release-phase-migrations-and-config-run-before-the-new-code))
+4. **Post-release steps** (FPL and feature-flag syncs, program vintage audit) and the **PolicyEngine version pin check**
 5. **Sync translations** - Export from production → Validate JSON → Save to `mfb-translations` repo → Import to staging
 6. **Slack notifications** - Status updates sent to team at each stage (in-progress, success/warnings, or failure)
 
@@ -434,13 +434,17 @@ gh pr merge --squash
 The `Procfile`'s `release: bash bin/release.sh` runs on every new release, on the new code, in a one-off dyno:
 
 1. `python manage.py migrate --noinput`
-2. `python manage.py sync_fpl_values`
-3. `python manage.py sync_feature_flags`
-4. `python manage.py add_config --all`
+2. `python manage.py add_config --all`
+
+`sync_fpl_values` and `sync_feature_flags` run after it, in the workflow's **Post-release steps**, not in the release phase. Heroku runs the release phase on rollbacks too, with the old code, and both syncs delete what the running code doesn't know (a feature flag the newer release added, with the value an admin set, and FPL rows). Neither has to run before the new code takes traffic: a missing flag reads as its default, and only the analytics pipeline reads the FPL table.
 
 Heroku boots no dyno on a release until its release phase succeeds. So the new code never serves a request before its migrations and config are in place, and the deploy workflows wait for it (the **Wait for release phase** step).
 
 **If it fails**, Heroku doesn't deploy the release: the previous release keeps serving, Heroku sends an email, and the workflow fails with the output. A broken `add_config` fails the release too. Fix the code and deploy again, or run `heroku releases:retry -a <app>` if the cause was external. See the output with `heroku releases:output <version> -a <app>`.
+
+**Re-running the workflow doesn't retry a failed release.** Pushing a commit Heroku already has creates no new release, so the **Wait for release phase** step, which only accepts a release created after the deploy started, times out. After `heroku releases:retry` succeeds, run the post-release steps by hand if needed (`heroku run -a <app> "python manage.py sync_fpl_values"`, then `sync_feature_flags`).
+
+The workflow waits up to 65 minutes, longer than Heroku's 1-hour release phase limit, and the deploy jobs time out at 75. A failure, a timeout or a cancelled job all send the Slack failure alert.
 
 **Migrations must work with the code that's already live.** The release phase runs while the previous release is still serving (and with preboot, old and new code overlap for up to 3 minutes after it). So:
 
@@ -450,7 +454,7 @@ Heroku boots no dyno on a release until its release phase succeeds. So the new c
 
 **Heroku also runs the release phase on**:
 
-- **Config var changes** (`heroku config:set`). Every command is idempotent, so this re-runs them harmlessly, but the change takes about a minute longer to apply. If the release phase fails, the config var stays changed but the release isn't deployed.
+- **Config var changes** (`heroku config:set`). Both commands are idempotent, so this re-runs them harmlessly, but the change takes about a minute longer to apply. If the release phase fails, the config var stays changed but the release isn't deployed.
 - **Rollbacks** (`heroku rollback`). The old code's `bin/release.sh` runs. Its `migrate` leaves newer migrations applied (it doesn't reverse them), and its `add_config` writes the old config back.
 
 The release phase has a 1-hour timeout that can't be extended. A data migration that walks a large table needs to fit in it.
@@ -926,7 +930,7 @@ sees a live database.
 lands, nothing can be moved to the new edition, and `programs/vintage_tests.py` fails on
 `test_fpl_defaults_covers_the_current_calendar_year` from 1 January — which is the reminder.
 
-**2. Deploy.** `sync_fpl_values` runs on every release and materialises the new year into
+**2. Deploy.** `sync_fpl_values` runs after every deploy (the workflow's post-release steps) and materialises the new year into
 `FederalPovertyLimitValue`, which is what the analytics bands read. It does *not* create a
 `FederalPoveryLimit` row or move any program.
 

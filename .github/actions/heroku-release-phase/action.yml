@@ -1,8 +1,8 @@
 name: 'Wait for Heroku Release Phase'
 description: >-
-  Waits for the release phase (bin/release.sh: migrate, sync_fpl_values, sync_feature_flags,
-  add_config) of the release this deploy created, and fails if it failed. Heroku boots no dyno on a
-  release until its release phase succeeds, so a failure here means the previous release is still serving.
+  Waits for the release phase (bin/release.sh: migrate, add_config) of the release this deploy
+  created, and fails if it failed. Heroku boots no dyno on a release until its release phase
+  succeeds, so a failure here means the previous release is still serving.
 
 inputs:
   heroku-api-key:
@@ -11,10 +11,18 @@ inputs:
   heroku-app-name:
     description: 'Heroku application name'
     required: true
+  deploy-started-at:
+    description: >-
+      Unix time recorded just before the deploy step. Only a release created after it counts, so an
+      earlier release for the same commit (a failed one, or one since rolled back) is never mistaken
+      for this deploy's.
+    required: true
   timeout-seconds:
-    description: 'How long to wait for the release phase to finish'
+    description: >-
+      How long to wait for the release phase. Longer than Heroku's 1-hour release phase limit, so
+      this never gives up on a release Heroku is still running.
     required: false
-    default: '1200'
+    default: '3900'
 
 outputs:
   release-version:
@@ -30,38 +38,46 @@ runs:
       env:
         HEROKU_API_KEY: ${{ inputs.heroku-api-key }}
         APP: ${{ inputs.heroku-app-name }}
+        SINCE: ${{ inputs.deploy-started-at }}
         TIMEOUT: ${{ inputs.timeout-seconds }}
       run: |
         # A git deploy's release is described "Deploy <first 8 characters of the SHA>". Matching on it
-        # finds this deploy's release even if a config var change created another one meanwhile.
+        # finds this deploy's release even if a config var change created another one meanwhile;
+        # requiring it to be newer than the deploy step skips an earlier release for the same commit.
         DESCRIPTION="Deploy $(git rev-parse HEAD | cut -c1-8)"
-        echo "Waiting for the release described '${DESCRIPTION}' on ${APP}..."
+        echo "Waiting for a release described '${DESCRIPTION}' created after $(date -u -d "@${SINCE}" +%FT%TZ) on ${APP}..."
 
         DEADLINE=$(( $(date +%s) + TIMEOUT ))
         while true; do
-          RELEASE=$(heroku releases -a "$APP" -n 10 --json \
-            | jq -c --arg d "$DESCRIPTION" '[.[] | select(.description == $d)] | first // empty')
+          # One failed API call (a 503, a rate limit) is just a missed poll: try again next round.
+          RELEASE=$(heroku releases -a "$APP" -n 10 --json 2>/dev/null \
+            | jq -c --arg d "$DESCRIPTION" --argjson since "$SINCE" \
+                '[.[] | select(.description == $d and (.created_at | fromdateiso8601) >= $since)] | first // empty') \
+            || RELEASE=""
 
           if [ -n "$RELEASE" ]; then
             VERSION=$(echo "$RELEASE" | jq -r '.version')
             STATUS=$(echo "$RELEASE" | jq -r '.status')
             echo "Release v${VERSION}: ${STATUS}"
+            echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
-            if [ "$STATUS" = "succeeded" ]; then
-              echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-              heroku releases:output "$VERSION" -a "$APP" || true
-              exit 0
-            fi
-            if [ "$STATUS" = "failed" ]; then
-              echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-              echo "::error::The release phase of v${VERSION} failed. Heroku did not deploy it; the previous release is still serving."
-              heroku releases:output "$VERSION" -a "$APP" || true
-              exit 1
-            fi
+            case "$STATUS" in
+              pending) ;;
+              succeeded)
+                heroku releases:output "$VERSION" -a "$APP" || true
+                exit 0
+                ;;
+              *)
+                # failed, expired, or anything else Heroku reports: the release wasn't deployed.
+                echo "::error::The release phase of v${VERSION} ended '${STATUS}'. Heroku did not deploy it; the previous release is still serving. Fix and deploy again, or 'heroku releases:retry -a ${APP}' if the cause was external (re-running this workflow doesn't retry it)."
+                heroku releases:output "$VERSION" -a "$APP" || true
+                exit 1
+                ;;
+            esac
           fi
 
           if [ "$(date +%s)" -ge "$DEADLINE" ]; then
-            echo "::error::No finished release '${DESCRIPTION}' after ${TIMEOUT}s. Check: heroku releases -a ${APP}"
+            echo "::error::No finished release '${DESCRIPTION}' created after this deploy started, after ${TIMEOUT}s. If Heroku reported the commit already up to date, it created no release: check 'heroku releases -a ${APP}'."
             exit 1
           fi
           sleep 10
