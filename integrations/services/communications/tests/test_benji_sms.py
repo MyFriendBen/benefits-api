@@ -4,6 +4,7 @@ The point of these tests: no Benji text reaches Twilio unless the kill switch is
 the white label's flag is on (for screen sends), DEBUG is off and Twilio is configured.
 """
 
+import json
 from contextlib import contextmanager
 from typing import Iterator, Optional
 from unittest.mock import MagicMock, patch
@@ -14,6 +15,8 @@ from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import path
 from twilio.base.exceptions import TwilioRestException
+from twilio.http.response import Response
+from twilio.rest import Client
 
 from integrations.services.communications import benji_sms
 from screener.feature_flags import WHITELABEL_FEATURE_FLAGS
@@ -325,6 +328,67 @@ class DeleteInboundMediaTest(TestCase):
         self.assertTrue(ctx.exception.retryable)
         self.assertEqual(ctx.exception.cause, "ReadTimeout")
         self.assertNotIn(MEDIA_SID, str(ctx.exception))
+
+
+MEDIA_JSON = json.dumps(
+    {
+        "media_list": [
+            {"sid": "ME" + "1" * 32, "parent_sid": MEDIA_SID, "account_sid": TWILIO["TWILIO_SID"], "uri": "/x.json"}
+        ],
+        "next_page_uri": None,
+        "page": 0,
+        "page_size": 50,
+    }
+)
+
+
+@override_settings(DEBUG=False, **TWILIO)
+class DeleteInboundMediaHttpTest(TestCase):
+    """Twilio's real SDK over canned HTTP responses, so each failure raises whatever the
+    SDK actually raises for it (listing a page does not raise TwilioRestException)."""
+
+    def respond(self, *responses: tuple[int, str]) -> MagicMock:
+        http = MagicMock()
+        http.request.side_effect = [Response(status, body) for status, body in responses]
+        client = Client(TWILIO["TWILIO_SID"], TWILIO["TWILIO_TOKEN"], http_client=http)
+        client_patch = patch.object(benji_sms, "twilio_client", return_value=client)
+        client_patch.start()
+        self.addCleanup(client_patch.stop)
+        return http
+
+    def test_lists_and_deletes(self) -> None:
+        http = self.respond((200, MEDIA_JSON), (204, ""))
+        self.assertEqual(benji_sms.delete_inbound_media(MEDIA_SID), 1)
+        self.assertEqual([c.args[0] for c in http.request.call_args_list], ["GET", "DELETE"])
+
+    def test_a_message_already_gone_is_done(self) -> None:
+        self.respond((404, '{"code": 20404, "message": "not found", "status": 404}'))
+        self.assertEqual(benji_sms.delete_inbound_media(MEDIA_SID), 0)
+
+    def test_list_failures_are_retried_by_status(self) -> None:
+        for status, retryable in [(503, True), (500, True), (429, True), (401, False), (400, False)]:
+            with self.subTest(status=status):
+                self.respond((status, f'{{"message": "Unable to fetch {MEDIA_SID}"}}'))
+                with self.assertRaises(benji_sms.BenjiSmsMediaError) as ctx:
+                    benji_sms.delete_inbound_media(MEDIA_SID)
+                self.assertEqual(ctx.exception.status, status)
+                self.assertIs(ctx.exception.retryable, retryable)
+                self.assertNotIn(MEDIA_SID, str(ctx.exception))
+                self.assertTrue(ctx.exception.__suppress_context__)
+
+    def test_an_unreadable_list_is_retried(self) -> None:
+        self.respond((200, '{"media_list": ['))
+        with self.assertRaises(benji_sms.BenjiSmsMediaError) as ctx:
+            benji_sms.delete_inbound_media(MEDIA_SID)
+        self.assertTrue(ctx.exception.retryable)
+        self.assertEqual(ctx.exception.cause, "JSONDecodeError")
+
+    def test_a_failed_delete_is_retried_by_status(self) -> None:
+        self.respond((200, MEDIA_JSON), (503, '{"code": 20500, "message": "x", "status": 503}'))
+        with self.assertRaises(benji_sms.BenjiSmsMediaError) as ctx:
+            benji_sms.delete_inbound_media(MEDIA_SID)
+        self.assertEqual(ctx.exception.status, 503)
+        self.assertTrue(ctx.exception.retryable)
 
 
 def _status_stub(request: object) -> None:

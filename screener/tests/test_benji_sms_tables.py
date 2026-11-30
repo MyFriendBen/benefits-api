@@ -60,6 +60,13 @@ OTHER_HASH = "b" * 64
 SID = "SM" + "3" * 32
 
 
+def _bound_lock_waits() -> None:
+    """A test thread's lock waits give up after 5 s, so it always exits and the join is
+    never left waiting on it."""
+    with connection.cursor() as cursor:
+        cursor.execute("SET LOCAL lock_timeout = '5s'")
+
+
 def sid(n: int) -> str:
     """A distinct, well-formed Twilio message SID."""
     return f"SM{n:032x}"
@@ -987,6 +994,25 @@ class TestRevokeAndStart(TestCase):
 
         self.assertEqual((receipt.outcome, receipt.conversation_id), ("revoked", None))
 
+    def test_a_stop_stamped_in_the_same_microsecond_counts_by_arrival_order(self) -> None:
+        """Equal arrival times are ordered by id: the STOP inserted after the text stands
+        for it, and a STOP inserted before it does not."""
+        early_stop, text, late_stop = sid(5), sid(6), sid(7)
+        at = timezone.now()
+        for inbound_sid in (early_stop, text, late_stop):
+            BenjiSmsInboundReceipt.objects.create(
+                phone=self.phone, inbound_sid=inbound_sid, outcome="pending", created_at=at
+            )
+        arrival = BenjiSmsInboundReceipt.objects.get(inbound_sid=text)
+        BenjiSmsInboundReceipt.objects.filter(inbound_sid=early_stop).update(outcome="stopped")
+        self.assertFalse(BenjiSmsInboundReceipt.objects.stopped_after(self.phone, arrival))
+
+        BenjiSmsInboundReceipt.objects.filter(inbound_sid=late_stop).update(outcome="stopped")
+        self.assertTrue(BenjiSmsInboundReceipt.objects.stopped_after(self.phone, arrival))
+        self.assertEqual(
+            BenjiSmsInboundReceipt.objects.decide(self.phone, text, "queued", uuid.uuid4()).outcome, "revoked"
+        )
+
     def test_a_text_decided_before_any_stop_keeps_its_decision(self) -> None:
         text, stop = sid(5), sid(6)
         self.phone.revoke(inbound_sid=stop)
@@ -1009,7 +1035,7 @@ class TestRevokeAndStart(TestCase):
         BenjiSmsInboundReceipt.objects.filter(inbound_sid=yes).update(outcome="queued")
 
         with patch.object(type(BenjiSmsInboundReceipt.objects), "seen", return_value=stale):
-            self.phone.clear_revocation(inbound_sid=yes, arrived_at=arrived.created_at)
+            self.phone.clear_revocation(inbound_sid=yes, arrival=arrived)
 
         self.assertEqual(BenjiSmsInboundReceipt.objects.get(inbound_sid=yes).outcome, "queued")
 
@@ -1214,6 +1240,7 @@ class TestRowLocks(TransactionTestCase):
         def holder() -> None:
             try:
                 with transaction.atomic():
+                    _bound_lock_waits()
                     model.objects.select_for_update().filter(pk=pk).update(**change)
                     locked.set()
                     time.sleep(0.5)
@@ -1225,8 +1252,9 @@ class TestRowLocks(TransactionTestCase):
 
         thread = threading.Thread(target=holder)
         thread.start()
-        self.assertTrue(locked.wait(timeout=5))
+        # Inside the try, so the holder is joined even if it never signals.
         try:
+            self.assertTrue(locked.wait(timeout=5))
             return act()
         finally:
             thread.join(timeout=10)
@@ -1269,6 +1297,7 @@ class TestRowLocks(TransactionTestCase):
         def holder() -> None:
             try:
                 with transaction.atomic():
+                    _bound_lock_waits()
                     BenjiSmsPhone.objects.select_for_update().filter(pk=phone_pk).first()
                     in_lock()
                     locked.set()
@@ -1281,8 +1310,9 @@ class TestRowLocks(TransactionTestCase):
 
         thread = threading.Thread(target=holder)
         thread.start()
-        self.assertTrue(locked.wait(timeout=5))
+        # Inside the try, so the holder is joined even if it never signals.
         try:
+            self.assertTrue(locked.wait(timeout=5))
             return act()
         finally:
             thread.join(timeout=10)

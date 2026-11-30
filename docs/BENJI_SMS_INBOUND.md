@@ -95,9 +95,18 @@ flag.
 Then, for every text carrying media, whatever happened above: queue the deletion of the
 media at Twilio. It comes last so that a broker outage cannot hold up a STOP.
 
-Every text is answered with `200` and empty TwiML, except a `403` for row 0, a `400` for
-a signed request with no `MessageSid`, and a `503` when a turn or a media deletion could
-not be queued, which makes Twilio post the text again (see the known gap above).
+Every text is answered with `200` and empty TwiML, except:
+
+- `403` for row 0.
+- `400` for a signed request whose message SID is missing or malformed. The SID is the
+  first non-empty one of `MessageSid` and `SmsSid`.
+- `503` when the text could not be handled, or its media deletion could not be queued.
+  Twilio then posts the text again (see the known gap above). Not every 503 is the
+  broker. The log says which kind it was:
+  - **A text that could not be handled** logs a WARNING naming the exception class. That
+    covers a turn that could not be queued and any unexpected error, such as a known
+    number that fails to hash because `BENJI_SMS_HASH_KEY` is missing.
+  - **A handled text whose media deletion was not queued** logs its outcome and an ERROR.
 
 STOP and START (rows 5 to 7) are decided with the phone's row locked, on a fresh read of
 the revocation, so a STOP and a START sent together are applied in order. The quiet check
@@ -180,7 +189,12 @@ fallback URL after that.
   decision was recorded (a crash mid-request), the replay decides afresh, knowing when
   the text first arrived (each text's arrival is noted first, as a `pending` receipt):
   a START retried after a crash never undoes a STOP that arrived after it, even one
-  that changed nothing because the number was already revoked.
+  that changed nothing because the number was already revoked. Arrivals stamped in the
+  same microsecond are ordered by receipt id.
+- Known exception, by choice: a STOP whose first post crashed before it was applied,
+  replayed after a later START, still revokes the number. Opt-out errs towards not
+  texting, and the person can send START again. Telling an explicit START from a plain
+  "yes" here would need a receipt outcome of its own, for a crash-only case.
 - Confirmations are best effort. A STOP or START made in our wording is confirmed
   ("You won't get more texts", "Benji is back") by the text that made the change, on
   its first post only; Twilio confirms its own keywords. A replay or a repeated keyword
@@ -231,6 +245,8 @@ server. Set these in both the server's environment and the command's:
 - `BACKEND_DOMAIN`: the server's address (the default, `http://localhost:8000`, matches
   `runserver`).
 - `TWILIO_TOKEN`: any string, the same in both.
+- `DJANGO_DEBUG=True`: the command refuses to run without `DEBUG`, and with it no text
+  reaches Twilio.
 - `BENJI_SMS_HASH_KEY`: at least 32 characters, the same in both
   (`python -c "import secrets; print(secrets.token_hex(32))"`). Without it every known
   number fails to hash and the webhook answers 503. It identifies every stored phone, so
@@ -252,8 +268,10 @@ python manage.py fake_benji_sms_inbound "" --media 1
 python manage.py fake_benji_sms_inbound hi --url http://localhost:8000/api/assistant/sms/inbound/fallback/
 ```
 
-With `DEBUG` on, no text reaches Twilio: each send is refused and logged
-(`Benji SMS send refused: reason=debug`), and rows that depend on a send are not kept.
+With `DEBUG` on, no text reaches Twilio. A reply that gets as far as the send is refused
+there and logged (`Benji SMS send refused: reason=debug`); with
+`BENJI_SMS_OUTBOUND_ENABLED` off, most replies stop earlier, at the check of whether a
+send could go out, and log nothing of their own. Rows that depend on a send are not kept.
 Each text logs one `Benji SMS inbound: outcome=...` line at INFO.
 To see a turn queued, set `BENJI_SMS_OUTBOUND_ENABLED=true`, turn `benji_sms` on for the
 white label, and text from a number that has a binding. Until MFB-2440 lands, the queued

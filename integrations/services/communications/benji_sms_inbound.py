@@ -292,7 +292,7 @@ def _decide(inbound: Inbound, now: datetime, number_hash: Optional[str], phone: 
 
     if keyword is not None and keyword.keyword is Keyword.START:
         # Decided under the phone's row lock, not on the snapshot above.
-        cleared, resumed = phone.clear_revocation(now, inbound.sid, arrived_at=prior.created_at)
+        cleared, resumed = phone.clear_revocation(now, inbound.sid, arrival=prior)
         if not cleared:
             seen = BenjiSmsInboundReceipt.objects.seen(inbound.sid)
             if seen is not None and seen.outcome != Outcome.START_IGNORED:

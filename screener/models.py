@@ -1583,7 +1583,7 @@ class BenjiSmsPhone(models.Model):
         self,
         now: Optional[datetime] = None,
         inbound_sid: Optional[str] = None,
-        arrived_at: Optional[datetime] = None,
+        arrival: Optional["BenjiSmsInboundReceipt"] = None,
     ) -> tuple[bool, bool]:
         """Record a START. Returns (cleared, resumed).
 
@@ -1597,7 +1597,7 @@ class BenjiSmsPhone(models.Model):
         when `inbound_sid` is a START this phone has already handled (a replayed
         webhook), so an older START can never undo a newer STOP, even one that changed
         nothing the first time. Nor does it clear anything if a STOP arrived after this
-        START (`arrived_at`, from `BenjiSmsInboundReceipt.objects.arrive`), even one that
+        START (`arrival`, its receipt from `BenjiSmsInboundReceipt.objects.arrive`), even one that
         changed nothing: a START retried after its first post crashed comes second, as it
         was sent. The phone row is locked for the change, as in `revoke`, and this
         instance's `revoked_at` is fresh afterwards.
@@ -1609,8 +1609,8 @@ class BenjiSmsPhone(models.Model):
                 cleared, resumed = False, False
                 if (
                     seen.outcome == BENJI_SMS_START_IGNORED
-                    and arrived_at is not None
-                    and phone.inbound_receipts.filter(outcome=BENJI_SMS_STOPPED, created_at__gt=arrived_at).exists()
+                    and arrival is not None
+                    and BenjiSmsInboundReceipt.objects.stopped_after(phone, arrival)
                 ):
                     # An unfinished "yes" overtaken by a later STOP (and any START since):
                     # finalized, so it is never answered out of its time.
@@ -1621,18 +1621,12 @@ class BenjiSmsPhone(models.Model):
                     )
             elif phone.revoked_at is None:
                 cleared, resumed = False, False
-                later_stop = (
-                    arrived_at is not None
-                    and phone.inbound_receipts.filter(outcome=BENJI_SMS_STOPPED, created_at__gt=arrived_at).exists()
-                )
+                later_stop = arrival is not None and BenjiSmsInboundReceipt.objects.stopped_after(phone, arrival)
                 # Overtaken by a later STOP (and the START after it): final, so a "yes"
                 # retried after a crash is not answered out of its time.
                 outcome = BenjiSmsOutcome.REVOKED.value if later_stop else BENJI_SMS_START_IGNORED
                 BenjiSmsInboundReceipt.objects.record(phone, inbound_sid, outcome)
-            elif (
-                arrived_at is not None
-                and phone.inbound_receipts.filter(outcome=BENJI_SMS_STOPPED, created_at__gt=arrived_at).exists()
-            ):
+            elif arrival is not None and BenjiSmsInboundReceipt.objects.stopped_after(phone, arrival):
                 # A STOP arrived after this START, whether or not it changed anything
                 # (the number may already have been revoked): the later word stands.
                 cleared, resumed = False, False
@@ -1733,6 +1727,18 @@ class BenjiSmsInboundReceiptManager(models.Manager):
             pass
         return self.get(inbound_sid=inbound_sid)
 
+    def stopped_after(self, phone: "BenjiSmsPhone", arrival: "BenjiSmsInboundReceipt") -> bool:
+        """Whether a STOP from this phone arrived after `arrival`, even one that changed
+        nothing. Arrivals stamped in the same microsecond are ordered by id, which the
+        database hands out as they are inserted."""
+        return (
+            self.filter(phone_id=phone.pk, outcome=BENJI_SMS_STOPPED)
+            .filter(
+                models.Q(created_at__gt=arrival.created_at) | models.Q(created_at=arrival.created_at, pk__gt=arrival.pk)
+            )
+            .exists()
+        )
+
     def record(
         self,
         phone: "BenjiSmsPhone",
@@ -1794,9 +1800,7 @@ class BenjiSmsInboundReceiptManager(models.Manager):
             if placeholder is None:
                 self.record(phone, inbound_sid, outcome, conversation_id=conversation_id)
             else:
-                if BenjiSmsInboundReceipt.objects.filter(
-                    phone_id=phone.pk, outcome=BENJI_SMS_STOPPED, created_at__gt=placeholder.created_at
-                ).exists():
+                if self.stopped_after(phone, placeholder):
                     outcome, conversation_id = BenjiSmsOutcome.REVOKED.value, None
                 self.filter(pk=placeholder.pk).update(outcome=outcome, conversation_id=conversation_id)
         return self.get(inbound_sid=inbound_sid)

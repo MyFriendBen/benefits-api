@@ -22,7 +22,9 @@ lands in MFB-2440.
 `screener.benji_sms_turn` answers one inbound text. `screener.benji_sms_delete_media`
 deletes the pictures of one inbound MMS at Twilio (MFB-2439): images are never kept, so
 the inbound webhook queues it for every text that carries media, whoever sent it. It is
-not behind the kill switch or the flag, and it is safe to run twice. A dead letter from it
+not behind the kill switch or the flag, and it is safe to run twice. A Twilio answer of
+429 or 5xx, an unreadable answer and a network failure are retried; a message already gone
+(404) counts as done; any other refusal is not retried. A dead letter from it
 means that job could not confirm the deletion: check the message's media at Twilio and
 delete any that remains. A replayed webhook queues a second deletion, which may already
 have done it.

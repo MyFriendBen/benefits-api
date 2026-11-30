@@ -572,10 +572,15 @@ class StopTest(InboundMixin, TestCase):
         self.assertEqual(response.status_code, 503)
         self.assert_revoked(binding)
         self.assertEqual(self.sent_bodies(), [replies.STOP.default])
+        self.assertEqual(self.enqueue_media_deletion.call_count, 1)
 
         self.enqueue_media_deletion.side_effect = None
         self.assert_acknowledged(self.post("alto", media=1))
-        self.enqueue_media_deletion.assert_called_with(SID, binding.conversation_id)
+        # A second attempt, not the first one's recorded call.
+        self.assertEqual(
+            [call.args for call in self.enqueue_media_deletion.call_args_list],
+            [(SID, binding.conversation_id), (SID, binding.conversation_id)],
+        )
         self.assertEqual(self.create.call_count, 1)
 
     def test_a_replayed_start_that_changed_nothing_does_not_undo_a_stop(self) -> None:

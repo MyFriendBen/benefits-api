@@ -42,7 +42,7 @@ from typing import Optional
 import requests
 from django.conf import settings
 from django.urls import NoReverseMatch, reverse
-from twilio.base.exceptions import TwilioRestException
+from twilio.base.exceptions import TwilioException, TwilioRestException
 
 from screener.models import WhiteLabel
 
@@ -274,6 +274,25 @@ def delete_inbound_media(message_sid: str) -> int:
             return deleted
         # Twilio's message can quote the request URL, which holds the SID.
         raise BenjiSmsMediaError(e.status, e.code) from None
+    except TwilioException as e:
+        # Listing raises this, not TwilioRestException, when a page comes back with any
+        # status but 200; the response is its second argument. Never quoted: its body
+        # and URL hold the SID.
+        status = _response_status(e)
+        if status == 404:
+            return deleted
+        raise BenjiSmsMediaError(status, None, type(e).__name__) from None
     except requests.RequestException as e:
         raise BenjiSmsMediaError(None, None, type(e).__name__) from None
+    except ValueError as e:
+        # A 200 whose body does not decode (json.JSONDecodeError is a ValueError): worth
+        # another attempt, since the next list may well read.
+        raise BenjiSmsMediaError(None, None, type(e).__name__) from None
     return deleted
+
+
+def _response_status(exc: TwilioException) -> Optional[int]:
+    """The HTTP status of the response a `TwilioException` carries, or None."""
+    response = exc.args[1] if len(exc.args) > 1 else None
+    status = getattr(response, "status_code", None)
+    return status if isinstance(status, int) else None
