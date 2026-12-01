@@ -1898,6 +1898,75 @@ class CoConfigurationData(ConfigurationData):
         "uiOptions": {"default": ["no_results_more_help"], "211co": ["no_results_more_help", "211co"]},
         "defaultLanguage": {"default": "en-us"},
         "footerPhone": {"default": "", "211co": "(866) 760-6489"},
+        # Standard partner page layout; see base.py and _template.py.
+        "headerStyle": {
+            "default": "dark",
+            "211co": "light",
+            "achs": "dark",
+            "bia": "dark",
+            "broomfield": "dark",
+            "cch": "dark",
+            "ccig": "dark",
+            "coBenefits": "dark",
+            "cudenver": "dark",
+            "denver-public-schools": "dark",
+            "dhs": "dark",
+            "dpp": "dark",
+            "eaglecounty": "dark",
+            "fircsummitresourcecenter": "dark",
+            "gac": "dark",
+            "jeffcoHS": "dark",
+            "jeffcoHSCM": "dark",
+            "jeffcoPS": "dark",
+            "larimercounty": "dark",
+            "lgs": "dark",
+            "pitkin": "dark",
+            "pueblo": "dark",
+            "tellercounty": "dark",
+            "theactioncenter": "dark",
+            "villageExchange": "dark",
+        },
+        # Copied from each referrer's logo-size CSS class in the screener's Header.css.
+        "logoSize": {
+            "default": None,
+            "broomfield": {"maxHeight": "91%", "maxWidth": "95%"},
+            "cudenver": {"maxHeight": "60%", "maxWidth": "95%"},
+            "eaglecounty": {"maxHeight": "80%", "maxWidth": "90%"},
+            "larimercounty": {"maxHeight": "90%"},
+            "pitkin": {"maxHeight": "91%", "maxWidth": "95%"},
+            "pueblo": {"maxHeight": "91%", "maxWidth": "95%"},
+            "tellercounty": {"maxHeight": "91%", "maxWidth": "95%"},
+            "theactioncenter": {"maxHeight": "91%", "maxWidth": "95%"},
+        },
+        "headerLinks": {
+            "default": [],
+            "211co": [
+                {
+                    "label": {"id": "TwoOneOneHeader.aboutUs", "defaultMessage": "ABOUT US"},
+                    "url": "https://www.211colorado.org/#about-us",
+                },
+                {
+                    "label": {"id": "TwoOneOneHeader.support", "defaultMessage": "SUPPORT"},
+                    "url": "https://www.211colorado.org/#support",
+                },
+                {
+                    "label": {"id": "TwoOneOneHeader.agencies", "defaultMessage": "COMMUNITY AGENCIES"},
+                    "url": "https://www.211colorado.org/#agencies",
+                },
+                {
+                    "label": {"id": "TwoOneOneHeader.resources", "defaultMessage": "SEARCH RESOURCES"},
+                    "url": "https://www.211colorado.org/#category",
+                },
+                {
+                    "label": {"id": "TwoOneOneHeader.chat", "defaultMessage": "CHAT"},
+                    "url": "https://www.211colorado.org/chat/#english",
+                },
+                {
+                    "label": {"id": "TwoOneOneHeader.login", "defaultMessage": "LOGIN"},
+                    "url": "https://search.211colorado.org/users/sign_in",
+                },
+            ],
+        },
     }
 
     override_text = {}

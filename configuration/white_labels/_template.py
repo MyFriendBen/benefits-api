@@ -321,6 +321,39 @@ class {{code_capitalize}}ConfigurationData(ConfigurationData):
     # stateName: Name of the state for display in the application
     #   - Example: "Colorado", "Texas", "Illinois"
     #   - Used in the header and other UI elements to identify the state
+    #
+    # Standard partner page layout (headerStyle, logoSize, headerLinks, partnerInfo):
+    #   Every co-branded page is built from the same layout plus these settings, together with
+    #   logoSource/logoAlt (header logo), logoFooterSource/logoFooterAlt (footer logo) and
+    #   defaultLanguage. A referrer's value replaces the default rather than merging with it, so a
+    #   partner entry must be complete. Text is always {"id": ..., "defaultMessage": ...}; load the
+    #   partner's own wording for other languages with bulk_add_translations, because
+    #   add_translations machine-translates. Links are absolute https URLs, either one string or
+    #   one per language code ({"en-us": ..., "es": ...}).
+    #
+    # headerStyle: "light" (white header) or "dark" (MyFriendBen navy header)
+    #
+    # logoSize: None for the standard logo size, or a dict that replaces it entirely, with any of
+    #   - "maxHeight": share of the header height, e.g. "80%"
+    #   - "maxWidth": share of the header width, e.g. "95%"
+    #   - "mobileMaxWidth": width cap on phone-width screens, e.g. "55vw"
+    #   A key left out sets no limit. Use it for logos whose shape or built-in padding makes them
+    #   too small or too wide at the standard size.
+    #
+    # headerLinks: Links to the partner's own website shown in the header (folded into a menu
+    #   on phones). Keep the list short.
+    #   - Format: [{"label": {"id": ..., "defaultMessage": ...}, "url": "https://..."}]
+    #
+    # partnerInfo: The partner information section between the screener and the footer
+    #   - "helpPanel": None, or {"heading": text, "items": [...]}. Each item is
+    #     {"type": ..., "label": text, "value": ...} plus an optional "note": text.
+    #     * "phone": value is the number to dial, formatted for display ("2-1-1", "(866) 760-6489")
+    #     * "text": value is the number to text, formatted for display ("898-211")
+    #     * "chat" and "form": value is a link
+    #   - "blocks": shown below the panel, in order. Each is one of
+    #     * {"type": "text", "text": text}
+    #     * {"type": "link", "text": text, "url": link}
+    #     * {"type": "image", "source": "<registered image name>", "alt": text}
     # ==========================================================================================
 
     # TODO: Configure branding, step flow, and features
@@ -356,6 +389,10 @@ class {{code_capitalize}}ConfigurationData(ConfigurationData):
         },
         "defaultLanguage": {"default": "en-us"},
         "stateName": {"default": ""},
+        "headerStyle": {"default": "dark"},
+        "logoSize": {"default": None},
+        "headerLinks": {"default": []},
+        "partnerInfo": {"default": {"helpPanel": None, "blocks": []}},
     }
 
     # ==========================================================================================

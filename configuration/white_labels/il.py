@@ -2124,6 +2124,13 @@ class IlConfigurationData(ConfigurationData):
             },
         },
         "defaultLanguage": {"default": "en-us"},
+        # Standard partner page layout; see base.py and _template.py.
+        "headerStyle": {"default": "dark", "211_metro_chicago": "light"},
+        # Copied from the referrer's logo-size CSS class in the screener's Header.css.
+        "logoSize": {
+            "default": None,
+            "211_metro_chicago": {"maxHeight": "80%", "maxWidth": "100%", "mobileMaxWidth": "62vw"},
+        },
     }
 
     override_text = {}

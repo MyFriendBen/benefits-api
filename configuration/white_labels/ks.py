@@ -1258,4 +1258,12 @@ class KsConfigurationData(ConfigurationData):
         # Blank for the 2-1-1 referrers: their logo already carries "Kansas", so the header's
         # separate state name would repeat it underneath the artwork.
         "stateName": {"default": "Kansas", "211ks": "", "uwgkc": ""},
+        # Standard partner page layout; see base.py and _template.py.
+        "headerStyle": {"default": "dark", "211ks": "light", "uwgkc": "light"},
+        # Copied from the referrers' logo-size CSS class in the screener's Header.css.
+        "logoSize": {
+            "default": None,
+            "211ks": {"maxHeight": "80%", "maxWidth": "100%", "mobileMaxWidth": "55vw"},
+            "uwgkc": {"maxHeight": "80%", "maxWidth": "100%", "mobileMaxWidth": "55vw"},
+        },
     }

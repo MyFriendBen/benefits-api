@@ -1714,4 +1714,12 @@ class MoConfigurationData(ConfigurationData):
         # Blank for the 2-1-1 referrers: their logo already carries "Missouri", so the header's
         # separate state name would repeat it underneath the artwork.
         "stateName": {"default": "Missouri", "211mo": "", "uwgkc": ""},
+        # Standard partner page layout; see base.py and _template.py.
+        "headerStyle": {"default": "dark", "211mo": "light", "uwgkc": "light"},
+        # Copied from the referrers' logo-size CSS class in the screener's Header.css.
+        "logoSize": {
+            "default": None,
+            "211mo": {"maxHeight": "80%", "maxWidth": "100%", "mobileMaxWidth": "55vw"},
+            "uwgkc": {"maxHeight": "80%", "maxWidth": "100%", "mobileMaxWidth": "55vw"},
+        },
     }
