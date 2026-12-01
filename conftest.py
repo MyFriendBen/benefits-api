@@ -31,7 +31,8 @@ import json
 import logging
 import os
 import re
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
+from unittest.mock import patch
 from urllib.parse import urlsplit, urlunsplit
 
 from asgiref.local import Local
@@ -719,6 +720,52 @@ def clear_cache():
     for key, value, timeout in preserved:
         cache.set(key, value, timeout=timeout)
     yield
+
+
+@pytest.fixture(autouse=True)
+def pe_versions_offline(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Answer PolicyEngine's ``/versions/us`` lookup locally in every non-integration test.
+
+    Building a PE payload without a pinned version asks PolicyEngine which version
+    ``current`` is, to decide which version-gated inputs and outputs to send. Unmocked, that
+    is a live network call from a unit test, repeated per test because ``clear_cache``
+    empties the cached answer; and when PolicyEngine is slow or down the gated fields are
+    withheld, so tests asserting them fail for reasons unrelated to the change under test.
+
+    Only that one URL is answered, with ``PE_TEST_VERSION`` as both ``current`` and
+    ``frontier``; every other ``requests.get`` passes through, and the cached answer is
+    deleted afterwards. A test's own patch of ``versions.requests.get`` is applied on top
+    and wins. Integration tests are left alone:
+    they replay cassettes and pin their version.
+    """
+    if request.node.get_closest_marker("integration"):
+        yield
+        return
+
+    import requests
+
+    from integrations.clients.policyengine import versions
+    from programs.programs.testing_fixtures.pe_integration import PE_TEST_VERSION
+
+    real_get = requests.get
+
+    def offline_get(url: str, *args: Any, **kwargs: Any) -> requests.Response:
+        if url != versions.PE_VERSIONS_URL:
+            return real_get(url, *args, **kwargs)
+        response = requests.Response()
+        response.status_code = 200
+        response.url = url
+        response._content = json.dumps({"current": PE_TEST_VERSION, "frontier": PE_TEST_VERSION}).encode()
+        return response
+
+    from django.core.cache import cache
+
+    # `new=` installs the plain function, not a MagicMock, so a test can still autospec
+    # `requests.get`; its own patch is applied on top and wins.
+    with patch.object(versions.requests, "get", new=offline_get):
+        yield
+    # The fake answer went into the real cache; don't leave it for anything else sharing it.
+    cache.delete(versions._PE_VERSIONS_CACHE_KEY)
 
 
 @pytest.fixture
