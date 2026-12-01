@@ -3,7 +3,8 @@
 ONE QUEUE, TWO JOBS. Every job runs on the `benji_sms` queue, consumed by the
 `worker` process type (Procfile) through the dedicated broker (benefits/celery_config.py).
 `benji_sms_turn` generates and sends the reply to one inbound text. The inbound webhook
-(MFB-2439) enqueues it through `enqueue_turn`; its body is MFB-2440.
+(MFB-2439) enqueues it through `enqueue_turn`; the turn itself is
+integrations/services/communications/benji_sms_turn.py (MFB-2440).
 `benji_sms_delete_media` deletes the pictures of one inbound MMS at Twilio (MFB-2439;
 proposal v3, decision 7), enqueued by the webhook through `enqueue_media_deletion`.
 `benji_sms_ping` is not a job but a probe: it runs under the same policy, so
@@ -16,8 +17,8 @@ message text, the phone number or its hash (privacy companion §2). The worker r
 AT LEAST ONCE. Jobs are acknowledged after they run and handed out again if the
 worker dies mid-job (settings: CELERY_TASK_ACKS_LATE), so a turn can run twice. The
 turn absorbs that by sending the inbound SID to ai-service as `client_message_id`
-(ai-service answers a repeat with the stored reply) and by checking the delivery row
-before sending. A job is delivered at most MAX_DELIVERIES times, counted on the broker,
+(ai-service answers a repeat with the stored reply) and by sending through one delivery
+row per inbound, locked and checked before the send. A job is delivered at most MAX_DELIVERIES times, counted on the broker,
 so one that kills its worker every time cannot loop.
 
 RETRIES. Connection failures, timeouts and `TransientTurnError` are retried once, after
@@ -35,6 +36,7 @@ every event, wherever it appears (exception text, breadcrumbs, request URLs).
 """
 
 import logging
+import math
 import re
 import uuid
 from typing import Any, Optional
@@ -66,6 +68,14 @@ MESSAGE_SID_RE = re.compile(r"\A(SM|MM)[0-9a-f]{32}\Z")
 MAX_RETRIES = 1
 RETRY_BACKOFF_SECONDS = 5
 RETRY_BACKOFF_MAX_SECONDS = 30
+# The retry after ai-service failed or went silent on the message call
+# (`AiServiceMayStillBeWorking`) waits until ai-service must be done with the first call.
+# Its router may answer at 30s, or the connection drop sooner, but its dyno carries on: one
+# Fireworks call of 20s, a 0.5s pause and a second of 20s, then the write, about 41s from
+# the start of the call. A retry before then could miss the stored exchange by
+# `client_message_id` and pay for a second reply. So the retry runs this long after the
+# call STARTED (never sooner than RETRY_BACKOFF_SECONDS after the failure).
+AI_SERVICE_BUSY_SECONDS = 45
 
 # Per attempt. A turn makes one ai-service call, AI_SERVICE_WORKER_TIMEOUT (35s,
 # screener/assistant.py), and up to three Twilio calls at 10s each (read the inbound's
@@ -79,7 +89,8 @@ RETRY_BACKOFF_MAX_SECONDS = 30
 # hangs where Python cannot interrupt it, gets that far. The broker's visibility_timeout
 # (settings) must outlast the longest a fetched job can stay unacknowledged, or a slow
 # job is handed out twice: the retry countdown, then a wait for a free child (up to one
-# attempt), then its own attempt. That is RETRY_BACKOFF_SECONDS + 2 * TIME_LIMIT_SECONDS.
+# attempt), then its own attempt. That is the longest countdown
+# (at most AI_SERVICE_BUSY_SECONDS) + 2 * TIME_LIMIT_SECONDS.
 SOFT_TIME_LIMIT_SECONDS = 80
 TIME_LIMIT_SECONDS = 95
 
@@ -101,6 +112,25 @@ class TransientTurnError(Exception):
     Its message never reaches the dead-letter row, but it does reach logs and Sentry,
     so it must not quote message text, numbers or hashes.
     """
+
+
+class AiServiceMayStillBeWorking(TransientTurnError):
+    """ai-service failed, timed out or could not be reached on the message call, and may
+    still store the exchange. Retried once like any TransientTurnError, but `countdown`
+    seconds later: what is left of AI_SERVICE_BUSY_SECONDS since the call started, so the
+    retry replays what ai-service stored."""
+
+    def __init__(self, message: str, elapsed: float = 0.0) -> None:
+        self.elapsed = elapsed
+        super().__init__(message)
+
+    def __reduce__(self) -> tuple:
+        # Celery rebuilds a failed job's exception from `args`; keep `elapsed` with it.
+        return (type(self), (self.args[0], self.elapsed))
+
+    @property
+    def countdown(self) -> int:
+        return max(RETRY_BACKOFF_SECONDS, math.ceil(AI_SERVICE_BUSY_SECONDS - self.elapsed))
 
 
 class TooManyDeliveries(Exception):
@@ -298,15 +328,24 @@ def _turn_payload(conversation_id: Any, message_sid: Any) -> tuple[str, str]:
     return conversation, sid
 
 
-@shared_task(base=BenjiSmsTurnTask, name="screener.benji_sms_turn", queue=BENJI_SMS_QUEUE)
-def benji_sms_turn(conversation_id: str, message_sid: str) -> None:
-    """Generate and send Benji's reply to one inbound text.
+@shared_task(base=BenjiSmsTurnTask, bind=True, name="screener.benji_sms_turn", queue=BENJI_SMS_QUEUE)
+def benji_sms_turn(self: BenjiSmsTurnTask, conversation_id: str, message_sid: str) -> str:
+    """Generate and send Benji's reply to one inbound text. Returns how the turn ended.
 
-    The turn itself is MFB-2440. Until it lands this fails closed: a job enqueued by
-    mistake is dead-lettered, never dropped and never answered.
+    The turn is `integrations.services.communications.benji_sms_turn.run_turn` (MFB-2440),
+    which absorbs a second run of the same text.
     """
-    _turn_payload(conversation_id, message_sid)
-    raise NotImplementedError("The Benji SMS turn lands in MFB-2440.")
+    # Imported here: the turn module imports this one for TransientTurnError, and pulls
+    # in the assistant's context builder, which the webhook process never needs.
+    from integrations.services.communications.benji_sms_turn import run_turn
+
+    conversation, sid = _turn_payload(conversation_id, message_sid)
+    try:
+        return run_turn(conversation, sid).value
+    except AiServiceMayStillBeWorking as exc:
+        # Same one retry as autoretry_for would give, on a longer countdown. Past the
+        # last attempt, Celery raises `exc`, and on_failure dead-letters it.
+        raise self.retry(exc=exc, countdown=exc.countdown)
 
 
 class BenjiSmsMediaTask(SidMaskingTask):
