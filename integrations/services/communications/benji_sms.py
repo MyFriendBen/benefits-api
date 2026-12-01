@@ -256,8 +256,11 @@ def _send(
     if status_callback:
         kwargs["status_callback"] = status_callback
 
+    # Outside the `try`: building the client sends nothing, so a failure here propagates
+    # as itself and callers treat it as a failure before any request.
+    client = twilio_client()
     try:
-        message = twilio_client().messages.create(**kwargs)
+        message = client.messages.create(**kwargs)
     except ValueError as e:
         # The SDK decodes the 2xx body itself; an unreadable one (json.JSONDecodeError is
         # a ValueError) means Twilio answered and may have queued the text. The body is
@@ -274,6 +277,13 @@ def _send(
     except requests.RequestException as e:
         # Read timeout, or the connection dropped after the request went out: Twilio
         # may have queued the message.
+        raise BenjiSmsDeliveryUnknown(type(e).__name__) from None
+    except Exception as e:
+        # Anything else can come after Twilio accepted the text, e.g. the SDK building
+        # its MessageInstance from a 2xx body whose fields are not the types it expects.
+        # So it may have gone out. Every failure of the request is therefore one of the
+        # two errors, which is what lets the worker's turn treat anything else as a
+        # failure before any request (MFB-2440).
         raise BenjiSmsDeliveryUnknown(type(e).__name__) from None
     if not message.sid:
         # Twilio answered 2xx but the SDK found no SID in the body: it may well have

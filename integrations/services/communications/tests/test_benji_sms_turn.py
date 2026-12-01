@@ -550,6 +550,19 @@ class FailedTurnTest(TurnTestBase):
         self.assertEqual(self.create.call_count, 1)
         self.assertIn(f"delivery {row.pk} may have gone out", "\n".join(logs.output))
 
+    def test_an_sdk_failure_after_twilio_accepted_keeps_the_mark(self) -> None:
+        # The SDK fails building its response from Twilio's 2xx: the text may be out.
+        self.create.side_effect = TypeError("date_created is not a string")
+
+        self.assertDeadLettered(self.run_failing(), benji_sms.BenjiSmsDeliveryUnknown, 1)
+        (row,) = self.reply_rows()
+        self.assertIsNotNone(row.sent_at)
+
+        self.create.side_effect = self._accept
+        with self.assertLogs(turn.logger, level="WARNING"):
+            self.assertEqual(self.run_turn().get(), "maybe_sent")
+        self.assertEqual(self.create.call_count, 1)
+
     def test_running_out_of_time_during_the_send_counts_as_unknown(self) -> None:
         from celery.exceptions import SoftTimeLimitExceeded
 

@@ -228,6 +228,22 @@ class SendTest(TestCase):
                 self.assertIsInstance(err, benji_sms.BenjiSmsError)
                 WhiteLabel.objects.filter(code="test_sms").delete()
 
+    def test_any_other_failure_of_the_request_is_delivery_unknown(self) -> None:
+        # E.g. the SDK failing to build its MessageInstance from a 2xx body: Twilio may
+        # already have the text, so it must never read as "not sent".
+        self.create.side_effect = TypeError("date_created is not a string")
+        with switch("true"), self.assertRaises(benji_sms.BenjiSmsDeliveryUnknown) as ctx:
+            self.fixed_reply()
+        self.assertEqual(ctx.exception.cause, "TypeError")
+        self.assertTrue(ctx.exception.__suppress_context__)
+
+    def test_a_client_that_cannot_be_built_fails_as_itself(self) -> None:
+        # Before any request, so not an unknown outcome.
+        self.twilio.side_effect = RuntimeError("bad credentials type")
+        with switch("true"), self.assertRaises(RuntimeError):
+            self.fixed_reply()
+        self.create.assert_not_called()
+
 
 class ChannelEnabledTest(TestCase):
     def test_needs_the_switch_and_the_flag(self) -> None:
