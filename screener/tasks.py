@@ -36,6 +36,7 @@ every event, wherever it appears (exception text, breadcrumbs, request URLs).
 """
 
 import logging
+import math
 import re
 import uuid
 from typing import Any, Optional
@@ -68,12 +69,13 @@ MAX_RETRIES = 1
 RETRY_BACKOFF_SECONDS = 5
 RETRY_BACKOFF_MAX_SECONDS = 30
 # The retry after ai-service failed or went silent on the message call
-# (`AiServiceMayStillBeWorking`) waits longer. ai-service's own router answers at 30s, but
-# its dyno carries on: one Fireworks call of 20s, a 0.5s pause and a second of 20s, then
-# the write, about 41s from the start of the call. A retry at 30 + 5s could arrive before
-# the exchange is stored, miss it by `client_message_id`, and pay for a second reply. At
-# 30 + 20s it finds the stored exchange and replays it.
-AI_SERVICE_RETRY_COUNTDOWN_SECONDS = 20
+# (`AiServiceMayStillBeWorking`) waits until ai-service must be done with the first call.
+# Its router may answer at 30s, or the connection drop sooner, but its dyno carries on: one
+# Fireworks call of 20s, a 0.5s pause and a second of 20s, then the write, about 41s from
+# the start of the call. A retry before then could miss the stored exchange by
+# `client_message_id` and pay for a second reply. So the retry runs this long after the
+# call STARTED (never sooner than RETRY_BACKOFF_SECONDS after the failure).
+AI_SERVICE_BUSY_SECONDS = 45
 
 # Per attempt. A turn makes one ai-service call, AI_SERVICE_WORKER_TIMEOUT (35s,
 # screener/assistant.py), and up to three Twilio calls at 10s each (read the inbound's
@@ -88,7 +90,7 @@ AI_SERVICE_RETRY_COUNTDOWN_SECONDS = 20
 # (settings) must outlast the longest a fetched job can stay unacknowledged, or a slow
 # job is handed out twice: the retry countdown, then a wait for a free child (up to one
 # attempt), then its own attempt. That is the longest countdown
-# (AI_SERVICE_RETRY_COUNTDOWN_SECONDS) + 2 * TIME_LIMIT_SECONDS.
+# (at most AI_SERVICE_BUSY_SECONDS) + 2 * TIME_LIMIT_SECONDS.
 SOFT_TIME_LIMIT_SECONDS = 80
 TIME_LIMIT_SECONDS = 95
 
@@ -114,8 +116,21 @@ class TransientTurnError(Exception):
 
 class AiServiceMayStillBeWorking(TransientTurnError):
     """ai-service failed, timed out or could not be reached on the message call, and may
-    still store the exchange. Retried once like any TransientTurnError, but after
-    AI_SERVICE_RETRY_COUNTDOWN_SECONDS, so the retry replays what it stored."""
+    still store the exchange. Retried once like any TransientTurnError, but `countdown`
+    seconds later: what is left of AI_SERVICE_BUSY_SECONDS since the call started, so the
+    retry replays what ai-service stored."""
+
+    def __init__(self, message: str, elapsed: float = 0.0) -> None:
+        self.elapsed = elapsed
+        super().__init__(message)
+
+    def __reduce__(self) -> tuple:
+        # Celery rebuilds a failed job's exception from `args`; keep `elapsed` with it.
+        return (type(self), (self.args[0], self.elapsed))
+
+    @property
+    def countdown(self) -> int:
+        return max(RETRY_BACKOFF_SECONDS, math.ceil(AI_SERVICE_BUSY_SECONDS - self.elapsed))
 
 
 class TooManyDeliveries(Exception):
@@ -330,7 +345,7 @@ def benji_sms_turn(self: BenjiSmsTurnTask, conversation_id: str, message_sid: st
     except AiServiceMayStillBeWorking as exc:
         # Same one retry as autoretry_for would give, on a longer countdown. Past the
         # last attempt, Celery raises `exc`, and on_failure dead-letters it.
-        raise self.retry(exc=exc, countdown=AI_SERVICE_RETRY_COUNTDOWN_SECONDS)
+        raise self.retry(exc=exc, countdown=exc.countdown)
 
 
 class BenjiSmsMediaTask(SidMaskingTask):

@@ -82,6 +82,11 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    binding has ended, the phone has been revoked, or `benji_sms` is off for the white
    label: a STOP or an expiry can land while a text waits in the queue. A conversation
    deleted while queued (a deletion request) also ends the turn quietly.
+   **One run per text at a time.** Twilio can post a text twice, and the webhook queues a
+   turn for each post. Each run takes a Postgres advisory lock on its inbound SID; a run
+   that finds it taken stops (`outcome=in_progress`) before calling ai-service, so two
+   runs never pay for two replies. The lock is per session, not per transaction, so
+   nothing stays open across the ai-service and Twilio calls.
 2. **Skip a reply already out.** A replayed or redelivered job finds the reply row for
    its inbound SID with an outbound SID (or a `sent_at`, below) and stops.
 3. **Read the text and its `From` at Twilio** (`read_inbound`). The job carries only the
@@ -91,11 +96,13 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
 4. **Post the message**, `POST /v1/conversations/{id}/messages`, with `channel: sms`,
    `screen_uuid` and the inbound SID as `client_message_id`. A second post with the same
    SID returns the stored exchange; no second completion is paid for. A 409
-   `conversation_closed` ends the turn quietly; any other refusal fails the job. A 429,
-   a 5xx, a timeout or no connection is retried once, after
-   `AI_SERVICE_RETRY_COUNTDOWN_SECONDS` (20 s) rather than the usual 5 s: ai-service
-   keeps generating after its router has answered (up to about 41 s), and a retry that
-   arrives first would miss the stored exchange and pay for a second reply.
+   `conversation_closed` ends the turn quietly; any other refusal fails the job, and so
+   does a 502 `context_unreadable`, which a retry cannot change. A 429, another 5xx, a
+   timeout or no connection is retried once, `AI_SERVICE_BUSY_SECONDS` (45 s) after the
+   call started, and never sooner than 5 s after the failure: ai-service keeps
+   generating after its router has answered or the connection dropped (up to about
+   41 s), and a retry that arrives first would miss the stored exchange and pay for a
+   second reply.
 5. **Send** the reply to the inbound's `From` through `send_screen_sms`, with a status
    callback once MFB-2441's route exists. Each inbound has one reply row
    (`benji_sms_delivery_one_reply_per_inbound`), locked for the send; the text sent is

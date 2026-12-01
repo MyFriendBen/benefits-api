@@ -31,24 +31,33 @@ LEFT TO THE REST OF MFB-2440: the disclosure and the 450-character cap with MORE
 (MFB-2646), the revocation intent (MFB-2647), and the apology, the redaction of the
 inbound body at Twilio and the retry of a stored-but-unsent reply (MFB-2648).
 
-RETRIES. Failures worth another attempt raise `TransientTurnError` (or requests'
-connection and timeout errors, which the job retries too). Anything else fails the job
-at once and dead-letters it. A send whose outcome is unknown is never retried: its row
-gets `sent_at` with no `outbound_sid`, which every later run reads as "may have gone
-out", and the job dead-letters as the alarm.
+ONE RUN AT A TIME per inbound SID (`_one_run_per_inbound`): a second post of the same
+text queues a second job, and the one that finds the SID taken stops before calling
+ai-service.
+
+RETRIES. Failures worth another attempt raise `TransientTurnError`. On the message call
+that is `AiServiceMayStillBeWorking`, whose retry waits until ai-service must have
+finished the first call (screener/tasks.py, AI_SERVICE_BUSY_SECONDS). Anything else
+fails the job at once and dead-letters it, including a context ai-service cannot read. A
+send whose outcome is unknown is never retried: its row gets `sent_at` with no
+`outbound_sid`, which every later run reads as "may have gone out", and the job
+dead-letters as the alarm.
 
 NOTHING HERE LOGS OR RAISES the number, the text, the reply or the SID. Log lines and
 errors carry the outcome, ids that resolve to nothing at Twilio, and status codes.
 """
 
 import enum
+import hashlib
 import logging
+import time
 import uuid
-from typing import Any, Optional
+from contextlib import contextmanager
+from typing import Any, Iterator, Optional
 
 import requests
 from celery.exceptions import SoftTimeLimitExceeded
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
 from screener.assistant import AI_SERVICE_WORKER_TIMEOUT, ai_service_request
@@ -78,6 +87,11 @@ logger = logging.getLogger(__name__)
 SMS_CHANNEL = AssistantChannel.SMS.value
 # ai-service's answer to a message for a conversation that is no longer active.
 CONVERSATION_CLOSED = "conversation_closed"
+# ai-service's 502 when the conversation's stored context snapshot does not parse.
+CONTEXT_UNREADABLE = "context_unreadable"
+# Namespace for the per-inbound advisory lock (`_one_run_per_inbound`), so its keys
+# cannot collide with any other advisory lock in the database.
+_TURN_LOCK_NAMESPACE = b"benji_sms_turn:"
 
 
 class TurnOutcome(str, enum.Enum):
@@ -92,6 +106,9 @@ class TurnOutcome(str, enum.Enum):
     ENDED = "ended"
     REVOKED = "revoked"
     CHANNEL_OFF = "channel_off"
+    # Another run of the same inbound holds it (a second post of the text queued a second
+    # job). That run answers it; this one stops before paying for a reply.
+    IN_PROGRESS = "in_progress"
     # send_screen_sms refused (kill switch, flag, DEBUG or credentials). The reply is
     # stored and its row stays unsent; send_screen_sms logs the reason.
     REFUSED = "refused"
@@ -123,6 +140,48 @@ def _run(conversation_id: str, message_sid: str) -> TurnOutcome:
         # deleted without its conversation.
         raise BenjiSmsTurnError(f"Conversation {conversation_id} has no SMS binding.")
 
+    with _one_run_per_inbound(message_sid) as held:
+        if not held:
+            return TurnOutcome.IN_PROGRESS
+        return _run_held(binding, conversation_id, message_sid)
+
+
+@contextmanager
+def _one_run_per_inbound(message_sid: str) -> Iterator[bool]:
+    """Let one run of a given inbound reach ai-service at a time. Yields whether this run
+    may go ahead.
+
+    Twilio can post one text twice, and the webhook queues a turn for each post, so two
+    jobs for one SID can run at once. Without this, both would post the same
+    `client_message_id` before either exchange is stored, and ai-service would generate
+    (and bill) two replies. A Postgres session-level advisory lock, not a transaction, so
+    nothing is held open across the ai-service and Twilio calls. A run that finds it held
+    stops: the holder answers the text, or fails it into its own retry or dead letter.
+    """
+    digest = hashlib.sha256(_TURN_LOCK_NAMESPACE + message_sid.encode()).digest()
+    key = int.from_bytes(digest[:8], "big", signed=True)
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_try_advisory_lock(%s)", [key])
+        held = bool(cursor.fetchone()[0])
+    try:
+        yield held
+    finally:
+        if held:
+            _unlock(key)
+
+
+def _unlock(key: int) -> None:
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_unlock(%s)", [key])
+    except Exception as exc:
+        # Closing the connection ends the session, which releases every lock it holds,
+        # so a lock can never outlive a broken connection and block a later run.
+        logger.warning("Benji SMS turn: advisory unlock failed (%s); closing the connection.", type(exc).__name__)
+        connection.close()
+
+
+def _run_held(binding: BenjiSmsBinding, conversation_id: str, message_sid: str) -> TurnOutcome:
     stopped = _stopped(binding)
     if stopped is not None:
         return stopped
@@ -186,19 +245,24 @@ def _ai_service(path: str, body: dict, what: str) -> Optional[dict]:
     or our timeout fired. That includes requests' timeout and connection errors, which
     the job would otherwise retry on the short backoff.
     """
+    started = time.monotonic()
     try:
         response = ai_service_request("POST", path, json_body=body, timeout=AI_SERVICE_WORKER_TIMEOUT)
     except (requests.ConnectionError, requests.Timeout) as exc:
-        raise AiServiceMayStillBeWorking(f"ai-service did not answer the {what} ({type(exc).__name__}).") from None
+        raise AiServiceMayStillBeWorking(
+            f"ai-service did not answer the {what} ({type(exc).__name__}).", time.monotonic() - started
+        ) from None
+    elapsed = time.monotonic() - started
     status = response.status_code
-    if status == 429 or status >= 500:
-        raise AiServiceMayStillBeWorking(f"ai-service answered {status} to the {what}.")
     try:
         data: Any = response.json()
     except ValueError:
-        if 200 <= status < 300:
-            raise AiServiceMayStillBeWorking(f"ai-service sent an unreadable {status} to the {what}.") from None
         data = None
+    if status >= 500 and _error_code(data) == CONTEXT_UNREADABLE:
+        # The conversation's stored context does not parse. Nothing a retry can change.
+        raise BenjiSmsTurnError(f"ai-service cannot read the context of the {what} (status={status}).")
+    if status == 429 or status >= 500 or (200 <= status < 300 and data is None):
+        raise AiServiceMayStillBeWorking(f"ai-service answered {status} to the {what}.", elapsed)
     if status == 409 and _error_code(data) == CONVERSATION_CLOSED:
         return None
     if not 200 <= status < 300 or not isinstance(data, dict):
@@ -309,23 +373,27 @@ def _send_locked(
         stopped = _stopped(binding)
         if stopped is not None:
             return stopped
+        # Everything but the request itself is worked out first, so a failure here is
+        # one before anything could leave.
+        text = row.message.text
+        callback = status_callback_url()
+        # `left` is marked only where Twilio may have the text: an unknown outcome, or a
+        # SID back. `send_screen_sms` turns every failure of the request into one of its
+        # two errors, so anything else it raises came before a request, and the reply
+        # stays unsent for a retry (MFB-2648) rather than being written off as sent.
         try:
-            left.maybe = True
             outbound_sid = send_screen_sms(
-                inbound.sender,
-                row.message.text,
-                white_label=binding.white_label,
-                status_callback=status_callback_url(),
+                inbound.sender, text, white_label=binding.white_label, status_callback=callback
             )
         except BenjiSmsSendError as exc:
             # Twilio refused, or was never reached: nothing left.
-            left.maybe = False
             if exc.retryable:
                 raise TransientTurnError(f"Reply not sent (status={exc.status} code={exc.code}).") from None
             raise
         except (BenjiSmsDeliveryUnknown, SoftTimeLimitExceeded) as exc:
             # SoftTimeLimitExceeded: the job's time ran out during the send, and Twilio
             # may have the text.
+            left.maybe = True
             row.sent_at = timezone.now()
             row.save(update_fields=["sent_at"])
             if isinstance(exc, BenjiSmsDeliveryUnknown):
@@ -333,8 +401,8 @@ def _send_locked(
             return BenjiSmsDeliveryUnknown(type(exc).__name__)
         if outbound_sid is None:
             # Refused by a gate before any request: nothing left.
-            left.maybe = False
             return TurnOutcome.REFUSED
+        left.maybe = True
         left.sid = outbound_sid
         row.outbound_sid = outbound_sid
         row.sent_at = timezone.now()

@@ -41,7 +41,8 @@ from screener.models import (
     WhiteLabel,
 )
 from screener.tasks import (
-    AI_SERVICE_RETRY_COUNTDOWN_SECONDS,
+    AI_SERVICE_BUSY_SECONDS,
+    RETRY_BACKOFF_SECONDS,
     MAX_RETRIES,
     AiServiceMayStillBeWorking,
     TransientTurnError,
@@ -314,6 +315,48 @@ class SecondRunTest(TurnTestBase):
         self.assertEqual(turn._claim_reply(self.binding, SID, row.message_id).pk, row.pk)
 
 
+class OneRunPerInboundTest(TurnTestBase):
+    """A second post of one text queues a second job; only one may reach ai-service."""
+
+    def test_a_run_that_finds_the_inbound_taken_stops_before_ai_service(self) -> None:
+        from django.db import connection
+
+        other = connection.get_new_connection(connection.get_connection_params())
+        self.addCleanup(other.close)
+        with other.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_lock(%s)", [_lock_key(SID)])
+
+        self.assertEqual(self.run_turn().get(), "in_progress")
+
+        self.assertEqual(self.ai.calls, [])
+        self.fetch.assert_not_called()
+        self.assertSentNothing()
+
+        # Once the other run lets go, the text is answered.
+        with other.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_unlock(%s)", [_lock_key(SID)])
+        self.assertEqual(self.run_turn().get(), "sent")
+
+    def test_the_lock_is_let_go_after_every_run(self) -> None:
+        self.ai.message_statuses = [(404, {"error": {"code": "conversation_not_found"}})]
+        with self.assertLogs(TASKS_LOGGER, level="ERROR"):
+            self.run_turn()
+        self.assertEqual(self.run_turn().get(), "sent")
+
+        from django.db import connection
+
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()")
+            self.assertEqual(cursor.fetchone()[0], 0)
+
+
+def _lock_key(message_sid: str) -> int:
+    import hashlib
+
+    digest = hashlib.sha256(turn._TURN_LOCK_NAMESPACE + message_sid.encode()).digest()
+    return int.from_bytes(digest[:8], "big", signed=True)
+
+
 class StoppedTurnTest(TurnTestBase):
     """Things that can change while a text waits in the queue, or during the model call."""
 
@@ -421,7 +464,8 @@ class FailedTurnTest(TurnTestBase):
                 ):
                     self.run_turn()
 
-                self.assertEqual(retry.call_args.kwargs["countdown"], AI_SERVICE_RETRY_COUNTDOWN_SECONDS)
+                # The call failed at once, so the retry waits the whole window.
+                self.assertEqual(retry.call_args.kwargs["countdown"], AI_SERVICE_BUSY_SECONDS)
                 self.assertIsInstance(retry.call_args.kwargs["exc"], AiServiceMayStillBeWorking)
 
     def test_ai_service_failing_once_is_answered_on_the_second_attempt(self) -> None:
@@ -440,6 +484,28 @@ class FailedTurnTest(TurnTestBase):
 
         with patch.object(turn, "ai_service_request", side_effect=slow_once):
             self.assertEqual(self.run_turn().get(), "sent")
+
+    def test_the_retry_wait_counts_from_the_start_of_the_call(self) -> None:
+        # Measured from when the call started, never less than the usual backoff.
+        for elapsed, countdown in [
+            (0.2, AI_SERVICE_BUSY_SECONDS),
+            (30.0, 15),
+            (44.5, RETRY_BACKOFF_SECONDS),
+            (60.0, RETRY_BACKOFF_SECONDS),
+        ]:
+            with self.subTest(elapsed=elapsed):
+                self.assertEqual(AiServiceMayStillBeWorking("x", elapsed).countdown, countdown)
+
+    def test_the_retry_wait_survives_celery_rebuilding_the_error(self) -> None:
+        import pickle
+
+        rebuilt = pickle.loads(pickle.dumps(AiServiceMayStillBeWorking("ai-service answered 503.", 30.0)))
+        self.assertEqual((str(rebuilt), rebuilt.countdown), ("ai-service answered 503.", 15))
+
+    def test_a_context_ai_service_cannot_read_fails_at_once(self) -> None:
+        self.ai.message_statuses = [(502, {"error": {"code": "context_unreadable"}})]
+        self.assertDeadLettered(self.run_failing(), turn.BenjiSmsTurnError, 1)
+        self.assertSentNothing()
 
     def test_ai_service_refusing_fails_at_once(self) -> None:
         self.ai.message_statuses = [(404, {"error": {"code": "conversation_not_found"}})]
@@ -514,6 +580,20 @@ class FailedTurnTest(TurnTestBase):
         self.assertIsNotNone(row.sent_at)
         self.assertEqual(self.run_turn().get(), "already_sent")
         self.assertEqual(self.create.call_count, 1)
+
+    def test_a_failure_before_the_request_leaves_the_reply_unsent(self) -> None:
+        # Nothing reached Twilio, so the reply must stay retryable, not be written off.
+        for target, attribute in [(turn, "status_callback_url"), (turn, "send_screen_sms")]:
+            with self.subTest(attribute=attribute):
+                BenjiSmsDeadLetter.objects.all().delete()
+                BenjiSmsDelivery.objects.all().delete()
+                AssistantMessage.objects.filter(conversation=self.conversation).delete()
+                with patch.object(target, attribute, side_effect=RuntimeError("before any request")):
+                    self.assertDeadLettered(self.run_failing(), RuntimeError, 1)
+
+                (row,) = self.reply_rows()
+                self.assertIsNone(row.outbound_sid)
+                self.assertIsNone(row.sent_at)
 
     def test_a_record_that_cannot_be_rewritten_is_an_error_without_the_sid(self) -> None:
         with (
