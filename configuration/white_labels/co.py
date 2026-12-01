@@ -1,6 +1,9 @@
 from .base import ConfigurationData
 from screener.models import WhiteLabel
 
+# One logo-size rule shared by these co-branded county and city logos in the screener's Header.css.
+COUNTY_LOGO_SIZE = {"maxHeight": "91%", "maxWidth": "95%"}
+
 
 class CoConfigurationData(ConfigurationData):
     @classmethod
@@ -1898,6 +1901,50 @@ class CoConfigurationData(ConfigurationData):
         "uiOptions": {"default": ["no_results_more_help"], "211co": ["no_results_more_help", "211co"]},
         "defaultLanguage": {"default": "en-us"},
         "footerPhone": {"default": "", "211co": "(866) 760-6489"},
+        # Standard partner page layout; see base.py and _template.py.
+        # Only referrers that differ from base.py's default (dark) are listed.
+        "headerStyle": {**ConfigurationData.referrer_data["headerStyle"], "211co": "light"},
+        # Copied from each referrer's logo-size CSS class in the screener's Header.css.
+        "logoSize": {
+            **ConfigurationData.referrer_data["logoSize"],
+            "broomfield": COUNTY_LOGO_SIZE,
+            "cudenver": {"maxHeight": "60%", "maxWidth": "95%"},
+            "eaglecounty": {"maxHeight": "80%", "maxWidth": "90%"},
+            "larimercounty": {"maxHeight": "90%"},
+            "pitkin": COUNTY_LOGO_SIZE,
+            "pueblo": COUNTY_LOGO_SIZE,
+            "tellercounty": COUNTY_LOGO_SIZE,
+            "theactioncenter": COUNTY_LOGO_SIZE,
+        },
+        "headerLinks": {
+            **ConfigurationData.referrer_data["headerLinks"],
+            "211co": [
+                {
+                    "label": {"id": "TwoOneOneHeader.aboutUs", "defaultMessage": "ABOUT US"},
+                    "url": "https://www.211colorado.org/#about-us",
+                },
+                {
+                    "label": {"id": "TwoOneOneHeader.support", "defaultMessage": "SUPPORT"},
+                    "url": "https://www.211colorado.org/#support",
+                },
+                {
+                    "label": {"id": "TwoOneOneHeader.agencies", "defaultMessage": "COMMUNITY AGENCIES"},
+                    "url": "https://www.211colorado.org/#agencies",
+                },
+                {
+                    "label": {"id": "TwoOneOneHeader.resources", "defaultMessage": "SEARCH RESOURCES"},
+                    "url": "https://www.211colorado.org/#category",
+                },
+                {
+                    "label": {"id": "TwoOneOneHeader.chat", "defaultMessage": "CHAT"},
+                    "url": "https://www.211colorado.org/chat/#english",
+                },
+                {
+                    "label": {"id": "TwoOneOneHeader.login", "defaultMessage": "LOGIN"},
+                    "url": "https://search.211colorado.org/users/sign_in",
+                },
+            ],
+        },
     }
 
     override_text = {}

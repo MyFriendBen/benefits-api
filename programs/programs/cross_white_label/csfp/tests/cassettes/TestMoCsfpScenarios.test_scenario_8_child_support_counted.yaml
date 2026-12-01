@@ -5,7 +5,7 @@ interactions:
       {"family": {"members": ["801"]}}, "households": {"household": {"members": ["801"],
       "state_code": {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["801"],
       "school_meal_countable_income": {"2026": 24600.0}, "csfp_countable_income":
-      {"2026": 24600.0}}}, "marital_units": {}}, "version": "2.145.6"}'
+      {"2026": 24600.0}}}, "marital_units": {}}, "version": "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -29,11 +29,11 @@ interactions:
         ["801"]}}, "households": {"household": {"members": ["801"], "state_code":
         {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["801"], "school_meal_countable_income":
         {"2026": 24600.0}, "csfp_countable_income": {"2026": 24600.0}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.145.6", "data_version": null,
+        {}}, "policyengine_bundle": {"model_version": "2.153.8", "data_version": null,
         "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      - h3=":443"; ma=2592000
       Content-Length:
       - '579'
       access-control-allow-origin:
@@ -41,15 +41,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Mon, 23 Nov 2026 23:57:33 GMT
+      - Mon, 30 Nov 2026 20:24:06 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-233150d44104edb49babeec4c4634651-534e3d188356b459-01
+      - 00-a66ef9996c2b256d51eb8a2f8f2a5976-e8e491b60c138338-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 233150d44104edb49babeec4c4634651;o=1
+      - a66ef9996c2b256d51eb8a2f8f2a5976
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -57,7 +57,7 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 99e76974-1575-44b0-8aca-cefe783295db
+      - ce632dbb-dd8d-4158-b836-7090446f888f
       x-policyengine-route-channel:
       - frontier
     status:

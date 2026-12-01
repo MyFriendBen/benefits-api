@@ -3,8 +3,8 @@
 The background worker that answers Benji texts (MFB-2436; design: MFB-1916 proposal v3,
 decision 5). The inbound webhook acknowledges Twilio straight away and queues the turn,
 and the worker generates and sends the reply. This document covers the infrastructure:
-the broker, the worker process, the dead-letter path and the alarms. The turn itself
-lands in MFB-2440.
+the broker, the worker process, the dead-letter path and the alarms, and then the turn
+itself (MFB-2440).
 
 ## What runs where
 
@@ -18,12 +18,28 @@ lands in MFB-2440.
 | Broker alarms | `manage.py check_benji_sms_broker`, run by Heroku Scheduler |
 | End-to-end check | `manage.py benji_sms_worker_check [--fail]` |
 
-**One queue, one job.** Everything runs on the `benji_sms` queue. `screener.benji_sms_turn`
-is the job. `screener.benji_sms_ping` is a probe that runs under the same policy so the
-check proves the path a turn takes.
+**One queue, two jobs.** Everything runs on the `benji_sms` queue.
+`screener.benji_sms_turn` answers one inbound text. `screener.benji_sms_delete_media`
+deletes the pictures of one inbound MMS at Twilio (MFB-2439): images are never kept, so
+the inbound webhook queues it for every text that carries media, whoever sent it. It is
+not behind the kill switch or the flag, and it is safe to run twice. A Twilio answer of
+429 or 5xx, an unreadable answer and a network failure are retried; a message already gone
+(404) counts as done; any other refusal is not retried. A dead letter from it
+means that job could not confirm the deletion: check the message's media at Twilio and
+delete any that remains. A replayed webhook queues a second deletion, which may already
+have done it.
+
+For a stranger's picture (a number with no conversation) the dead letter keeps no SID,
+by design: nothing ties it to a phone. To find the message, filter Twilio's Messaging
+logs for inbound messages with media to our number around the dead letter's
+`created_at`, delete any media that remains, and record what was done on the incident
+ticket rather than in the dead letter. `screener.benji_sms_ping` is a probe that runs under
+the same policy so the check proves the path a job takes. The webhook that queues both
+jobs is described in [BENJI_SMS_INBOUND.md](BENJI_SMS_INBOUND.md).
 
 **Payloads carry ids only:** the conversation id and the inbound Twilio `MessageSid`.
-Never message text, the phone number or its hash. `enqueue_turn` refuses anything else.
+Never message text, the phone number or its hash. `enqueue_turn` and
+`enqueue_media_deletion` refuse anything else.
 
 **At least once.** Jobs are acknowledged after they run, so a turn can run twice and has
 to absorb that (MFB-2440: the SID goes to ai-service as `client_message_id`). A job comes
@@ -50,12 +66,77 @@ turn.
 
 **Sentry and logs.** Installing Celery switches on Sentry's Celery integration. It
 attaches each job's arguments and stack locals to its events, which for a turn means the
-SID and, once MFB-2440 lands, the number and the message text. `benefits/sentry_scrub.py`
+SID and, inside the turn, the number, the message text and the reply. `benefits/sentry_scrub.py`
 strips both from every Celery event. It also replaces anything shaped like a MessageSid in
 any event, because SIDs surface elsewhere too: Celery's "Task ... received" breadcrumbs, a
 Twilio request URL, a Twilio error's text. The turn task masks the SID in Celery's own
 log lines (`argsrepr`), retries included, so the worker's Heroku logs show
 `<MessageSid>` instead.
+
+## The turn
+
+`screener.benji_sms_turn` calls `run_turn` in
+`integrations/services/communications/benji_sms_turn.py`. In order:
+
+1. **Load the binding** for the conversation. The turn stops, sending nothing, if the
+   binding has ended, the phone has been revoked, or `benji_sms` is off for the white
+   label: a STOP or an expiry can land while a text waits in the queue. A conversation
+   deleted while queued (a deletion request) also ends the turn quietly.
+   **One run per text at a time.** Twilio can post a text twice, and the webhook queues a
+   turn for each post. Each run takes a Postgres advisory lock on its inbound SID; a run
+   that finds it taken stops (`outcome=in_progress`) before calling ai-service, so two
+   runs never pay for two replies. The lock is per session, not per transaction, so
+   nothing stays open across the ai-service and Twilio calls.
+2. **Skip a reply already out.** A replayed or redelivered job finds the reply row for
+   its inbound SID with an outbound SID (or a `sent_at`, below) and stops.
+3. **Read the text and its `From` at Twilio** (`read_inbound`). The job carries only the
+   SID, so neither passes through the queue or our database. A 429, a 5xx or a network
+   failure is retried; any other answer, missing credentials and `DEBUG` (no real
+   message exists locally) fail the job.
+4. **Post the message**, `POST /v1/conversations/{id}/messages`, with `channel: sms`,
+   `screen_uuid` and the inbound SID as `client_message_id`. A second post with the same
+   SID returns the stored exchange; no second completion is paid for. A 409
+   `conversation_closed` ends the turn quietly; any other refusal fails the job, and so
+   does a 502 `context_unreadable`, which a retry cannot change. A 429, another 5xx, a
+   timeout or no connection is retried once, `AI_SERVICE_BUSY_SECONDS` (45 s) after the
+   call started, and never sooner than 5 s after the failure: ai-service keeps
+   generating after its router has answered or the connection dropped (up to about
+   41 s), and a retry that arrives first would miss the stored exchange and pay for a
+   second reply.
+5. **Send** the reply to the inbound's `From` through `send_screen_sms`, with a status
+   callback once MFB-2441's route exists. Each inbound has one reply row
+   (`benji_sms_delivery_one_reply_per_inbound`); the text sent is that row's own message,
+   so the record always names what the person received. **At most once:** before the
+   request goes to Twilio, the row gets `sent_at` with no outbound SID, committed. Any run
+   that later finds that mark reads it as "may have gone out" and never resends; it logs
+   `Benji SMS turn: delivery <id> may have gone out; not resending.` at WARNING
+   (`outcome=maybe_sent`). The mark is cleared only where nothing can have left: Twilio
+   refused or was never reached, a gate refused, or something failed before the request.
+   Twilio returning a SID stores it on the row. Twilio refusing with a 429 or 5xx, or
+   never being reached, is retried; any other refusal fails the job. A send whose
+   outcome is unknown (a dropped connection, or the soft time limit during the send), a
+   SID that could not be written, and a worker killed mid-send all leave the mark: no
+   second text, and the job dead-letters (or the rerun logs `maybe_sent`) as the alarm.
+   Whether the person got such a text is for MFB-2648's delivery reconciliation to
+   settle.
+
+**Context.** The turn does not refresh the conversation's context. ai-service answers
+from the snapshot stored when the conversation was opened, which the on-ramp builds from
+what the results page showed. A refresh from the worker could only use
+`_build_context`'s server-side fallback, which drops the page's own filters (legal
+status, mutual exclusions, per-member insurance), and ai-service's start call creates a
+conversation when the binding has just ended, which then blocks START from resuming the
+real one. How the SMS context follows later edits to the household's answers is for the
+on-ramp (MFB-2438). ai-service adds the screen's web turns to the prompt on every turn
+itself (MFB-2432).
+
+Each turn logs one `Benji SMS turn: outcome=... conversation=...` line at INFO. Still to
+come in MFB-2440: the disclosure and the 450-character cap with MORE (MFB-2646), the
+revocation intent (MFB-2647), and the apology, the redaction at Twilio and the retry of a
+stored-but-unsent reply (MFB-2648). Until MFB-2646 and MFB-2647 are merged, keep
+`benji_sms` off for every white label, staging included: a reply would go out uncapped,
+without the AI disclosure, and a revocation in words other than a keyword ("please stop
+texting me") would get an ordinary reply.
 
 ## The broker is not the cache
 

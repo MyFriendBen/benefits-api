@@ -1,6 +1,9 @@
 from .base import ConfigurationData
 from screener.models import WhiteLabel
 
+# The 2-1-1 + MyFriendBen lockup is unusually wide, so its width is capped on phones.
+TWO_ONE_ONE_LOGO_SIZE = {"maxHeight": "80%", "maxWidth": "100%", "mobileMaxWidth": "55vw"}
+
 
 class MoConfigurationData(ConfigurationData):
     @classmethod
@@ -1714,4 +1717,13 @@ class MoConfigurationData(ConfigurationData):
         # Blank for the 2-1-1 referrers: their logo already carries "Missouri", so the header's
         # separate state name would repeat it underneath the artwork.
         "stateName": {"default": "Missouri", "211mo": "", "uwgkc": ""},
+        # Standard partner page layout; see base.py and _template.py.
+        "headerStyle": {**ConfigurationData.referrer_data["headerStyle"], "211mo": "light", "uwgkc": "light"},
+        # Copied from the referrers' logo-size CSS class in the screener's Header.css. Both
+        # referrers show the same 2-1-1 lockup, so they share one size.
+        "logoSize": {
+            **ConfigurationData.referrer_data["logoSize"],
+            "211mo": TWO_ONE_ONE_LOGO_SIZE,
+            "uwgkc": TWO_ONE_ONE_LOGO_SIZE,
+        },
     }

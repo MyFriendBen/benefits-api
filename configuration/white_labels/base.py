@@ -556,6 +556,15 @@ class ConfigurationData:
         # Partner phone number shown in a referrer's branded footer, formatted for display; the
         # frontend builds the tel: link from its digits. Empty hides the footer's phone link.
         "footerPhone": {"default": ""},
+        # Standard partner page layout. Nothing in the screener reads these yet; the shared
+        # layout will, so a partner page is set up here rather than in custom frontend code.
+        # Shapes are documented in _template.py and checked by configuration/test_partner_page.py.
+        # "light" is the white header, "dark" the MyFriendBen navy one.
+        "headerStyle": {"default": "dark"},
+        # None keeps the layout's standard logo size; a dict replaces it entirely.
+        "logoSize": {"default": None},
+        "headerLinks": {"default": []},
+        "partnerInfo": {"default": {"helpPanel": None, "blocks": []}},
         # The default does not mention the Immediate Help tab, because most states hide it
         # (`no_results_more_help` in uiOptions). A config that shows the tab should override this
         # with a message that points at it. configuration/tests.py fails any referrer that hides the
