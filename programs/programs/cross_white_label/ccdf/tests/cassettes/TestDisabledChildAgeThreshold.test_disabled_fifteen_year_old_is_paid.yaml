@@ -16,7 +16,7 @@ interactions:
       {"family": {"members": ["73051", "73052"]}}, "households": {"household": {"members":
       ["73051", "73052"], "state_code": {"2026": "MA"}}}, "spm_units": {"spm_unit":
       {"members": ["73051", "73052"], "spm_unit_assets": {"2026": 0}, "ma_ccfa_eligible":
-      {"2026": null}}}, "marital_units": {}}, "version": "2.116.16"}'
+      {"2026": null}}}, "marital_units": {}}, "version": "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -25,7 +25,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '1389'
+      - '1388'
       Content-Type:
       - application/json
       User-Agent:
@@ -51,27 +51,27 @@ interactions:
         "73052"]}}, "households": {"household": {"members": ["73051", "73052"], "state_code":
         {"2026": "MA"}}}, "spm_units": {"spm_unit": {"members": ["73051", "73052"],
         "spm_unit_assets": {"2026": 0}, "ma_ccfa_eligible": {"2026": true}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.116.16", "data_version":
-        null, "dataset": null}}'
+        {}}, "policyengine_bundle": {"model_version": "2.153.8", "data_version": null,
+        "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
       Content-Length:
-      - '1491'
+      - '1490'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Thu, 19 Nov 2026 18:39:42 GMT
+      - Mon, 30 Nov 2026 20:22:58 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-939fc2d9c6d0c21a382f18b68bf65bb6-2f7f5e7071992850-00
+      - 00-d16ac33ad374f8c7f3c1a91acf164126-6ad93386e08767ce-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 939fc2d9c6d0c21a382f18b68bf65bb6
+      - d16ac33ad374f8c7f3c1a91acf164126
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -79,9 +79,9 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - ef6ed23c-c58a-40a9-9c4d-18e2003d922d
+      - 3bd83c18-6c70-4761-9b0c-2d0e8775326a
       x-policyengine-route-channel:
-      - current
+      - frontier
     status:
       code: 200
       message: OK

@@ -5,7 +5,7 @@ interactions:
       {"family": {"members": ["1401"]}}, "households": {"household": {"members": ["1401"],
       "state_code": {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["1401"],
       "school_meal_countable_income": {"2026": 18000.0}, "csfp_countable_income":
-      {"2026": 18000.0}}}, "marital_units": {}}, "version": "2.145.6"}'
+      {"2026": 18000.0}}}, "marital_units": {}}, "version": "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -29,11 +29,11 @@ interactions:
         ["1401"]}}, "households": {"household": {"members": ["1401"], "state_code":
         {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["1401"], "school_meal_countable_income":
         {"2026": 18000.0}, "csfp_countable_income": {"2026": 18000.0}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.145.6", "data_version": null,
+        {}}, "policyengine_bundle": {"model_version": "2.153.8", "data_version": null,
         "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      - h3=":443"; ma=2592000
       Content-Length:
       - '586'
       access-control-allow-origin:
@@ -41,15 +41,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Mon, 23 Nov 2026 23:57:24 GMT
+      - Mon, 30 Nov 2026 20:23:56 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-031d3c042be598e3f0b4cb6293949257-f1af94f24fcd1fa8-00
+      - 00-b7a9a255cfee3dd061be3e5452de787b-9abcf69a0c539412-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 031d3c042be598e3f0b4cb6293949257
+      - b7a9a255cfee3dd061be3e5452de787b
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -57,7 +57,7 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 6c71e7f5-d853-4013-ab69-ad2eef559041
+      - 9ae0bc11-1fd6-41e8-b161-4f3fde14260f
       x-policyengine-route-channel:
       - frontier
     status:
