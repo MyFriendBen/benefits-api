@@ -30,7 +30,7 @@ household comes back *eligible* with an amount wrong by $828.
 """
 
 import datetime
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from django.test import TestCase
 
@@ -297,22 +297,26 @@ class TestSharingAScreenWithOtherMoPrograms(MoPtsScenarioTestCase):
     first payload, so the other programs read exactly what they read before MO PTS existed.
     """
 
-    def build_screen_with_a_later_in_year_birthday(self):
-        screen = self.build_screen(
+    # A December birthday is 65 at the end of 2026 and 64 on any screening date before
+    # December, so the two age bases disagree for most of the year. The screening date is
+    # pinned rather than read from the wall clock: `calc_age` computes from the birth month
+    # and `Screen.get_reference_date`, so from December 1 the two ages would agree and the
+    # disagreement this class is about would vanish.
+    SCREENING_DATE = datetime.date(CLAIM_YEAR, 6, 15)
+
+    def setUp(self) -> None:
+        super().setUp()
+        patcher = patch.object(Screen, "get_reference_date", return_value=self.SCREENING_DATE)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def build_screen_with_a_later_in_year_birthday(self) -> Screen:
+        return self.build_screen(
             [{"birth": (1961, 12), "relationship": "headOfHousehold", "incomes": {"pension": 12_000}}],
             "homeowner",
             "propertyTax",
             1_200,
         )
-        # A December birthday is 65 at the end of 2026 and 64 on any screening date before
-        # December, so the two age bases disagree for most of the year. Pinned rather than
-        # computed: `calc_age` reads the wall clock, and the disagreement this test is about
-        # has to exist in every month the suite runs in.
-        member = screen.household_members.first()
-        member.age = 64
-        member.save()
-
-        return screen
 
     def plan(self, screen):
         program = Mock()
