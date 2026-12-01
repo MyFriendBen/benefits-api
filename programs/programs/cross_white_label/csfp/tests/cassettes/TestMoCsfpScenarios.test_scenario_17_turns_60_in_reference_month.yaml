@@ -5,7 +5,7 @@ interactions:
       {"family": {"members": ["1701"]}}, "households": {"household": {"members": ["1701"],
       "state_code": {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["1701"],
       "school_meal_countable_income": {"2026": 18000.0}, "csfp_countable_income":
-      {"2026": 18000.0}}}, "marital_units": {}}, "version": "2.145.6"}'
+      {"2026": 18000.0}}}, "marital_units": {}}, "version": "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -29,11 +29,11 @@ interactions:
         ["1701"]}}, "households": {"household": {"members": ["1701"], "state_code":
         {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["1701"], "school_meal_countable_income":
         {"2026": 18000.0}, "csfp_countable_income": {"2026": 18000.0}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.145.6", "data_version": null,
+        {}}, "policyengine_bundle": {"model_version": "2.153.8", "data_version": null,
         "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      - h3=":443"; ma=2592000
       Content-Length:
       - '586'
       access-control-allow-origin:
@@ -41,15 +41,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Mon, 23 Nov 2026 23:57:27 GMT
+      - Mon, 30 Nov 2026 20:23:58 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-04e50dcaf101f02cbb2a8393f6b69d1d-38798ce936a63c01-00
+      - 00-2119ec645f1ca0a66f81a034cb2f641a-fd33c35eafb856bf-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 04e50dcaf101f02cbb2a8393f6b69d1d
+      - 2119ec645f1ca0a66f81a034cb2f641a;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -57,7 +57,7 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 51ef1e4f-712d-472c-9a86-bc8af8dfdb03
+      - e97fc3be-002f-45bc-bd4e-c533a9c7eb34
       x-policyengine-route-channel:
       - frontier
     status:

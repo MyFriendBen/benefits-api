@@ -51,6 +51,9 @@ from screener.models import Expense
 from screener.serializers import _write_current_benefits
 from screener.tests.helpers import seed_program
 
+PE_VERSION = "2.116.16"
+PE_VERSION_REASON = "Values change at PolicyEngine 2.145.6. Held here until the change is reconciled with the spec; then remove PE_VERSION and this reason and re-record."
+
 YEAR = "2026"
 
 

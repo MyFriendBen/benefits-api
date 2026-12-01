@@ -5,7 +5,7 @@ interactions:
       {"family": {"members": ["201"]}}, "households": {"household": {"members": ["201"],
       "state_code": {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["201"],
       "school_meal_countable_income": {"2026": 18000.0}, "csfp_countable_income":
-      {"2026": 18000.0}}}, "marital_units": {}}, "version": "2.145.6"}'
+      {"2026": 18000.0}}}, "marital_units": {}}, "version": "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -29,11 +29,11 @@ interactions:
         ["201"]}}, "households": {"household": {"members": ["201"], "state_code":
         {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["201"], "school_meal_countable_income":
         {"2026": 18000.0}, "csfp_countable_income": {"2026": 18000.0}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.145.6", "data_version": null,
+        {}}, "policyengine_bundle": {"model_version": "2.153.8", "data_version": null,
         "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      - h3=":443"; ma=2592000
       Content-Length:
       - '579'
       access-control-allow-origin:
@@ -41,15 +41,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Mon, 23 Nov 2026 23:57:28 GMT
+      - Mon, 30 Nov 2026 20:24:00 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-4f5d241ea5f5c672405d158f5c89d8bf-d336527c35e49c19-00
+      - 00-9db403cd47bab62cbd2e180160f8261c-42bd2bb74efa84c2-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 4f5d241ea5f5c672405d158f5c89d8bf
+      - 9db403cd47bab62cbd2e180160f8261c
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -57,7 +57,7 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 3bae438b-d6e5-4f97-b1f7-9e5f825640c8
+      - 4e0fae95-7baa-4909-aceb-2713bb21fee5
       x-policyengine-route-channel:
       - frontier
     status:
