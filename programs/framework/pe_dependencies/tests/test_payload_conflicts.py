@@ -510,7 +510,7 @@ class TestSelfEmploymentWithRentalIncome(PayloadConflictTestBase):
             ],
         )
 
-    def self_employment(self, payload) -> dict:
+    def self_employment(self, payload: dict) -> dict:
         return payload["household"]["people"][self.head_id]["self_employment_income"]
 
     def test_without_rental_income_both_share_one_request(self) -> None:

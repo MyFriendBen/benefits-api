@@ -733,8 +733,9 @@ def pe_versions_offline(request: pytest.FixtureRequest) -> Iterator[None]:
     withheld, so tests asserting them fail for reasons unrelated to the change under test.
 
     Only that one URL is answered, with ``PE_TEST_VERSION`` as both ``current`` and
-    ``frontier``; every other ``requests.get`` passes through. A test's own patch of
-    ``versions.requests.get`` is applied on top and wins. Integration tests are left alone:
+    ``frontier``; every other ``requests.get`` passes through, and the cached answer is
+    deleted afterwards. A test's own patch of ``versions.requests.get`` is applied on top
+    and wins. Integration tests are left alone:
     they replay cassettes and pin their version.
     """
     if request.node.get_closest_marker("integration"):
@@ -757,8 +758,14 @@ def pe_versions_offline(request: pytest.FixtureRequest) -> Iterator[None]:
         response._content = json.dumps({"current": PE_TEST_VERSION, "frontier": PE_TEST_VERSION}).encode()
         return response
 
-    with patch.object(versions.requests, "get", side_effect=offline_get):
+    from django.core.cache import cache
+
+    # `new=` installs the plain function, not a MagicMock, so a test can still autospec
+    # `requests.get`; its own patch is applied on top and wins.
+    with patch.object(versions.requests, "get", new=offline_get):
         yield
+    # The fake answer went into the real cache; don't leave it for anything else sharing it.
+    cache.delete(versions._PE_VERSIONS_CACHE_KEY)
 
 
 @pytest.fixture

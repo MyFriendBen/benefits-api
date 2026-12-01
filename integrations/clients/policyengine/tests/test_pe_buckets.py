@@ -376,6 +376,21 @@ class TestAnExpectedDisagreementIsNotAnAlert(PeBucketTestBase):
         self.assertEqual(warnings, [])
         self.assertEqual(logger.info.call_count, 1)
 
+    def test_an_unrecognised_disagreement_still_raises(self):
+        _, _, warnings, logger = self.run_reported(
+            {"wants_forty": self.calculator([FortyYearOld]), "wants_forty_one": self.calculator([FortyOneYearOld])}
+        )
+
+        self.assertEqual(len(warnings), 1)
+        self.assertEqual(logger.info.call_count, 0)
+
+
+class TestNcWorkFirstSelfEmploymentSplitIsNotAnAlert(PeBucketTestBase):
+    """NC Work First counts rental, boarder and roomer income as earned and sends it in
+    ``self_employment_income``, so it disagrees with every other NC program whenever a household
+    has such income. That split is by design: it still answers both programs and is logged,
+    not sent to Sentry."""
+
     def test_nc_work_first_rental_income_is_logged_rather_than_captured(self) -> None:
         IncomeStream.objects.create(
             screen=self.screen, household_member=self.head, type="selfEmployment", amount=1000, frequency="monthly"
@@ -395,14 +410,6 @@ class TestAnExpectedDisagreementIsNotAnAlert(PeBucketTestBase):
         self.assertEqual(sorted(result["eligibility"]), ["nc_medicaid", "nc_tanf"])
         self.assertEqual(warnings, [])
         self.assertEqual(logger.info.call_count, 1)
-
-    def test_an_unrecognised_disagreement_still_raises(self):
-        _, _, warnings, logger = self.run_reported(
-            {"wants_forty": self.calculator([FortyYearOld]), "wants_forty_one": self.calculator([FortyOneYearOld])}
-        )
-
-        self.assertEqual(len(warnings), 1)
-        self.assertEqual(logger.info.call_count, 0)
 
 
 class TestAProgramThatContradictsItself(PeBucketTestBase):
