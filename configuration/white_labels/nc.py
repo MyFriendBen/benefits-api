@@ -1852,6 +1852,33 @@ class NcConfigurationData(ConfigurationData):
             "211nc": "1-(888)-892-1162",
             "hfed": "1-844-438-6827",
         },
+        # Standard partner page layout; see base.py and _template.py.
+        "headerStyle": {
+            **ConfigurationData.referrer_data["headerStyle"],
+            "211nc": "light",
+            "ccla": "light",
+            "lanc": "light",
+        },
+        # Copied from the referrer's logo-size CSS class in the screener's Header.css.
+        "logoSize": {**ConfigurationData.referrer_data["logoSize"], "hfed": {"maxHeight": "90%"}},
+        "headerLinks": {
+            **ConfigurationData.referrer_data["headerLinks"],
+            "211nc": [
+                {"label": {"id": "TwoOneOneNCHeader.home", "defaultMessage": "HOME"}, "url": "https://nc211.org/"},
+                {
+                    "label": {"id": "TwoOneOneNCHeader.about", "defaultMessage": "ABOUT"},
+                    "url": "https://nc211.org/about/",
+                },
+                {
+                    "label": {"id": "TwoOneOneNCHeader.agencies", "defaultMessage": "AGENCIES"},
+                    "url": "https://nc211.org/add-your-agency/",
+                },
+                {
+                    "label": {"id": "TwoOneOneNCHeader.resources", "defaultMessage": "RESOURCES"},
+                    "url": "https://nc211.org/",
+                },
+            ],
+        },
     }
 
     footer_data = {
