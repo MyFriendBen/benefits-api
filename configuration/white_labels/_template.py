@@ -313,6 +313,13 @@ class {{code_capitalize}}ConfigurationData(ConfigurationData):
     #
     # noResultMessage: Message shown when user has no eligible programs
     #   - Format: {"_label": "translation.key", "_default_message": "Message text"}
+    #   - The message must match the Immediate Help tab. The base default (used when a config
+    #     spreads ConfigurationData.referrer_data) does not mention the tab, so it suits referrers
+    #     that hide it with "no_results_more_help" in uiOptions. This template does not spread base
+    #     and leaves the tab showing, so it carries the message that points at the tab. If you add
+    #     "no_results_more_help", switch to label "noResultMessage.noImmediateHelp".
+    #     configuration/tests.py fails a referrer that hides the tab but names it
+    #   - The message is chosen per referrer: a referrer-code key overrides "default"
     #
     # defaultLanguage: Default language code
     #   - Example: "en-us", "es"

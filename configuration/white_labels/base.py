@@ -565,10 +565,14 @@ class ConfigurationData:
         "logoSize": {"default": None},
         "headerLinks": {"default": []},
         "partnerInfo": {"default": {"helpPanel": None, "blocks": []}},
+        # The default does not mention the Immediate Help tab, because most states hide it
+        # (`no_results_more_help` in uiOptions). A config that shows the tab should override this
+        # with a message that points at it. configuration/tests.py fails any referrer that hides the
+        # tab but resolves to a message naming it.
         "noResultMessage": {
             "default": {
-                "_label": "noResultMessage",
-                "_default_message": "It looks like you may not qualify for benefits included in MyFriendBen at this time. You can find other support matched to your needs in the Additional Resources tab. If you need help right away, go to the Immediate Help tab",
+                "_label": "noResultMessage.noImmediateHelp",
+                "_default_message": "It looks like you may not qualify for benefits included in MyFriendBen at this time. You can find other support matched to your needs in the Additional Resources tab.",
             },
         },
     }

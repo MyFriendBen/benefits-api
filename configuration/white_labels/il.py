@@ -2115,14 +2115,6 @@ class IlConfigurationData(ConfigurationData):
                 "white_header",
             ],
         },
-        # Every IL referrer hides the Immediate Help tab (no_results_more_help above), so the
-        # base message's "go to the Immediate Help tab" would point at a tab that isn't there.
-        "noResultMessage": {
-            "default": {
-                "_label": "noResultMessage.noImmediateHelp",
-                "_default_message": "It looks like you may not qualify for benefits included in MyFriendBen at this time. You can find other support matched to your needs in the Additional Resources tab.",
-            },
-        },
         "defaultLanguage": {"default": "en-us"},
         # Standard partner page layout; see base.py and _template.py.
         "headerStyle": {**ConfigurationData.referrer_data["headerStyle"], "211_metro_chicago": "light"},
