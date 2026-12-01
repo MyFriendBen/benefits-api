@@ -269,9 +269,11 @@ python manage.py fake_benji_sms_inbound hi --url http://localhost:8000/api/assis
 ```
 
 With `DEBUG` on, no text reaches Twilio. A reply that gets as far as the send is refused
-there and logged (`Benji SMS send refused: reason=debug`); with
-`BENJI_SMS_OUTBOUND_ENABLED` off, most replies stop earlier, at the check of whether a
-send could go out, and log nothing of their own. Rows that depend on a send are not kept.
+there and logged with the first gate that refused it (`Benji SMS send refused:
+reason=...`): `switch_off` while `BENJI_SMS_OUTBOUND_ENABLED` is off, and `debug` only
+once the switch (and, for a screen's reply, the flag) is on. Many replies stop earlier,
+at the check of whether a send could go out, and log nothing of their own. Rows that
+depend on a send are not kept.
 Each text logs one `Benji SMS inbound: outcome=...` line at INFO.
 To see a turn queued, set `BENJI_SMS_OUTBOUND_ENABLED=true`, turn `benji_sms` on for the
 white label, and text from a number that has a binding. Until MFB-2440 lands, the queued
