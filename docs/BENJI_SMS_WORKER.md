@@ -105,14 +105,20 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    second reply.
 5. **Send** the reply to the inbound's `From` through `send_screen_sms`, with a status
    callback once MFB-2441's route exists. Each inbound has one reply row
-   (`benji_sms_delivery_one_reply_per_inbound`), locked for the send; the text sent is
-   that row's own message, so the record always names what the person received. The
-   outbound SID is stored on the row. Twilio refusing with a 429 or 5xx, or never being
-   reached, is retried; any other refusal fails the job. A send whose outcome is unknown
-   (a dropped connection, or the soft time limit during the send) is recorded as
-   `sent_at` with no outbound SID, never resent, and fails the job as the alarm. If
-   anything fails after the text may have left, the SID (or `sent_at`) is written again
-   in a transaction of its own before the error leaves, so no later run resends it.
+   (`benji_sms_delivery_one_reply_per_inbound`); the text sent is that row's own message,
+   so the record always names what the person received. **At most once:** before the
+   request goes to Twilio, the row gets `sent_at` with no outbound SID, committed. Any run
+   that later finds that mark reads it as "may have gone out" and never resends; it logs
+   `Benji SMS turn: delivery <id> may have gone out; not resending.` at WARNING
+   (`outcome=maybe_sent`). The mark is cleared only where nothing can have left: Twilio
+   refused or was never reached, a gate refused, or something failed before the request.
+   Twilio returning a SID stores it on the row. Twilio refusing with a 429 or 5xx, or
+   never being reached, is retried; any other refusal fails the job. A send whose
+   outcome is unknown (a dropped connection, or the soft time limit during the send), a
+   SID that could not be written, and a worker killed mid-send all leave the mark: no
+   second text, and the job dead-letters (or the rerun logs `maybe_sent`) as the alarm.
+   Whether the person got such a text is for MFB-2648's delivery reconciliation to
+   settle.
 
 **Context.** The turn does not refresh the conversation's context. ai-service answers
 from the snapshot stored when the conversation was opened, which the on-ramp builds from

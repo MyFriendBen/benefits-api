@@ -2115,9 +2115,10 @@ class BenjiSmsDelivery(models.Model):
     the reply it belongs to, under the same controls (privacy companion §2).
 
     A reply stored with no `outbound_sid` is retryable. One with an `outbound_sid` and
-    no `delivery_status` after a fixed interval is an alarm. One with `sent_at` and no
-    `outbound_sid` may have gone out (the send's outcome was unknown) and is never
-    resent (MFB-2440).
+    no `delivery_status` after a fixed interval is an alarm. A model reply's `sent_at` is
+    written and committed before the request goes to Twilio (MFB-2440), so one with
+    `sent_at` and no `outbound_sid` may have gone out (an unknown outcome, a failed SID
+    write, a worker killed mid-send) and is never resent.
     """
 
     kind = models.CharField(max_length=16, choices=BenjiSmsDeliveryKind.choices)

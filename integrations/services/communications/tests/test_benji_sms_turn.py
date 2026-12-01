@@ -545,8 +545,10 @@ class FailedTurnTest(TurnTestBase):
         self.assertIsNotNone(row.sent_at)
 
         self.create.side_effect = self._accept
-        self.assertEqual(self.run_turn().get(), "already_sent")
+        with self.assertLogs(turn.logger, level="WARNING") as logs:
+            self.assertEqual(self.run_turn().get(), "maybe_sent")
         self.assertEqual(self.create.call_count, 1)
+        self.assertIn(f"delivery {row.pk} may have gone out", "\n".join(logs.output))
 
     def test_running_out_of_time_during_the_send_counts_as_unknown(self) -> None:
         from celery.exceptions import SoftTimeLimitExceeded
@@ -559,26 +561,56 @@ class FailedTurnTest(TurnTestBase):
         (row,) = self.reply_rows()
         self.assertIsNotNone(row.sent_at)
 
-    def test_a_failure_after_twilio_accepted_keeps_the_sid(self) -> None:
-        # The send went out; then the time ran out writing its SID. The rolled-back write
-        # is made again on its own, so no later run texts the person twice.
+    def test_the_reply_is_marked_before_the_request_leaves(self) -> None:
+        # Committed before Twilio is called, so whatever happens after (a lost database,
+        # a killed worker) no later run sends the reply again.
+        seen: list[Any] = []
+
+        def look_then_accept(**kwargs: Any) -> MagicMock:
+            seen.append(
+                BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REPLY).values_list("sent_at", flat=True).get()
+            )
+            return self._accept(**kwargs)
+
+        self.create.side_effect = look_then_accept
+        self.run_turn()
+
+        self.assertIsNotNone(seen[0])
+
+    def test_a_worker_lost_mid_send_is_not_resent(self) -> None:
+        # The worker died after the request left: the mark is all that was written.
+        def die(**_: Any) -> None:
+            raise SystemExit("worker lost")
+
+        self.create.side_effect = die
+        with self.assertRaises(SystemExit):
+            turn.run_turn(str(self.conversation.pk), SID)
+
+        self.create.side_effect = self._accept
+        with self.assertLogs(turn.logger, level="WARNING"):
+            self.assertEqual(self.run_turn().get(), "maybe_sent")
+        self.assertEqual(self.create.call_count, 1)
+
+    def test_a_failed_sid_write_after_twilio_accepted_never_resends(self) -> None:
         from celery.exceptions import SoftTimeLimitExceeded
 
-        real_save = BenjiSmsDelivery.save
+        real_record = turn._record_sid
 
-        def save_then_time_out(row: BenjiSmsDelivery, *args: Any, **kwargs: Any) -> None:
-            if "outbound_sid" in (kwargs.get("update_fields") or ()):
-                raise SoftTimeLimitExceeded()
-            real_save(row, *args, **kwargs)
+        def time_out_writing(delivery_pk: int, outbound_sid: str) -> None:
+            with patch.object(BenjiSmsDelivery.objects, "filter", side_effect=SoftTimeLimitExceeded()):
+                real_record(delivery_pk, outbound_sid)
 
-        with patch.object(BenjiSmsDelivery, "save", save_then_time_out):
+        with patch.object(turn, "_record_sid", time_out_writing), self.assertLogs(turn.logger, level="ERROR") as logs:
             result = self.run_failing()
 
         self.assertIsInstance(result.result, SoftTimeLimitExceeded)
+        output = "\n".join(logs.output)
+        self.assertIn("went out but its SID was not recorded (SoftTimeLimitExceeded)", output)
+        self.assertNotIn(f"SM{1:032x}", output)
         (row,) = self.reply_rows()
-        self.assertEqual(row.outbound_sid, f"SM{1:032x}")
         self.assertIsNotNone(row.sent_at)
-        self.assertEqual(self.run_turn().get(), "already_sent")
+        with self.assertLogs(turn.logger, level="WARNING"):
+            self.assertEqual(self.run_turn().get(), "maybe_sent")
         self.assertEqual(self.create.call_count, 1)
 
     def test_a_failure_before_the_request_leaves_the_reply_unsent(self) -> None:
@@ -595,12 +627,11 @@ class FailedTurnTest(TurnTestBase):
                 self.assertIsNone(row.outbound_sid)
                 self.assertIsNone(row.sent_at)
 
-    def test_a_record_that_cannot_be_rewritten_is_an_error_without_the_sid(self) -> None:
+    def test_a_mark_that_cannot_be_cleared_is_an_error(self) -> None:
         with (
             patch.object(BenjiSmsDelivery.objects, "filter", side_effect=RuntimeError("db down")),
             self.assertLogs(turn.logger, level="ERROR") as logs,
         ):
-            turn._record_after_failure(1, "SM" + "f6" * 16)
+            turn._clear_attempt(1)
 
-        self.assertIn("could not be recorded (RuntimeError)", logs.output[0])
-        self.assertNotIn("SM" + "f6" * 16, logs.output[0])
+        self.assertIn("delivery 1 was not sent but stays marked as possibly sent (RuntimeError)", logs.output[0])
