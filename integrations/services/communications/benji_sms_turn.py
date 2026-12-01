@@ -11,15 +11,21 @@ IN ORDER
 2. Stop if this inbound already has a reply out: a replayed or redelivered job.
 3. Read the text and its `From` back from Twilio (`read_inbound`). Neither is in the
    job payload, and neither is written to our database by this module.
-4. Refresh the conversation's context through ai-service's start call, with
-   `_build_context(screen)`, as the web widget does when it opens. ai-service adds the
-   screen's web turns to the prompt on every turn itself (MFB-2432), so nothing is
-   seeded from here.
-5. Post the text to ai-service with `channel: sms` and the inbound SID as
+4. Post the text to ai-service with `channel: sms` and the inbound SID as
    `client_message_id`. A second post of the same SID returns the stored exchange
    instead of generating a new reply.
-6. Claim the reply's delivery row (one per inbound, enforced by the database), send it
-   to the inbound's `From` under a row lock, and store the outbound SID.
+5. Claim the reply's delivery row (one per inbound, enforced by the database), send its
+   message to the inbound's `From` under a row lock, and store the outbound SID.
+
+CONTEXT. The turn does not refresh the conversation's context: ai-service answers from
+the snapshot stored when the conversation was opened, which the on-ramp builds from what
+the results page showed. Refreshing here could only use `_build_context`'s server-side
+fallback, which drops the page's own filters (legal status, mutual exclusions, per-member
+insurance) and so could name programs the household never saw; and ai-service's start
+call, the only refresh it offers, creates a conversation when the binding has just
+ended, which then blocks START from resuming the real one. How the SMS context follows
+later edits to the household's answers is for the on-ramp (MFB-2438). ai-service adds
+the screen's web turns to the prompt on every turn itself (MFB-2432).
 
 LEFT TO THE REST OF MFB-2440: the disclosure and the 450-character cap with MORE
 (MFB-2646), the revocation intent (MFB-2647), and the apology, the redaction of the
@@ -45,12 +51,7 @@ from celery.exceptions import SoftTimeLimitExceeded
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from screener.assistant import (
-    AI_SERVICE_WORKER_TIMEOUT,
-    CONTEXT_PREFETCH,
-    _build_context,
-    ai_service_request,
-)
+from screener.assistant import AI_SERVICE_WORKER_TIMEOUT, ai_service_request
 from screener.models import (
     AssistantChannel,
     AssistantConversation,
@@ -58,9 +59,8 @@ from screener.models import (
     BenjiSmsBinding,
     BenjiSmsDelivery,
     BenjiSmsDeliveryKind,
-    Screen,
 )
-from screener.tasks import TransientTurnError
+from screener.tasks import AiServiceMayStillBeWorking, TransientTurnError
 
 from .benji_sms import (
     BenjiSmsDeliveryUnknown,
@@ -92,9 +92,6 @@ class TurnOutcome(str, enum.Enum):
     ENDED = "ended"
     REVOKED = "revoked"
     CHANNEL_OFF = "channel_off"
-    # ai-service's start call returned a conversation other than this binding's: the
-    # binding ended between our check and the call. Nothing to answer.
-    SUPERSEDED = "superseded"
     # send_screen_sms refused (kill switch, flag, DEBUG or credentials). The reply is
     # stored and its row stays unsent; send_screen_sms logs the reason.
     REFUSED = "refused"
@@ -133,25 +130,19 @@ def _run(conversation_id: str, message_sid: str) -> TurnOutcome:
         return TurnOutcome.ALREADY_SENT
 
     inbound = _read(message_sid)
-    conversation = binding.conversation
-    screen = (
-        Screen.objects.select_related("white_label")
-        .prefetch_related(*CONTEXT_PREFETCH)
-        .filter(uuid=conversation.screen_uuid)
-        .order_by("pk")
-        .first()
-    )
-    if screen is None:
-        raise BenjiSmsTurnError(f"Conversation {conversation_id} has no screen.")
-
-    if not _refresh_context(conversation, screen):
-        return TurnOutcome.SUPERSEDED
-    reply = _post_message(conversation, inbound, message_sid)
+    reply = _post_message(binding.conversation, inbound, message_sid)
     if reply is None:
         return TurnOutcome.ENDED
 
     delivery = _claim_reply(binding, message_sid, reply["message_id"])
-    return _send_reply(delivery, binding, inbound, reply["text"])
+    if delivery.message_id != reply["message_id"]:
+        # An earlier run claimed the row for another exchange. The row's message is the
+        # one sent, so the record and the text always agree; this run's is not.
+        logger.warning(
+            "Benji SMS turn: conversation %s has two replies for one inbound; sending the claimed one.",
+            conversation_id,
+        )
+    return _send_reply(delivery, binding, inbound)
 
 
 def _stopped(binding: BenjiSmsBinding) -> Optional[TurnOutcome]:
@@ -188,17 +179,25 @@ def _read(message_sid: str) -> InboundMessage:
 
 def _ai_service(path: str, body: dict, what: str) -> Optional[dict]:
     """POST to ai-service on the worker's budget. Returns the decoded body, or None when
-    ai-service says the conversation is closed. requests' connection and timeout errors
-    propagate: the job retries those."""
-    response = ai_service_request("POST", path, json_body=body, timeout=AI_SERVICE_WORKER_TIMEOUT)
+    ai-service says the conversation is closed.
+
+    A failure worth another attempt raises `AiServiceMayStillBeWorking`, so the retry
+    waits for ai-service to finish: it can still be generating after its router answered
+    or our timeout fired. That includes requests' timeout and connection errors, which
+    the job would otherwise retry on the short backoff.
+    """
+    try:
+        response = ai_service_request("POST", path, json_body=body, timeout=AI_SERVICE_WORKER_TIMEOUT)
+    except (requests.ConnectionError, requests.Timeout) as exc:
+        raise AiServiceMayStillBeWorking(f"ai-service did not answer the {what} ({type(exc).__name__}).") from None
     status = response.status_code
     if status == 429 or status >= 500:
-        raise TransientTurnError(f"ai-service answered {status} to the {what}.")
+        raise AiServiceMayStillBeWorking(f"ai-service answered {status} to the {what}.")
     try:
         data: Any = response.json()
     except ValueError:
         if 200 <= status < 300:
-            raise TransientTurnError(f"ai-service sent an unreadable {status} to the {what}.") from None
+            raise AiServiceMayStillBeWorking(f"ai-service sent an unreadable {status} to the {what}.") from None
         data = None
     if status == 409 and _error_code(data) == CONVERSATION_CLOSED:
         return None
@@ -211,36 +210,6 @@ def _error_code(data: Any) -> Optional[str]:
     error = data.get("error") if isinstance(data, dict) else None
     code = error.get("code") if isinstance(error, dict) else None
     return code if isinstance(code, str) else None
-
-
-def _refresh_context(conversation: AssistantConversation, screen: Screen) -> bool:
-    """Send ai-service fresh context for this screen. False when ai-service answered
-    with a conversation other than this one.
-
-    The start call is how the web widget refreshes context too: ai-service returns the
-    screen's active conversation on this channel with its snapshot updated, recording
-    any change to the eligible programs (MFB-1938). It creates one when there is none,
-    which here means the binding ended after `_stopped` looked. That new conversation is
-    left alone: an on-ramp may be about to bind it, and an unbound, empty one does no
-    harm (the next on-ramp on this screen is handed it).
-    """
-    payload = {
-        "screen_uuid": str(screen.uuid),
-        "white_label": screen.white_label.code,
-        "locale": screen.supported_language_code(conversation.locale),
-        "context": _build_context(screen),
-        "channel": SMS_CHANNEL,
-    }
-    data = _ai_service("/v1/conversations", payload, "context refresh")
-    returned = _uuid_or_none(data.get("conversation_id") if data else None)
-    if returned == conversation.pk:
-        return True
-    logger.warning(
-        "Benji SMS turn: context refresh for conversation %s returned conversation %s; dropping the turn.",
-        conversation.pk,
-        returned,
-    )
-    return False
 
 
 def _post_message(conversation: AssistantConversation, inbound: InboundMessage, message_sid: str) -> Optional[dict]:
@@ -292,29 +261,48 @@ def _claim_reply(binding: BenjiSmsBinding, message_sid: str, message_id: uuid.UU
         return reply_rows.get()
 
 
-def _send_reply(
-    delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, inbound: InboundMessage, text: str
-) -> TurnOutcome:
-    """Send the stored reply once, under a lock on its row.
+def _send_reply(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, inbound: InboundMessage) -> TurnOutcome:
+    """Send the row's reply once, under a lock on the row.
 
-    The lock is held across the Twilio call (10 s at most), so a second run of the same
-    job waits and then finds the SID instead of sending again. A send whose outcome is
-    unknown is recorded as `sent_at` with no SID, committed, and only then raised, so no
-    later run resends it.
+    The text sent is the row's own message, so the record always names what the person
+    received, whichever run claimed the row. The lock is held across the Twilio call
+    (10 s at most), so a second run of the same job waits and then finds the SID instead
+    of sending again.
+
+    Once the text may have left, the row says so even if this transaction fails:
+    whatever goes wrong after the send (the soft time limit, the database) rolls the
+    transaction back, so the SID, or `sent_at` alone when the outcome is unknown, is
+    written again in a transaction of its own before the error leaves. No later run then
+    resends it. A worker killed outright between the send and either write is the one
+    case left: its row reads as unsent.
     """
-    result = _send_locked(delivery, binding, inbound, text)
+    left = _MaybeSent()
+    try:
+        result = _send_locked(delivery, binding, inbound, left)
+    except BaseException:
+        if left.maybe:
+            _record_after_failure(delivery.pk, left.sid)
+        raise
     if isinstance(result, BenjiSmsDeliveryUnknown):
         raise result
     return result
 
 
+class _MaybeSent:
+    """What `_send_locked` knows has, or may have, left for Twilio."""
+
+    def __init__(self) -> None:
+        self.maybe = False
+        self.sid: Optional[str] = None
+
+
 def _send_locked(
-    delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, inbound: InboundMessage, text: str
+    delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, inbound: InboundMessage, left: _MaybeSent
 ) -> "TurnOutcome | BenjiSmsDeliveryUnknown":
     """`_send_reply`'s transaction. Returns, rather than raises, an unknown outcome, so
     the `sent_at` that records it commits."""
     with transaction.atomic():
-        row = BenjiSmsDelivery.objects.select_for_update().get(pk=delivery.pk)
+        row = BenjiSmsDelivery.objects.select_for_update(of=("self",)).select_related("message").get(pk=delivery.pk)
         if row.outbound_sid or row.sent_at:
             return TurnOutcome.ALREADY_SENT
         # Last look before anything leaves: a STOP may have landed during the model call.
@@ -322,10 +310,16 @@ def _send_locked(
         if stopped is not None:
             return stopped
         try:
+            left.maybe = True
             outbound_sid = send_screen_sms(
-                inbound.sender, text, white_label=binding.white_label, status_callback=status_callback_url()
+                inbound.sender,
+                row.message.text,
+                white_label=binding.white_label,
+                status_callback=status_callback_url(),
             )
         except BenjiSmsSendError as exc:
+            # Twilio refused, or was never reached: nothing left.
+            left.maybe = False
             if exc.retryable:
                 raise TransientTurnError(f"Reply not sent (status={exc.status} code={exc.code}).") from None
             raise
@@ -338,8 +332,28 @@ def _send_locked(
                 return exc
             return BenjiSmsDeliveryUnknown(type(exc).__name__)
         if outbound_sid is None:
+            # Refused by a gate before any request: nothing left.
+            left.maybe = False
             return TurnOutcome.REFUSED
+        left.sid = outbound_sid
         row.outbound_sid = outbound_sid
         row.sent_at = timezone.now()
         row.save(update_fields=["outbound_sid", "sent_at"])
         return TurnOutcome.SENT
+
+
+def _record_after_failure(delivery_pk: int, outbound_sid: Optional[str]) -> None:
+    """Write what left for Twilio after the send's own transaction rolled back."""
+    fields: dict[str, Any] = {"sent_at": timezone.now()}
+    if outbound_sid is not None:
+        fields["outbound_sid"] = outbound_sid
+    try:
+        BenjiSmsDelivery.objects.filter(pk=delivery_pk).update(**fields)
+    except Exception as exc:
+        # The original error is what leaves. This one is named by class only: its text
+        # can quote the SID, which resolves to the number at Twilio.
+        logger.error(
+            "Benji SMS turn: delivery %s may have gone out but could not be recorded (%s).",
+            delivery_pk,
+            type(exc).__name__,
+        )

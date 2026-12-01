@@ -122,7 +122,8 @@ class TestBrokerConfig(SimpleTestCase):
         child (up to one attempt) and its own attempt; the visibility timeout must outlast
         all three, or kombu hands the job out again while it is still running."""
         visibility = celery_app.conf.broker_transport_options["visibility_timeout"]
-        self.assertGreater(visibility, benji_sms_turn.retry_backoff_max + 2 * benji_sms_turn.time_limit)
+        longest_countdown = max(benji_sms_turn.retry_backoff_max, tasks.AI_SERVICE_RETRY_COUNTDOWN_SECONDS)
+        self.assertGreater(visibility, longest_countdown + 2 * benji_sms_turn.time_limit)
 
 
 @pytest.mark.skipif(not settings.REDIS_URL, reason="needs a Redis server (REDIS_URL)")

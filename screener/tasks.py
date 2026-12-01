@@ -67,6 +67,13 @@ MESSAGE_SID_RE = re.compile(r"\A(SM|MM)[0-9a-f]{32}\Z")
 MAX_RETRIES = 1
 RETRY_BACKOFF_SECONDS = 5
 RETRY_BACKOFF_MAX_SECONDS = 30
+# The retry after ai-service failed or went silent on the message call
+# (`AiServiceMayStillBeWorking`) waits longer. ai-service's own router answers at 30s, but
+# its dyno carries on: one Fireworks call of 20s, a 0.5s pause and a second of 20s, then
+# the write, about 41s from the start of the call. A retry at 30 + 5s could arrive before
+# the exchange is stored, miss it by `client_message_id`, and pay for a second reply. At
+# 30 + 20s it finds the stored exchange and replays it.
+AI_SERVICE_RETRY_COUNTDOWN_SECONDS = 20
 
 # Per attempt. A turn makes one ai-service call, AI_SERVICE_WORKER_TIMEOUT (35s,
 # screener/assistant.py), and up to three Twilio calls at 10s each (read the inbound's
@@ -80,7 +87,8 @@ RETRY_BACKOFF_MAX_SECONDS = 30
 # hangs where Python cannot interrupt it, gets that far. The broker's visibility_timeout
 # (settings) must outlast the longest a fetched job can stay unacknowledged, or a slow
 # job is handed out twice: the retry countdown, then a wait for a free child (up to one
-# attempt), then its own attempt. That is RETRY_BACKOFF_SECONDS + 2 * TIME_LIMIT_SECONDS.
+# attempt), then its own attempt. That is the longest countdown
+# (AI_SERVICE_RETRY_COUNTDOWN_SECONDS) + 2 * TIME_LIMIT_SECONDS.
 SOFT_TIME_LIMIT_SECONDS = 80
 TIME_LIMIT_SECONDS = 95
 
@@ -102,6 +110,12 @@ class TransientTurnError(Exception):
     Its message never reaches the dead-letter row, but it does reach logs and Sentry,
     so it must not quote message text, numbers or hashes.
     """
+
+
+class AiServiceMayStillBeWorking(TransientTurnError):
+    """ai-service failed, timed out or could not be reached on the message call, and may
+    still store the exchange. Retried once like any TransientTurnError, but after
+    AI_SERVICE_RETRY_COUNTDOWN_SECONDS, so the retry replays what it stored."""
 
 
 class TooManyDeliveries(Exception):
@@ -299,8 +313,8 @@ def _turn_payload(conversation_id: Any, message_sid: Any) -> tuple[str, str]:
     return conversation, sid
 
 
-@shared_task(base=BenjiSmsTurnTask, name="screener.benji_sms_turn", queue=BENJI_SMS_QUEUE)
-def benji_sms_turn(conversation_id: str, message_sid: str) -> str:
+@shared_task(base=BenjiSmsTurnTask, bind=True, name="screener.benji_sms_turn", queue=BENJI_SMS_QUEUE)
+def benji_sms_turn(self: BenjiSmsTurnTask, conversation_id: str, message_sid: str) -> str:
     """Generate and send Benji's reply to one inbound text. Returns how the turn ended.
 
     The turn is `integrations.services.communications.benji_sms_turn.run_turn` (MFB-2440),
@@ -311,7 +325,12 @@ def benji_sms_turn(conversation_id: str, message_sid: str) -> str:
     from integrations.services.communications.benji_sms_turn import run_turn
 
     conversation, sid = _turn_payload(conversation_id, message_sid)
-    return run_turn(conversation, sid).value
+    try:
+        return run_turn(conversation, sid).value
+    except AiServiceMayStillBeWorking as exc:
+        # Same one retry as autoretry_for would give, on a longer countdown. Past the
+        # last attempt, Celery raises `exc`, and on_failure dead-letters it.
+        raise self.retry(exc=exc, countdown=AI_SERVICE_RETRY_COUNTDOWN_SECONDS)
 
 
 class BenjiSmsMediaTask(SidMaskingTask):

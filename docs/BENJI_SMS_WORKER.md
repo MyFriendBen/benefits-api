@@ -88,29 +88,42 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    SID, so neither passes through the queue or our database. A 429, a 5xx or a network
    failure is retried; any other answer, missing credentials and `DEBUG` (no real
    message exists locally) fail the job.
-4. **Refresh the context** with ai-service's start call, `POST /v1/conversations`, with
-   `_build_context(screen)` and `channel: sms`, as the widget does when it opens.
-   ai-service adds the screen's web turns to the prompt itself on every turn (MFB-2432).
-   If ai-service answers with another conversation, the binding ended in between: the
-   turn is dropped with a WARNING, and that new conversation is left for the next
-   on-ramp on the screen.
-5. **Post the message**, `POST /v1/conversations/{id}/messages`, with `channel: sms`,
+4. **Post the message**, `POST /v1/conversations/{id}/messages`, with `channel: sms`,
    `screen_uuid` and the inbound SID as `client_message_id`. A second post with the same
    SID returns the stored exchange; no second completion is paid for. A 409
-   `conversation_closed` ends the turn quietly; a 429 or 5xx is retried; any other
-   refusal fails the job.
-6. **Send** the stored reply to the inbound's `From` through `send_screen_sms`, with a
-   status callback once MFB-2441's route exists. Each inbound has one reply row
-   (`benji_sms_delivery_one_reply_per_inbound`), locked for the send, and the outbound
-   SID is stored on it. Twilio refusing with a 429 or 5xx, or never being reached, is
-   retried; any other refusal fails the job. A send whose outcome is unknown (a dropped
-   connection, or the soft time limit during the send) is recorded as `sent_at` with no
-   outbound SID, never resent, and fails the job as the alarm.
+   `conversation_closed` ends the turn quietly; any other refusal fails the job. A 429,
+   a 5xx, a timeout or no connection is retried once, after
+   `AI_SERVICE_RETRY_COUNTDOWN_SECONDS` (20 s) rather than the usual 5 s: ai-service
+   keeps generating after its router has answered (up to about 41 s), and a retry that
+   arrives first would miss the stored exchange and pay for a second reply.
+5. **Send** the reply to the inbound's `From` through `send_screen_sms`, with a status
+   callback once MFB-2441's route exists. Each inbound has one reply row
+   (`benji_sms_delivery_one_reply_per_inbound`), locked for the send; the text sent is
+   that row's own message, so the record always names what the person received. The
+   outbound SID is stored on the row. Twilio refusing with a 429 or 5xx, or never being
+   reached, is retried; any other refusal fails the job. A send whose outcome is unknown
+   (a dropped connection, or the soft time limit during the send) is recorded as
+   `sent_at` with no outbound SID, never resent, and fails the job as the alarm. If
+   anything fails after the text may have left, the SID (or `sent_at`) is written again
+   in a transaction of its own before the error leaves, so no later run resends it.
+
+**Context.** The turn does not refresh the conversation's context. ai-service answers
+from the snapshot stored when the conversation was opened, which the on-ramp builds from
+what the results page showed. A refresh from the worker could only use
+`_build_context`'s server-side fallback, which drops the page's own filters (legal
+status, mutual exclusions, per-member insurance), and ai-service's start call creates a
+conversation when the binding has just ended, which then blocks START from resuming the
+real one. How the SMS context follows later edits to the household's answers is for the
+on-ramp (MFB-2438). ai-service adds the screen's web turns to the prompt on every turn
+itself (MFB-2432).
 
 Each turn logs one `Benji SMS turn: outcome=... conversation=...` line at INFO. Still to
 come in MFB-2440: the disclosure and the 450-character cap with MORE (MFB-2646), the
 revocation intent (MFB-2647), and the apology, the redaction at Twilio and the retry of a
-stored-but-unsent reply (MFB-2648).
+stored-but-unsent reply (MFB-2648). Until MFB-2646 and MFB-2647 are merged, keep
+`benji_sms` off for every white label, staging included: a reply would go out uncapped,
+without the AI disclosure, and a revocation in words other than a keyword ("please stop
+texting me") would get an ordinary reply.
 
 ## The broker is not the cache
 

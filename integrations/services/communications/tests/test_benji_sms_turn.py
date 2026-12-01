@@ -14,7 +14,7 @@ Celery runs eagerly (pytest.ini), so retries and dead letters happen inside the 
 """
 
 import uuid
-from typing import Any, Optional
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import requests
@@ -40,7 +40,13 @@ from screener.models import (
     Screen,
     WhiteLabel,
 )
-from screener.tasks import MAX_RETRIES, TransientTurnError, benji_sms_turn
+from screener.tasks import (
+    AI_SERVICE_RETRY_COUNTDOWN_SECONDS,
+    MAX_RETRIES,
+    AiServiceMayStillBeWorking,
+    TransientTurnError,
+    benji_sms_turn,
+)
 from screener.tests.assistant_helpers import make_conversation
 
 PHONE = "+13035550100"
@@ -85,7 +91,7 @@ class FakeAiService:
     """ai-service's two endpoints, writing to the shared tables as the real one does.
 
     `message_statuses` queues error answers for the message endpoint, one per call,
-    before it answers normally. `start_answer` overrides the start call's conversation.
+    before it answers normally. Any other path is a test failure: the turn makes no other call.
     `during_generation` runs while the reply is being generated.
     """
 
@@ -93,7 +99,6 @@ class FakeAiService:
         self.calls: list[tuple[str, dict, float]] = []
         self.generations = 0
         self.message_statuses: list[tuple[int, Any]] = []
-        self.start_answer: Optional[str] = None
         self.during_generation: Any = None
 
     def paths(self) -> list[str]:
@@ -104,21 +109,9 @@ class FakeAiService:
 
     def __call__(self, method: str, path: str, *, json_body: dict, timeout: float, **_: Any) -> MagicMock:
         self.calls.append((path, json_body, timeout))
-        if path == "/v1/conversations":
-            return self._start(json_body)
+        if not path.endswith("/messages"):
+            raise AssertionError(f"Unexpected ai-service call: {path}")
         return self._message(path.split("/")[3], json_body)
-
-    def _start(self, body: dict) -> MagicMock:
-        if self.start_answer is not None:
-            return _response(200, {"conversation_id": self.start_answer})
-        active = AssistantConversation.objects.filter(
-            screen_uuid=body["screen_uuid"], channel=body["channel"], status=AssistantConversationStatus.ACTIVE
-        ).first()
-        if active is None:
-            active = make_conversation(screen_uuid=body["screen_uuid"], channel=body["channel"])
-        active.context = body["context"]
-        active.save(update_fields=["context"])
-        return _response(200, {"conversation_id": str(active.pk), "channel": active.channel})
 
     def _message(self, conversation_id: str, body: dict) -> MagicMock:
         if self.message_statuses:
@@ -228,16 +221,15 @@ class InboundToSentReplyTest(TurnTestBase):
         self.assertIsNotNone(row.sent_at)
         self.assertFalse(BenjiSmsDeadLetter.objects.exists())
 
-    def test_ai_service_gets_fresh_context_then_the_text_on_the_sms_channel(self) -> None:
+    def test_ai_service_gets_the_text_on_the_sms_channel_and_no_context_refresh(self) -> None:
+        stored = dict(self.conversation.context)
+
         self.run_turn()
 
-        self.assertEqual(self.ai.paths(), ["/v1/conversations", f"/v1/conversations/{self.conversation.pk}/messages"])
-        (start,) = self.ai.bodies("/v1/conversations")
-        self.assertEqual(start["channel"], "sms")
-        self.assertEqual(start["screen_uuid"], str(self.screen.uuid))
-        self.assertEqual(start["white_label"], self.white_label.code)
-        self.assertIn("eligible_programs", start["context"])
-        self.assertIn(str(self.screen.uuid), start["context"]["results_url"])
+        # One call: the reply comes from the context stored when the conversation opened.
+        self.assertEqual(self.ai.paths(), [f"/v1/conversations/{self.conversation.pk}/messages"])
+        self.conversation.refresh_from_db()
+        self.assertEqual(self.conversation.context, stored)
         (message,) = self.ai.bodies("/messages")
         self.assertEqual(
             message,
@@ -297,6 +289,24 @@ class SecondRunTest(TurnTestBase):
             )
         # Other kinds for the same inbound are allowed: the disclosure goes with the reply.
         BenjiSmsDelivery.objects.create(kind=BenjiSmsDeliveryKind.DISCLOSURE, binding=self.binding, inbound_sid=SID)
+
+    def test_the_text_sent_is_the_claimed_rows_message(self) -> None:
+        # An earlier run claimed the row for another exchange (a refused send, then a
+        # second generation). The record and the text the person gets must agree.
+        earlier = AssistantMessage.objects.create(
+            message_id=uuid.uuid4(), conversation=self.conversation, seq=50, role="assistant", text="Earlier reply."
+        )
+        BenjiSmsDelivery.objects.create(
+            kind=BenjiSmsDeliveryKind.REPLY, message=earlier, binding=self.binding, inbound_sid=SID
+        )
+
+        with self.assertLogs(turn.logger, level="WARNING") as logs:
+            self.assertEqual(self.run_turn().get(), "sent")
+
+        self.assertEqual(self.create.call_args.kwargs["body"], "Earlier reply.")
+        (row,) = self.reply_rows()
+        self.assertEqual(row.message_id, earlier.message_id)
+        self.assertIn("two replies for one inbound", "\n".join(logs.output))
 
     def test_a_reply_row_claimed_by_another_run_is_shared_not_duplicated(self) -> None:
         self.run_turn()
@@ -358,15 +368,6 @@ class StoppedTurnTest(TurnTestBase):
         self.assertEqual(self.run_turn().get(), "ended")
         self.assertSentNothing()
 
-    def test_a_start_call_that_answers_with_another_conversation_drops_the_turn(self) -> None:
-        self.ai.start_answer = str(uuid.uuid4())
-
-        with self.assertLogs(turn.logger, level="WARNING"):
-            self.assertEqual(self.run_turn().get(), "superseded")
-
-        self.assertEqual(self.ai.paths(), ["/v1/conversations"])
-        self.assertSentNothing()
-
     def test_a_send_the_gates_refuse_leaves_the_stored_reply_unsent(self) -> None:
         with override_settings(TWILIO_PHONE_NUMBER=""), self.assertLogs(benji_sms.logger, level="WARNING"):
             self.assertEqual(self.run_turn().get(), "refused")
@@ -394,6 +395,34 @@ class FailedTurnTest(TurnTestBase):
         self.ai.message_statuses = [(503, None), (502, {"error": {"code": "ai_upstream_error"}})]
         self.assertDeadLettered(self.run_failing(), TransientTurnError, MAX_RETRIES + 1)
         self.assertSentNothing()
+
+    def test_the_retry_after_a_failed_message_call_waits_for_ai_service_to_finish(self) -> None:
+        # ai-service can still store the exchange after its router answered; a retry on
+        # the short backoff could miss it and pay for a second reply.
+        for failure in [(503, None), requests.ReadTimeout("slow"), requests.ConnectionError("reset")]:
+            with self.subTest(failure=type(failure).__name__):
+                # A fresh inbound each time: the same SID would find its reply already out.
+                BenjiSmsDelivery.objects.all().delete()
+                AssistantMessage.objects.filter(conversation=self.conversation).delete()
+                calls = {"n": 0}
+                fake = self.ai
+
+                def fail_once(method: str, path: str, **kwargs: Any) -> MagicMock:
+                    if path.endswith("/messages") and calls["n"] == 0:
+                        calls["n"] += 1
+                        if isinstance(failure, Exception):
+                            raise failure
+                        return _response(*failure)
+                    return fake(method, path, **kwargs)
+
+                with (
+                    patch.object(turn, "ai_service_request", side_effect=fail_once),
+                    patch.object(benji_sms_turn, "retry", wraps=benji_sms_turn.retry) as retry,
+                ):
+                    self.run_turn()
+
+                self.assertEqual(retry.call_args.kwargs["countdown"], AI_SERVICE_RETRY_COUNTDOWN_SECONDS)
+                self.assertIsInstance(retry.call_args.kwargs["exc"], AiServiceMayStillBeWorking)
 
     def test_ai_service_failing_once_is_answered_on_the_second_attempt(self) -> None:
         self.ai.message_statuses = [(503, None)]
@@ -464,6 +493,34 @@ class FailedTurnTest(TurnTestBase):
         (row,) = self.reply_rows()
         self.assertIsNotNone(row.sent_at)
 
-    def test_a_conversation_with_no_screen_fails_at_once(self) -> None:
-        Screen.objects.filter(pk=self.screen.pk).delete()
-        self.assertDeadLettered(self.run_failing(), turn.BenjiSmsTurnError, 1)
+    def test_a_failure_after_twilio_accepted_keeps_the_sid(self) -> None:
+        # The send went out; then the time ran out writing its SID. The rolled-back write
+        # is made again on its own, so no later run texts the person twice.
+        from celery.exceptions import SoftTimeLimitExceeded
+
+        real_save = BenjiSmsDelivery.save
+
+        def save_then_time_out(row: BenjiSmsDelivery, *args: Any, **kwargs: Any) -> None:
+            if "outbound_sid" in (kwargs.get("update_fields") or ()):
+                raise SoftTimeLimitExceeded()
+            real_save(row, *args, **kwargs)
+
+        with patch.object(BenjiSmsDelivery, "save", save_then_time_out):
+            result = self.run_failing()
+
+        self.assertIsInstance(result.result, SoftTimeLimitExceeded)
+        (row,) = self.reply_rows()
+        self.assertEqual(row.outbound_sid, f"SM{1:032x}")
+        self.assertIsNotNone(row.sent_at)
+        self.assertEqual(self.run_turn().get(), "already_sent")
+        self.assertEqual(self.create.call_count, 1)
+
+    def test_a_record_that_cannot_be_rewritten_is_an_error_without_the_sid(self) -> None:
+        with (
+            patch.object(BenjiSmsDelivery.objects, "filter", side_effect=RuntimeError("db down")),
+            self.assertLogs(turn.logger, level="ERROR") as logs,
+        ):
+            turn._record_after_failure(1, "SM" + "f6" * 16)
+
+        self.assertIn("could not be recorded (RuntimeError)", logs.output[0])
+        self.assertNotIn("SM" + "f6" * 16, logs.output[0])
