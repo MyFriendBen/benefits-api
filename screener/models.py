@@ -2115,7 +2115,9 @@ class BenjiSmsDelivery(models.Model):
     the reply it belongs to, under the same controls (privacy companion §2).
 
     A reply stored with no `outbound_sid` is retryable. One with an `outbound_sid` and
-    no `delivery_status` after a fixed interval is an alarm.
+    no `delivery_status` after a fixed interval is an alarm. One with `sent_at` and no
+    `outbound_sid` may have gone out (the send's outcome was unknown) and is never
+    resent (MFB-2440).
     """
 
     kind = models.CharField(max_length=16, choices=BenjiSmsDeliveryKind.choices)
@@ -2176,6 +2178,15 @@ class BenjiSmsDelivery(models.Model):
                 fields=["inbound_sid"],
                 condition=models.Q(kind=BenjiSmsDeliveryKind.FIXED),
                 name="benji_sms_delivery_one_fixed_per_inbound",
+            ),
+            # An inbound text gets at most one model reply (MFB-2440). The worker's job
+            # runs at least once, so two runs of one turn can race: both get the same
+            # stored reply from ai-service, and this decides which row they share.
+            # Remainders sent on MORE answer the MORE, so they are not counted here.
+            models.UniqueConstraint(
+                fields=["inbound_sid"],
+                condition=models.Q(kind=BenjiSmsDeliveryKind.REPLY),
+                name="benji_sms_delivery_one_reply_per_inbound",
             ),
             models.CheckConstraint(
                 check=models.Q(kind__in=BenjiSmsDeliveryKind.values),

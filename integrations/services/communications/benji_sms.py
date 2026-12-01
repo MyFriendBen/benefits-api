@@ -17,10 +17,12 @@ expired, shared). Same gates minus the flag.
 Nothing else should send Benji texts or call ``twilio_client()``. The Save My Results
 text in ``message.py`` is a separate path with its own client and is not gated here.
 
-``delete_inbound_media`` is the one call here that sends nothing: it deletes the
-pictures of an inbound MMS at Twilio (MFB-2439; proposal v3, decision 7). It is not
-behind the kill switch or the flag, because turning Benji off must not leave people's
-pictures at Twilio.
+Two calls here send nothing. ``delete_inbound_media`` deletes the pictures of an
+inbound MMS at Twilio (MFB-2439; proposal v3, decision 7). It is not behind the kill
+switch or the flag, because turning Benji off must not leave people's pictures at
+Twilio. ``read_inbound`` reads one inbound text back from Twilio for the worker's turn
+(MFB-2440): the job carries only the MessageSid, so the text and the number to answer
+are read where Twilio keeps them, never from our database or the queue.
 
 Failures raise one of two errors, both ``BenjiSmsError``, so a caller can tell
 whether retrying is safe:
@@ -37,6 +39,7 @@ the exception type, with the original chain suppressed.
 """
 
 import logging
+from dataclasses import dataclass, field
 from typing import Optional
 
 import requests
@@ -58,6 +61,12 @@ STATUS_CALLBACK_URL_NAME = "benji-sms-status"
 # `BenjiSmsMediaError.cause` when Twilio credentials are missing: a setup fault that a
 # retry cannot fix.
 MEDIA_NOT_CONFIGURED = "not_configured"
+# `BenjiSmsReadError.cause` values that a retry cannot fix: no credentials, DEBUG (no
+# real message exists), and a SID that is not a text someone sent us.
+READ_NOT_CONFIGURED = MEDIA_NOT_CONFIGURED
+READ_DEBUG = "debug"
+READ_NOT_INBOUND = "not_inbound"
+_SETUP_FAULTS = frozenset({MEDIA_NOT_CONFIGURED, READ_DEBUG, READ_NOT_INBOUND})
 _TRUE_VALUES = frozenset({"true", "1", "yes", "on"})
 
 
@@ -73,16 +82,30 @@ class BenjiSmsSendError(BenjiSmsError):
         self.code = code
         super().__init__(f"Benji SMS not sent: status={status} code={code}")
 
+    def __reduce__(self) -> tuple:
+        # See BenjiSmsTwilioCallError.__reduce__.
+        return (type(self), (self.status, self.code))
 
-class BenjiSmsMediaError(BenjiSmsError):
-    """An inbound message's media could not be deleted at Twilio. Carries Twilio's
-    status and error code when Twilio answered, or the exception type when it did not."""
+    @property
+    def retryable(self) -> bool:
+        """Never reached Twilio, or Twilio is overloaded or failing: the same send may
+        go through next time. Any other refusal (an unsubscribed or invalid number, a
+        blocked send) will not change."""
+        return self.status is None or self.status == 429 or self.status >= 500
+
+
+class BenjiSmsTwilioCallError(BenjiSmsError):
+    """A Twilio call that sends nothing failed. Carries Twilio's status and error code
+    when Twilio answered, or the exception type (or a setup fault) when it did not.
+    Never the SID: it resolves to the number at Twilio."""
+
+    what = "Benji SMS Twilio call failed"
 
     def __init__(self, status: Optional[int], code: Optional[int], cause: Optional[str] = None) -> None:
         self.status = status
         self.code = code
         self.cause = cause
-        super().__init__(f"Benji SMS media not deleted: status={status} code={code} cause={cause}")
+        super().__init__(f"{self.what}: status={status} code={code} cause={cause}")
 
     def __reduce__(self) -> tuple:
         # Celery rebuilds a failed job's exception from its `args`, which here is the
@@ -94,10 +117,22 @@ class BenjiSmsMediaError(BenjiSmsError):
     def retryable(self) -> bool:
         """Twilio never answered, is overloaded or is failing: worth another attempt.
         Any other answer (bad credentials, a refused request) will not change, and
-        neither will missing credentials on our side."""
-        if self.cause == MEDIA_NOT_CONFIGURED:
+        neither will a setup fault on our side."""
+        if self.cause in _SETUP_FAULTS:
             return False
         return self.status is None or self.status == 429 or self.status >= 500
+
+
+class BenjiSmsMediaError(BenjiSmsTwilioCallError):
+    """An inbound message's media could not be deleted at Twilio."""
+
+    what = "Benji SMS media not deleted"
+
+
+class BenjiSmsReadError(BenjiSmsTwilioCallError):
+    """An inbound message could not be read back from Twilio."""
+
+    what = "Benji SMS inbound not read"
 
 
 class BenjiSmsDeliveryUnknown(BenjiSmsError):
@@ -106,6 +141,10 @@ class BenjiSmsDeliveryUnknown(BenjiSmsError):
     def __init__(self, cause: str) -> None:
         self.cause = cause
         super().__init__(f"Benji SMS delivery unknown: {cause}")
+
+    def __reduce__(self) -> tuple:
+        # See BenjiSmsTwilioCallError.__reduce__.
+        return (type(self), (self.cause,))
 
 
 def outbound_enabled() -> bool:
@@ -289,6 +328,51 @@ def delete_inbound_media(message_sid: str) -> int:
         # another attempt, since the next list may well read.
         raise BenjiSmsMediaError(None, None, type(e).__name__) from None
     return deleted
+
+
+@dataclass(frozen=True)
+class InboundMessage:
+    """One inbound text as Twilio holds it. `repr` hides both fields, so neither reaches
+    a log line or an error report by way of this object."""
+
+    sender: str = field(repr=False)
+    body: str = field(repr=False)
+
+
+def read_inbound(message_sid: str) -> InboundMessage:
+    """Read one inbound text back from Twilio: who sent it, and what it says.
+
+    The worker's turn starts here (MFB-2440). The reply goes to the inbound's `From`
+    (proposal v3, decision 3), so the number never passes through our database or the
+    queue. Once the turn redacts the body at Twilio (MFB-2648), a retry reads an empty
+    body and the same `From`; ai-service replays the stored exchange by MessageSid, so
+    the empty body is never answered.
+
+    Raises `BenjiSmsReadError`, which never carries the SID, when Twilio is not
+    configured, refuses, or holds no inbound text under this SID, and in DEBUG, where
+    no real message exists.
+    """
+    if settings.DEBUG:
+        raise BenjiSmsReadError(None, None, READ_DEBUG)
+    if not (settings.TWILIO_SID and settings.TWILIO_TOKEN):
+        raise BenjiSmsReadError(None, None, READ_NOT_CONFIGURED)
+    try:
+        message = twilio_client().messages(message_sid).fetch()
+    except TwilioRestException as e:
+        # Twilio's message can quote the request URL, which holds the SID.
+        raise BenjiSmsReadError(e.status, e.code) from None
+    except TwilioException as e:
+        raise BenjiSmsReadError(_response_status(e), None, type(e).__name__) from None
+    except requests.RequestException as e:
+        raise BenjiSmsReadError(None, None, type(e).__name__) from None
+    except ValueError as e:
+        # A 200 whose body does not decode: worth another attempt.
+        raise BenjiSmsReadError(None, None, type(e).__name__) from None
+    # Only a text someone sent us has a `From` to answer. Anything else here is a bug
+    # upstream, and answering it would text our own number or a stranger.
+    if message.direction != "inbound" or not message.from_:
+        raise BenjiSmsReadError(None, None, READ_NOT_INBOUND)
+    return InboundMessage(sender=str(message.from_), body=str(message.body or ""))
 
 
 def _response_status(exc: TwilioException) -> Optional[int]:

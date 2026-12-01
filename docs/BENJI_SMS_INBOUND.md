@@ -276,5 +276,6 @@ at the check of whether a send could go out, and log nothing of their own. Rows 
 depend on a send are not kept.
 Each text logs one `Benji SMS inbound: outcome=...` line at INFO.
 To see a turn queued, set `BENJI_SMS_OUTBOUND_ENABLED=true`, turn `benji_sms` on for the
-white label, and text from a number that has a binding. Until MFB-2440 lands, the queued
-turn is dead-lettered on purpose.
+white label, and text from a number that has a binding. The queued turn runs eagerly and
+is dead-lettered with `BenjiSmsReadError`: it reads the text back from Twilio, and in
+`DEBUG` there is no message there to read (see BENJI_SMS_WORKER.md, The turn).

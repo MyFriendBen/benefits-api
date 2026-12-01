@@ -365,6 +365,9 @@ django_heroku.settings(locals())
 # of a decision that sends nothing. The root logger has no handler, so without this only
 # WARNING and above would reach the logs (through Python's last-resort handler).
 LOGGING["loggers"]["screener.benji_sms_inbound"] = {"handlers": ["console"], "level": "INFO"}
+# Likewise the worker's one line per turn (MFB-2440), the trace of a turn that ends
+# without a send.
+LOGGING["loggers"]["integrations.services.communications.benji_sms_turn"] = {"handlers": ["console"], "level": "INFO"}
 # The Twilio SDK logs every request URL at INFO, and its media and message URLs carry the
 # MessageSid, which resolves to the phone number at Twilio. The Celery worker logs INFO
 # (Procfile), so keep the SDK at WARNING (MFB-2439).

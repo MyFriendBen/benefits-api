@@ -37,8 +37,10 @@ from benefits.celery_config import broker_client_kwargs, broker_use_ssl, queue_l
 from screener import assistant
 from screener.models import AssistantConversation, AssistantMessage, BenjiSmsDeadLetter
 from benefits.tests.test_sentry_scrub import _recording_sentry
+from integrations.services.communications import benji_sms_turn as benji_sms_turn_module
 from integrations.services.communications import twilio_client
 from integrations.services.communications.benji_sms import BenjiSmsMediaError
+from integrations.services.communications.benji_sms_turn import BenjiSmsTurnError
 from screener import tasks
 from screener.tasks import (
     BENJI_SMS_QUEUE,
@@ -187,16 +189,17 @@ class TestRetriesAndDeadLetter(TestCase):
         self.assertEqual(len(_flaky_attempts), 2)
         self.assertFalse(BenjiSmsDeadLetter.objects.exists())
 
-    def test_the_turn_fails_closed_at_once_until_mfb_2440(self) -> None:
+    def test_a_turn_that_cannot_run_fails_at_once_and_is_dead_lettered(self) -> None:
+        # An SMS conversation with no binding: the webhook never queues one.
         conversation = make_conversation(channel="sms")
         with self.assertLogs(TASKS_LOGGER, level="ERROR"):
             result = benji_sms_turn.delay(str(conversation.pk), SID)
 
-        self.assertFailedWith(result, NotImplementedError)
+        self.assertFailedWith(result, BenjiSmsTurnError)
         dead_letter = BenjiSmsDeadLetter.objects.get()
         self.assertEqual(dead_letter.attempts, 1)
         self.assertEqual(dead_letter.task_name, "screener.benji_sms_turn")
-        self.assertEqual(dead_letter.error_type, "builtins.NotImplementedError")
+        self.assertEqual(dead_letter.error_type, f"{BenjiSmsTurnError.__module__}.BenjiSmsTurnError")
         self.assertEqual(dead_letter.conversation_id, conversation.pk)
         self.assertEqual(dead_letter.inbound_sid, SID)
 
@@ -207,10 +210,20 @@ class TestRetriesAndDeadLetter(TestCase):
 
         self.assertIn(str(conversation.pk), logs.output[0])
         self.assertNotIn(SID, logs.output[0])
-        self.assertNotIn("MFB-2440", logs.output[0])
+        self.assertNotIn("has no SMS binding", logs.output[0])
 
-    def test_a_conversation_deleted_while_queued_leaves_no_sid_behind(self) -> None:
-        with self.assertLogs(TASKS_LOGGER, level="ERROR"):
+    def test_a_conversation_deleted_while_queued_ends_the_turn_quietly(self) -> None:
+        # A deletion request while the text waited: nothing to answer, nothing to alarm.
+        result = benji_sms_turn.delay(str(uuid.uuid4()), SID)
+
+        self.assertEqual(result.get(), "gone")
+        self.assertFalse(BenjiSmsDeadLetter.objects.exists())
+
+    def test_a_failure_after_the_conversation_is_gone_leaves_no_sid_behind(self) -> None:
+        with (
+            mock.patch.object(benji_sms_turn_module, "run_turn", side_effect=BenjiSmsTurnError("boom")),
+            self.assertLogs(TASKS_LOGGER, level="ERROR"),
+        ):
             benji_sms_turn.delay(str(uuid.uuid4()), SID)
 
         dead_letter = BenjiSmsDeadLetter.objects.get()

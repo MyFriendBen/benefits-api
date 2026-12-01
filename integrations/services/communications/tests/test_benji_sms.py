@@ -391,6 +391,103 @@ class DeleteInboundMediaHttpTest(TestCase):
         self.assertTrue(ctx.exception.retryable)
 
 
+INBOUND_SID = "SM" + "c3" * 16
+
+
+def message_json(direction: str = "inbound", sender: Optional[str] = PHONE, body: str = "what is snap") -> str:
+    return json.dumps({"sid": INBOUND_SID, "direction": direction, "from": sender, "body": body})
+
+
+@override_settings(DEBUG=False, **TWILIO)
+class ReadInboundHttpTest(TestCase):
+    """`read_inbound` over Twilio's real SDK and canned HTTP responses (MFB-2440)."""
+
+    def respond(self, *responses: tuple[int, str]) -> MagicMock:
+        http = MagicMock()
+        http.request.side_effect = [Response(status, body) for status, body in responses]
+        client = Client(TWILIO["TWILIO_SID"], TWILIO["TWILIO_TOKEN"], http_client=http)
+        client_patch = patch.object(benji_sms, "twilio_client", return_value=client)
+        client_patch.start()
+        self.addCleanup(client_patch.stop)
+        return http
+
+    def read_error(self) -> benji_sms.BenjiSmsReadError:
+        with self.assertRaises(benji_sms.BenjiSmsReadError) as ctx:
+            benji_sms.read_inbound(INBOUND_SID)
+        self.assertNotIn(INBOUND_SID, str(ctx.exception))
+        self.assertNotIn(PHONE, str(ctx.exception))
+        return ctx.exception
+
+    def test_reads_the_sender_and_the_text(self) -> None:
+        http = self.respond((200, message_json()))
+
+        inbound = benji_sms.read_inbound(INBOUND_SID)
+
+        self.assertEqual((inbound.sender, inbound.body), (PHONE, "what is snap"))
+        method, url = http.request.call_args.args[:2]
+        self.assertEqual(method, "GET")
+        self.assertTrue(url.endswith(f"/Messages/{INBOUND_SID}.json"))
+
+    def test_neither_the_number_nor_the_text_is_in_its_repr(self) -> None:
+        self.respond((200, message_json()))
+        inbound = benji_sms.read_inbound(INBOUND_SID)
+        self.assertNotIn(PHONE, repr(inbound))
+        self.assertNotIn("snap", repr(inbound))
+
+    def test_a_redacted_body_reads_as_empty(self) -> None:
+        self.respond((200, message_json(body="")))
+        self.assertEqual(benji_sms.read_inbound(INBOUND_SID).body, "")
+
+    def test_failures_are_retried_by_status(self) -> None:
+        for status, retryable in [(503, True), (500, True), (429, True), (404, False), (401, False)]:
+            with self.subTest(status=status):
+                self.respond((status, f'{{"code": 20404, "message": "No {INBOUND_SID}", "status": {status}}}'))
+                error = self.read_error()
+                self.assertEqual(error.status, status)
+                self.assertIs(error.retryable, retryable)
+                self.assertTrue(error.__suppress_context__)
+
+    def test_an_unreadable_answer_and_a_network_failure_are_retried(self) -> None:
+        self.respond((200, '{"sid": '))
+        self.assertTrue(self.read_error().retryable)
+
+        http = self.respond()
+        http.request.side_effect = requests.ReadTimeout("slow")
+        error = self.read_error()
+        self.assertTrue(error.retryable)
+        self.assertEqual(error.cause, "ReadTimeout")
+
+    def test_only_a_text_someone_sent_us_is_answered(self) -> None:
+        for direction, sender in [("outbound-api", PHONE), ("inbound", None)]:
+            with self.subTest(direction=direction, sender=sender):
+                self.respond((200, message_json(direction=direction, sender=sender)))
+                error = self.read_error()
+                self.assertEqual(error.cause, benji_sms.READ_NOT_INBOUND)
+                self.assertFalse(error.retryable)
+
+    def test_debug_and_missing_credentials_fail_without_calling_twilio(self) -> None:
+        http = self.respond()
+        for overrides, cause in [({"DEBUG": True}, benji_sms.READ_DEBUG), ({"TWILIO_TOKEN": ""}, "not_configured")]:
+            with self.subTest(cause=cause), override_settings(**overrides):
+                error = self.read_error()
+                self.assertEqual(error.cause, cause)
+                self.assertFalse(error.retryable)
+        http.request.assert_not_called()
+
+    def test_not_behind_the_kill_switch(self) -> None:
+        """Reading sends nothing; the send is what the switch gates."""
+        self.respond((200, message_json()))
+        with switch():
+            self.assertEqual(benji_sms.read_inbound(INBOUND_SID).sender, PHONE)
+
+
+class SendErrorRetryableTest(TestCase):
+    def test_retryable_when_twilio_was_never_reached_or_is_failing(self) -> None:
+        for status, retryable in [(None, True), (429, True), (503, True), (400, False), (404, False)]:
+            with self.subTest(status=status):
+                self.assertIs(benji_sms.BenjiSmsSendError(status, None).retryable, retryable)
+
+
 def _status_stub(request: object) -> None:
     return None
 

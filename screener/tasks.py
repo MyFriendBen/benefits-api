@@ -3,7 +3,8 @@
 ONE QUEUE, TWO JOBS. Every job runs on the `benji_sms` queue, consumed by the
 `worker` process type (Procfile) through the dedicated broker (benefits/celery_config.py).
 `benji_sms_turn` generates and sends the reply to one inbound text. The inbound webhook
-(MFB-2439) enqueues it through `enqueue_turn`; its body is MFB-2440.
+(MFB-2439) enqueues it through `enqueue_turn`; the turn itself is
+integrations/services/communications/benji_sms_turn.py (MFB-2440).
 `benji_sms_delete_media` deletes the pictures of one inbound MMS at Twilio (MFB-2439;
 proposal v3, decision 7), enqueued by the webhook through `enqueue_media_deletion`.
 `benji_sms_ping` is not a job but a probe: it runs under the same policy, so
@@ -16,8 +17,8 @@ message text, the phone number or its hash (privacy companion §2). The worker r
 AT LEAST ONCE. Jobs are acknowledged after they run and handed out again if the
 worker dies mid-job (settings: CELERY_TASK_ACKS_LATE), so a turn can run twice. The
 turn absorbs that by sending the inbound SID to ai-service as `client_message_id`
-(ai-service answers a repeat with the stored reply) and by checking the delivery row
-before sending. A job is delivered at most MAX_DELIVERIES times, counted on the broker,
+(ai-service answers a repeat with the stored reply) and by sending through one delivery
+row per inbound, locked and checked before the send. A job is delivered at most MAX_DELIVERIES times, counted on the broker,
 so one that kills its worker every time cannot loop.
 
 RETRIES. Connection failures, timeouts and `TransientTurnError` are retried once, after
@@ -299,14 +300,18 @@ def _turn_payload(conversation_id: Any, message_sid: Any) -> tuple[str, str]:
 
 
 @shared_task(base=BenjiSmsTurnTask, name="screener.benji_sms_turn", queue=BENJI_SMS_QUEUE)
-def benji_sms_turn(conversation_id: str, message_sid: str) -> None:
-    """Generate and send Benji's reply to one inbound text.
+def benji_sms_turn(conversation_id: str, message_sid: str) -> str:
+    """Generate and send Benji's reply to one inbound text. Returns how the turn ended.
 
-    The turn itself is MFB-2440. Until it lands this fails closed: a job enqueued by
-    mistake is dead-lettered, never dropped and never answered.
+    The turn is `integrations.services.communications.benji_sms_turn.run_turn` (MFB-2440),
+    which absorbs a second run of the same text.
     """
-    _turn_payload(conversation_id, message_sid)
-    raise NotImplementedError("The Benji SMS turn lands in MFB-2440.")
+    # Imported here: the turn module imports this one for TransientTurnError, and pulls
+    # in the assistant's context builder, which the webhook process never needs.
+    from integrations.services.communications.benji_sms_turn import run_turn
+
+    conversation, sid = _turn_payload(conversation_id, message_sid)
+    return run_turn(conversation, sid).value
 
 
 class BenjiSmsMediaTask(SidMaskingTask):

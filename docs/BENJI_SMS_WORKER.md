@@ -3,8 +3,8 @@
 The background worker that answers Benji texts (MFB-2436; design: MFB-1916 proposal v3,
 decision 5). The inbound webhook acknowledges Twilio straight away and queues the turn,
 and the worker generates and sends the reply. This document covers the infrastructure:
-the broker, the worker process, the dead-letter path and the alarms. The turn itself
-lands in MFB-2440.
+the broker, the worker process, the dead-letter path and the alarms, and then the turn
+itself (MFB-2440).
 
 ## What runs where
 
@@ -66,12 +66,51 @@ turn.
 
 **Sentry and logs.** Installing Celery switches on Sentry's Celery integration. It
 attaches each job's arguments and stack locals to its events, which for a turn means the
-SID and, once MFB-2440 lands, the number and the message text. `benefits/sentry_scrub.py`
+SID and, inside the turn, the number, the message text and the reply. `benefits/sentry_scrub.py`
 strips both from every Celery event. It also replaces anything shaped like a MessageSid in
 any event, because SIDs surface elsewhere too: Celery's "Task ... received" breadcrumbs, a
 Twilio request URL, a Twilio error's text. The turn task masks the SID in Celery's own
 log lines (`argsrepr`), retries included, so the worker's Heroku logs show
 `<MessageSid>` instead.
+
+## The turn
+
+`screener.benji_sms_turn` calls `run_turn` in
+`integrations/services/communications/benji_sms_turn.py`. In order:
+
+1. **Load the binding** for the conversation. The turn stops, sending nothing, if the
+   binding has ended, the phone has been revoked, or `benji_sms` is off for the white
+   label: a STOP or an expiry can land while a text waits in the queue. A conversation
+   deleted while queued (a deletion request) also ends the turn quietly.
+2. **Skip a reply already out.** A replayed or redelivered job finds the reply row for
+   its inbound SID with an outbound SID (or a `sent_at`, below) and stops.
+3. **Read the text and its `From` at Twilio** (`read_inbound`). The job carries only the
+   SID, so neither passes through the queue or our database. A 429, a 5xx or a network
+   failure is retried; any other answer, missing credentials and `DEBUG` (no real
+   message exists locally) fail the job.
+4. **Refresh the context** with ai-service's start call, `POST /v1/conversations`, with
+   `_build_context(screen)` and `channel: sms`, as the widget does when it opens.
+   ai-service adds the screen's web turns to the prompt itself on every turn (MFB-2432).
+   If ai-service answers with another conversation, the binding ended in between: the
+   turn is dropped with a WARNING, and that new conversation is left for the next
+   on-ramp on the screen.
+5. **Post the message**, `POST /v1/conversations/{id}/messages`, with `channel: sms`,
+   `screen_uuid` and the inbound SID as `client_message_id`. A second post with the same
+   SID returns the stored exchange; no second completion is paid for. A 409
+   `conversation_closed` ends the turn quietly; a 429 or 5xx is retried; any other
+   refusal fails the job.
+6. **Send** the stored reply to the inbound's `From` through `send_screen_sms`, with a
+   status callback once MFB-2441's route exists. Each inbound has one reply row
+   (`benji_sms_delivery_one_reply_per_inbound`), locked for the send, and the outbound
+   SID is stored on it. Twilio refusing with a 429 or 5xx, or never being reached, is
+   retried; any other refusal fails the job. A send whose outcome is unknown (a dropped
+   connection, or the soft time limit during the send) is recorded as `sent_at` with no
+   outbound SID, never resent, and fails the job as the alarm.
+
+Each turn logs one `Benji SMS turn: outcome=... conversation=...` line at INFO. Still to
+come in MFB-2440: the disclosure and the 450-character cap with MORE (MFB-2646), the
+revocation intent (MFB-2647), and the apology, the redaction at Twilio and the retry of a
+stored-but-unsent reply (MFB-2648).
 
 ## The broker is not the cache
 
