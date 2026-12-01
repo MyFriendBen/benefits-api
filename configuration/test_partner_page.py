@@ -32,6 +32,11 @@ BRANDING_KEYS = ("theme", "logoSource", "logoAlt", "logoClass")
 # Remove each entry as its logoSource lands.
 LIGHT_HEADER_LOGO_PENDING = {("co", "211co"), ("nc", "211nc"), ("nc", "ccla"), ("nc", "lanc")}
 
+# The uiOptions flags that give a referrer a white header today: "white_header" on the standard
+# header, and the flags that pick a custom white header component (BrandedHeader in the screener's
+# src/Components/Referrer/Referrer.tsx). headerStyle has to agree with them until both are retired.
+WHITE_HEADER_UI_OPTIONS = {"white_header", "211co", "211nc", "ccla", "lanc"}
+
 HEADER_STYLES = {"light", "dark"}
 LOGO_SIZE_KEYS = {"maxHeight", "maxWidth", "mobileMaxWidth"}
 CSS_SIZE = re.compile(r"(\d{1,3}(?:\.\d+)?)(%|vw)")
@@ -469,3 +474,31 @@ class TestPartnerPageConfiguration(SimpleTestCase):
                             f'"{referrer}" in white label "{code}" has a light header but no logoSource, so it '
                             "would show the default logo, whose white wordmark is invisible on a white header.",
                         )
+
+    def test_header_style_matches_todays_header(self) -> None:
+        """
+        Until the old partner headers are retired, a partner's header colour is set in two places:
+        today's uiOptions flags and the new headerStyle. A partner added or changed the old way would
+        otherwise land on the shared layout with the wrong header.
+        """
+        for code, white_label_data in white_label_config.items():
+            if code in NOT_ON_PARTNER_LAYOUT:
+                continue
+
+            referrer_data = white_label_data.referrer_data
+            ui_options = referrer_data.get("uiOptions", {"default": []})
+            referrers = (
+                _branded_referrers(referrer_data) | set(ui_options) | set(referrer_data["headerStyle"]) | {"default"}
+            )
+            for referrer in sorted(referrers):
+                with self.subTest(white_label=code, referrer=referrer):
+                    white_today = bool(set(resolve(ui_options, referrer)) & WHITE_HEADER_UI_OPTIONS)
+                    light = resolve(referrer_data["headerStyle"], referrer) == "light"
+                    self.assertEqual(
+                        light,
+                        white_today,
+                        f'"{referrer}" in white label "{code}" has a {"white" if white_today else "navy"} header '
+                        f'today but headerStyle "{resolve(referrer_data["headerStyle"], referrer)}". Set headerStyle '
+                        'to "light" for a white header, or leave the referrer out of headerStyle for the default '
+                        "dark one.",
+                    )
