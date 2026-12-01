@@ -1853,11 +1853,16 @@ class NcConfigurationData(ConfigurationData):
             "hfed": "1-844-438-6827",
         },
         # Standard partner page layout; see base.py and _template.py.
-        "headerStyle": {"default": "dark", "211nc": "light", "ccla": "light", "lanc": "light", "hfed": "dark"},
+        "headerStyle": {
+            **ConfigurationData.referrer_data["headerStyle"],
+            "211nc": "light",
+            "ccla": "light",
+            "lanc": "light",
+        },
         # Copied from the referrer's logo-size CSS class in the screener's Header.css.
-        "logoSize": {"default": None, "hfed": {"maxHeight": "90%"}},
+        "logoSize": {**ConfigurationData.referrer_data["logoSize"], "hfed": {"maxHeight": "90%"}},
         "headerLinks": {
-            "default": [],
+            **ConfigurationData.referrer_data["headerLinks"],
             "211nc": [
                 {"label": {"id": "TwoOneOneNCHeader.home", "defaultMessage": "HOME"}, "url": "https://nc211.org/"},
                 {

@@ -325,8 +325,11 @@ class {{code_capitalize}}ConfigurationData(ConfigurationData):
     # Standard partner page layout (headerStyle, logoSize, headerLinks, partnerInfo):
     #   Every co-branded page is built from the same layout plus these settings, together with
     #   logoSource/logoAlt (header logo), logoFooterSource/logoFooterAlt (footer logo) and
-    #   defaultLanguage. A referrer's value replaces the default rather than merging with it, so a
-    #   partner entry must be complete. Text is always {"id": ..., "defaultMessage": ...}; load the
+    #   defaultLanguage. List only the referrers that differ from base.py's default, and keep that
+    #   default by spreading it, e.g.
+    #     "headerStyle": {**ConfigurationData.referrer_data["headerStyle"], "partner": "light"}
+    #   A referrer's value replaces the default rather than merging with it, so a partner entry
+    #   must be complete. Text is always {"id": ..., "defaultMessage": ...}; load the
     #   partner's own wording for other languages with bulk_add_translations, because
     #   add_translations machine-translates. Links are absolute https URLs, either one string or
     #   one per language code ({"en-us": ..., "es": ...}).

@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 from django.test import SimpleTestCase
 
 from configuration.white_labels import white_label_config
+from configuration.white_labels.base import ConfigurationData
 
 PARTNER_PAGE_KEYS = ("headerStyle", "logoSize", "headerLinks", "partnerInfo")
 
@@ -21,8 +22,8 @@ PARTNER_PAGE_KEYS = ("headerStyle", "logoSize", "headerLinks", "partnerInfo")
 # energy calculator with its own header and footer. Neither inherits base.py's referrer_data.
 NOT_ON_PARTNER_LAYOUT = {"_default", "cesn"}
 
-# A referrer listed under any of these keys has its own branding today, so it needs a deliberate
-# header style on the shared layout rather than silently inheriting the default.
+# A referrer listed under any of these keys has its own branding today. Partner page settings list
+# only referrers that differ from the default, so these are the codes they can legitimately name.
 BRANDING_KEYS = ("theme", "logoSource", "logoAlt", "logoClass")
 
 # Light-header partners whose co-branded logo is still hardcoded in a custom header component.
@@ -198,18 +199,27 @@ def partner_page_errors(referrer_data: dict[str, Any], languages: set[str]) -> l
     for referrer, info in referrer_data["partnerInfo"].items():
         errors += _partner_info_errors(info, f'partnerInfo["{referrer}"]', languages)
 
-    # headerStyle is the one setting every partner declares, so a referrer named in another
-    # partner page setting but missing here is almost certainly a typo'd code.
-    known = set(referrer_data["headerStyle"])
-    for key in PARTNER_PAGE_KEYS[1:]:
-        for referrer in set(referrer_data[key]) - known:
-            errors.append(f'"{key}" names "{referrer}", which has no headerStyle entry. Is the code misspelled?')
+    # A partner named in a page setting either has branding of its own or a non-default header
+    # style. A code that has neither is almost certainly misspelled, and would be silently ignored.
+    known = _branded_referrers(referrer_data) | set(referrer_data["headerStyle"])
+    for key in PARTNER_PAGE_KEYS:
+        for referrer in sorted(set(referrer_data[key]) - known):
+            errors.append(
+                f'"{key}" names "{referrer}", which has no branding of its own or header style. '
+                "Is the code misspelled?"
+            )
 
     return errors
 
 
 def _branded_referrers(referrer_data: dict[str, Any]) -> set[str]:
     return {referrer for key in BRANDING_KEYS for referrer in referrer_data.get(key, {})} - {"default"}
+
+
+def resolve(values: dict[str, Any], referrer: str) -> Any:
+    """The value the screener uses for a referrer: `referrerData[key][referrer] ?? referrerData[key].default`."""
+    value = values.get(referrer)
+    return values["default"] if value is None else value
 
 
 class TestPartnerPageValidation(SimpleTestCase):
@@ -344,9 +354,24 @@ class TestPartnerPageValidation(SimpleTestCase):
         block = {"type": "video", "text": {"id": "partner.video", "defaultMessage": "Video"}}
         self.assertEqual(len(self._errors_with("partnerInfo", "partner", {"helpPanel": None, "blocks": [block]})), 1)
 
-    def test_flags_a_referrer_with_no_header_style(self) -> None:
+    def test_flags_a_misspelled_referrer_code(self) -> None:
         errors = self._errors_with("logoSize", "partnr", {"maxHeight": "80%"})
-        self.assertEqual(errors, ['"logoSize" names "partnr", which has no headerStyle entry. Is the code misspelled?'])
+        self.assertEqual(
+            errors,
+            ['"logoSize" names "partnr", which has no branding of its own or header style. Is the code misspelled?'],
+        )
+
+    def test_accepts_a_branded_referrer_without_a_header_style(self) -> None:
+        data = {name: dict(values) for name, values in self.VALID.items()}
+        data["logoSource"] = {"default": "MFB_Logo", "logo_only": "Logo_Only"}
+        data["logoSize"]["logo_only"] = {"maxHeight": "90%"}
+        self.assertEqual(partner_page_errors(data, self.LANGUAGES), [])
+
+    def test_resolve_falls_back_to_the_default(self) -> None:
+        values = {"default": "dark", "partner": "light", "unset": None}
+        self.assertEqual(resolve(values, "partner"), "light")
+        self.assertEqual(resolve(values, "unset"), "dark")
+        self.assertEqual(resolve(values, "unlisted"), "dark")
 
 
 class TestPartnerPageConfiguration(SimpleTestCase):
@@ -361,20 +386,45 @@ class TestPartnerPageConfiguration(SimpleTestCase):
                 languages = set(white_label_data.language_options)
                 self.assertEqual(partner_page_errors(white_label_data.referrer_data, languages), [])
 
-    def test_every_branded_referrer_declares_a_header_style(self) -> None:
+    def test_state_overrides_keep_the_base_defaults(self) -> None:
+        """
+        A state that lists partners under a setting replaces the whole setting, so it has to carry
+        base.py's default along (by spreading it). Otherwise every referrer it doesn't list loses the
+        default, and the standard page in that state changes with it.
+        """
+        for code, white_label_data in white_label_config.items():
+            if code in NOT_ON_PARTNER_LAYOUT:
+                continue
+
+            for key in PARTNER_PAGE_KEYS:
+                with self.subTest(white_label=code, key=key):
+                    values = white_label_data.referrer_data.get(key, {})
+                    self.assertIn("default", values, f'White label "{code}" drops the "default" for "{key}".')
+                    self.assertEqual(
+                        values["default"],
+                        ConfigurationData.referrer_data[key]["default"],
+                        f'White label "{code}" changes the "{key}" default. Spread '
+                        f'**ConfigurationData.referrer_data["{key}"] and list only the partners that differ.',
+                    )
+
+    def test_unlisted_referrers_get_the_default(self) -> None:
+        """
+        Every branded referrer a setting doesn't list, and any code the config has never heard of,
+        resolves to base.py's default the way the screener reads it. Listed referrers keep their own value.
+        """
         for code, white_label_data in white_label_config.items():
             if code in NOT_ON_PARTNER_LAYOUT:
                 continue
 
             referrer_data = white_label_data.referrer_data
-            for referrer in sorted(_branded_referrers(referrer_data)):
-                with self.subTest(white_label=code, referrer=referrer):
-                    self.assertIn(
-                        referrer,
-                        referrer_data["headerStyle"],
-                        f'"{referrer}" in white label "{code}" has its own branding but no headerStyle, so the '
-                        "shared layout would give it the default header without anyone choosing that.",
-                    )
+            referrers = _branded_referrers(referrer_data) | {"not-a-referrer-code"}
+            for key in PARTNER_PAGE_KEYS:
+                values = referrer_data[key]
+                base_default = ConfigurationData.referrer_data[key]["default"]
+                for referrer in sorted(referrers):
+                    with self.subTest(white_label=code, key=key, referrer=referrer):
+                        expected = values[referrer] if values.get(referrer) is not None else base_default
+                        self.assertEqual(resolve(values, referrer), expected)
 
     def test_every_custom_logo_size_has_a_logo_size_setting(self) -> None:
         """A logo sized by its own CSS class today has to keep that size on the shared layout."""

@@ -1,6 +1,9 @@
 from .base import ConfigurationData
 from screener.models import WhiteLabel
 
+# One logo-size rule shared by these co-branded county and city logos in the screener's Header.css.
+COUNTY_LOGO_SIZE = {"maxHeight": "91%", "maxWidth": "95%"}
+
 
 class CoConfigurationData(ConfigurationData):
     @classmethod
@@ -1899,47 +1902,22 @@ class CoConfigurationData(ConfigurationData):
         "defaultLanguage": {"default": "en-us"},
         "footerPhone": {"default": "", "211co": "(866) 760-6489"},
         # Standard partner page layout; see base.py and _template.py.
-        "headerStyle": {
-            "default": "dark",
-            "211co": "light",
-            "achs": "dark",
-            "bia": "dark",
-            "broomfield": "dark",
-            "cch": "dark",
-            "ccig": "dark",
-            "coBenefits": "dark",
-            "cudenver": "dark",
-            "denver-public-schools": "dark",
-            "dhs": "dark",
-            "dpp": "dark",
-            "eaglecounty": "dark",
-            "fircsummitresourcecenter": "dark",
-            "gac": "dark",
-            "jeffcoHS": "dark",
-            "jeffcoHSCM": "dark",
-            "jeffcoPS": "dark",
-            "larimercounty": "dark",
-            "lgs": "dark",
-            "pitkin": "dark",
-            "pueblo": "dark",
-            "tellercounty": "dark",
-            "theactioncenter": "dark",
-            "villageExchange": "dark",
-        },
+        # Only referrers that differ from base.py's default (dark) are listed.
+        "headerStyle": {**ConfigurationData.referrer_data["headerStyle"], "211co": "light"},
         # Copied from each referrer's logo-size CSS class in the screener's Header.css.
         "logoSize": {
-            "default": None,
-            "broomfield": {"maxHeight": "91%", "maxWidth": "95%"},
+            **ConfigurationData.referrer_data["logoSize"],
+            "broomfield": COUNTY_LOGO_SIZE,
             "cudenver": {"maxHeight": "60%", "maxWidth": "95%"},
             "eaglecounty": {"maxHeight": "80%", "maxWidth": "90%"},
             "larimercounty": {"maxHeight": "90%"},
-            "pitkin": {"maxHeight": "91%", "maxWidth": "95%"},
-            "pueblo": {"maxHeight": "91%", "maxWidth": "95%"},
-            "tellercounty": {"maxHeight": "91%", "maxWidth": "95%"},
-            "theactioncenter": {"maxHeight": "91%", "maxWidth": "95%"},
+            "pitkin": COUNTY_LOGO_SIZE,
+            "pueblo": COUNTY_LOGO_SIZE,
+            "tellercounty": COUNTY_LOGO_SIZE,
+            "theactioncenter": COUNTY_LOGO_SIZE,
         },
         "headerLinks": {
-            "default": [],
+            **ConfigurationData.referrer_data["headerLinks"],
             "211co": [
                 {
                     "label": {"id": "TwoOneOneHeader.aboutUs", "defaultMessage": "ABOUT US"},
