@@ -14,7 +14,7 @@ interactions:
       "NJ"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026": null},
       "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false},
       "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}},
-      "marital_units": {}}, "version": "2.116.16"}'
+      "marital_units": {}}, "version": "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -23,7 +23,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '1212'
+      - '1211'
       Content-Type:
       - application/json
       User-Agent:
@@ -47,27 +47,27 @@ interactions:
         "NJ"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026": 0.0},
         "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false},
         "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}},
-        "marital_units": {}}, "policyengine_bundle": {"model_version": "2.116.16",
+        "marital_units": {}}, "policyengine_bundle": {"model_version": "2.153.8",
         "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      - h3=":443"; ma=2592000
       Content-Length:
-      - '1312'
+      - '1311'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Thu, 19 Nov 2026 18:41:49 GMT
+      - Mon, 30 Nov 2026 20:25:23 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-32661c6f34c75021a6d230c62c1e5f36-9559cd5cd6d652ab-00
+      - 00-19a7cd4d244b90422d70a6ef1258531b-85fb17d37c12fb04-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 32661c6f34c75021a6d230c62c1e5f36
+      - 19a7cd4d244b90422d70a6ef1258531b
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -75,9 +75,9 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 6a99a7af-e4a8-4a3a-88a2-7f40eb0ac702
+      - ec5a68bd-fb16-4f1e-9fcc-c2c6fcf75cdf
       x-policyengine-route-channel:
-      - current
+      - frontier
     status:
       code: 200
       message: OK
