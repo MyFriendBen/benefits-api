@@ -42,12 +42,16 @@ MAX_PAYLOAD_BUCKETS = 3
 #: date and age at the end of the claim year are both correct, for different rules, and a
 #: large recurring share of Missouri screens carries both. Likewise school-meals and CSFP
 #: countable income, which fill one field under different income definitions and differ
-#: whenever a household has income outside the school-meals list. Reporting every one of them
-#: as a Sentry warning would bury the disagreements that mean something, so these are logged
-#: instead (see `_report_conflicts`). Any other combination stays a warning.
+#: whenever a household has income outside the school-meals list. And self-employment income:
+#: NC Work First counts rental, boarder and roomer income as earned, so it sends them in
+#: ``self_employment_income`` and differs from every other program whenever a household has
+#: such income. Reporting every one of them as a Sentry warning would bury the disagreements
+#: that mean something, so these are logged instead (see `_report_conflicts`). Any other
+#: combination stays a warning.
 EXPECTED_CONFLICTING_DEPENDENCIES: Tuple[frozenset, ...] = (
     frozenset({"AgeDependency", "AgeAtEndOfClaimYearDependency"}),
     frozenset({"SchoolMealCountableIncomeDependency", "CsfpCountableIncomeDependency"}),
+    frozenset({"SelfEmploymentIncomeDependency", "SelfEmploymentWithRentalAndBoarderIncomeDependency"}),
 )
 
 

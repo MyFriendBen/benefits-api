@@ -20,7 +20,7 @@ from integrations.clients.policyengine import policy_engine as pe
 from integrations.external_api_status import POLICY_ENGINE, get_external_api_failures, track_external_api_failures
 from programs.framework.pe_dependencies.base import ConflictingDependencyError, Member, SpmUnit
 from programs.framework.pe_dependencies.payload import build_pe_input
-from screener.models import HouseholdMember, Screen, WhiteLabel
+from screener.models import HouseholdMember, IncomeStream, Screen, WhiteLabel
 
 PERIOD = "2026"
 
@@ -373,6 +373,26 @@ class TestAnExpectedDisagreementIsNotAnAlert(PeBucketTestBase):
 
         self.assertEqual(len(log), 2)
         self.assertEqual(sorted(result["eligibility"]), ["claim_year_age", "screening_date_age"])
+        self.assertEqual(warnings, [])
+        self.assertEqual(logger.info.call_count, 1)
+
+    def test_nc_work_first_rental_income_is_logged_rather_than_captured(self) -> None:
+        IncomeStream.objects.create(
+            screen=self.screen, household_member=self.head, type="selfEmployment", amount=1000, frequency="monthly"
+        )
+        IncomeStream.objects.create(
+            screen=self.screen, household_member=self.head, type="rental", amount=500, frequency="monthly"
+        )
+
+        result, log, warnings, logger = self.run_reported(
+            {
+                "nc_medicaid": self.calculator([dependency.member.SelfEmploymentIncomeDependency]),
+                "nc_tanf": self.calculator([dependency.member.SelfEmploymentWithRentalAndBoarderIncomeDependency]),
+            }
+        )
+
+        self.assertEqual(len(log), 2)
+        self.assertEqual(sorted(result["eligibility"]), ["nc_medicaid", "nc_tanf"])
         self.assertEqual(warnings, [])
         self.assertEqual(logger.info.call_count, 1)
 
