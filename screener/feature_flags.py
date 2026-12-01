@@ -19,7 +19,7 @@ Scope:
 
 Usage Example:
     Backend:  white_label.has_feature("nps_survey")
-    Frontend: config.feature_flags.nps_survey
+    Frontend: useFeatureFlag('nps_survey')
 """
 
 from dataclasses import dataclass
@@ -32,6 +32,18 @@ class FeatureFlagConfig:
     description: str
     scope: Literal["frontend", "backend", "both"]
     default: bool = False
+
+
+def _standard_layout_flag(partners: str, where: str) -> FeatureFlagConfig:
+    return FeatureFlagConfig(
+        label=f"Standard Layout: {partners}",
+        description=(
+            f"Use the standard partner page layout for {partners} instead of their current page. "
+            f"Turn on {where}. Off keeps today's page: leave it off in production until every partner "
+            "in the group approves the staging page."
+        ),
+        scope="frontend",
+    )
 
 
 WHITELABEL_FEATURE_FLAGS: dict[str, FeatureFlagConfig] = {
@@ -83,4 +95,19 @@ WHITELABEL_FEATURE_FLAGS: dict[str, FeatureFlagConfig] = {
         description="Show a general feedback survey on the results page after a user completes a screen.",
         scope="frontend",
     ),
+    # Partners move to the standard partner page layout one group at a time, each after approving its
+    # staging page. Pages outside these groups use the standard layout with no flag. The screener matches
+    # these keys in src/Components/Referrer/standardLayoutRollout.ts. Once every group is live, delete
+    # them with _standard_layout_flag, after the screener release that stops reading them: a flag the
+    # API drops while the screener still reads it reads as off, which brings back the old partner page.
+    "standard_layout_ccla_lanc": _standard_layout_flag("CCLA and LANC", "in the NC white label"),
+    "standard_layout_211_kc": _standard_layout_flag(
+        "KS/MO 2-1-1 and United Way of Greater KC",
+        "in both the KS and MO white labels",
+    ),
+    "standard_layout_211co": _standard_layout_flag("2-1-1 Colorado", "in the CO white label"),
+    "standard_layout_211nc": _standard_layout_flag("NC 211", "in the NC white label"),
+    "standard_layout_hfed": _standard_layout_flag("Hispanic Federation (Salud NC)", "in the NC white label"),
+    "standard_layout_211_metro_chicago": _standard_layout_flag("211 Metro Chicago", "in the IL white label"),
+    "standard_layout_cudenver": _standard_layout_flag("CU Denver", "in the CO white label"),
 }
