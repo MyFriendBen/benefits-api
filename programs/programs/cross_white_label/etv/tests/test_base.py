@@ -4,8 +4,13 @@ Unit tests for the ETV base (``Etv``).
 Exercised through test-only subclasses that supply what each state sets. The base spec has no
 scenarios of its own (each state's spec carries them), so each rule in its sections 3, 4 and 7
 gets a test here, and each approximation in section 4 a test showing what the calculator accepts.
+
+Most tests use mock members. ``TestWithSavedHousehold`` runs the calculator on saved screens, for
+what a mock can't show: the real model's field names, ages derived from a birth month, and a
+blank answer dropping the program.
 """
 
+from datetime import date
 from typing import Any, Optional
 from unittest.mock import Mock
 
@@ -18,7 +23,9 @@ from programs.programs.cross_white_label.etv.base import (
     VOUCHER_CAP,
     Etv,
 )
-from programs.util import Dependencies
+from programs.programs.testing_fixtures.custom_calculator import CustomCalculatorTestCase
+from programs.util import DependencyError, Dependencies
+from screener.models import Screen
 
 
 class StateEtv(Etv):
@@ -218,3 +225,68 @@ class TestVoucherValue(SimpleTestCase):
 
         self.assertFalse(e.eligible)
         self.assertEqual(e.value, 0)
+
+
+class TestWithSavedHousehold(CustomCalculatorTestCase):
+    """The calculator run end to end, through ``calc()``, on saved screens."""
+
+    calculator_class = StateEtv
+    needs_program_row = False
+    reference_date = date(2026, 12, 1)
+
+    def add_youth(self, screen: Screen, **kwargs: Any) -> None:
+        kwargs.setdefault("age", 19)
+        self.add_member(screen, "headOfHousehold", was_in_foster_care=True, student=True, **kwargs)
+
+    def test_former_foster_youth_in_school_gets_the_voucher_cap(self) -> None:
+        screen = self.make_screen(1)
+        self.add_youth(screen)
+
+        e = self.calculate(screen)
+
+        self.assertTrue(e.eligible)
+        self.assertEqual(e.value, 5_000)
+
+    def test_screener_defaults_are_not_eligible(self) -> None:
+        """No tile ticked: the screener sends ``was_in_foster_care`` and ``student`` as false."""
+        screen = self.make_screen(1)
+        self.add_member(screen, "headOfHousehold", age=19)
+
+        self.assertFalse(self.calculate(screen).eligible)
+
+    def test_turning_26_next_month_is_eligible(self) -> None:
+        """Born January 2001: 25 on 2026-12-01."""
+        screen = self.make_screen(1)
+        self.add_youth(screen, age=None, birth_year_month=date(2001, 1, 1))
+
+        self.assertTrue(self.calculate(screen).eligible)
+
+    def test_turning_26_this_month_is_not_eligible(self) -> None:
+        """Born December 2000: 26 on 2026-12-01, since the screener collects no day of birth."""
+        screen = self.make_screen(1)
+        self.add_youth(screen, age=None, birth_year_month=date(2000, 12, 1))
+
+        self.assertFalse(self.calculate(screen).eligible)
+
+    def test_blank_student_answer_drops_the_program(self) -> None:
+        """
+        ``student`` is a declared dependency, so a blank answer anywhere in the household drops
+        ETV from the results (``missing_programs``) rather than reporting it ineligible.
+        """
+        screen = self.make_screen(2)
+        self.add_youth(screen)
+        self.add_member(screen, "spouse", age=20, student=None)
+
+        missing = screen.missing_fields()
+        self.assertEqual(set(missing) & set(Etv.dependencies), {"student"})
+        with self.assertRaises(DependencyError):
+            self.calculate(screen, missing=missing)
+
+    def test_blank_foster_care_answer_is_not_eligible(self) -> None:
+        """The foster care tile isn't a required field, so a blank one reads as never in care."""
+        screen = self.make_screen(1)
+        self.add_member(screen, "headOfHousehold", age=19, student=True, was_in_foster_care=None)
+
+        missing = screen.missing_fields()
+        self.assertEqual(set(missing) & set(Etv.dependencies), set())
+        self.assertFalse(self.calculate(screen, missing=missing).eligible)
