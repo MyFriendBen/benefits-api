@@ -25,10 +25,17 @@ NOT_ON_PARTNER_LAYOUT = {"_default", "cesn"}
 # header style on the shared layout rather than silently inheriting the default.
 BRANDING_KEYS = ("theme", "logoSource", "logoAlt", "logoClass")
 
+# Light-header partners whose co-branded logo is still hardcoded in a custom header component.
+# Their migration registers the image in the screener and sets logoSource; until then the shared
+# layout would show the default MyFriendBen logo, whose white wordmark vanishes on a white header.
+# Remove each entry as its logoSource lands.
+LIGHT_HEADER_LOGO_PENDING = {("co", "211co"), ("nc", "211nc"), ("nc", "ccla"), ("nc", "lanc")}
+
 HEADER_STYLES = {"light", "dark"}
 LOGO_SIZE_KEYS = {"maxHeight", "maxWidth", "mobileMaxWidth"}
-PERCENT = re.compile(r"^(\d{1,2}(\.\d+)?|100)%$")
-PERCENT_OR_VIEWPORT = re.compile(r"^(\d{1,2}(\.\d+)?|100)(%|vw)$")
+CSS_SIZE = re.compile(r"(\d{1,3}(?:\.\d+)?)(%|vw)")
+# The one language every white label offers, so a per-language link map must cover it.
+BASE_LANGUAGE = "en-us"
 HELP_ITEM_TYPES = {"phone", "text", "chat", "form"}
 BLOCK_FIELDS = {
     "text": {"type", "text"},
@@ -45,21 +52,26 @@ def _message_errors(value: Any, where: str) -> list[str]:
     return []
 
 
-def _url_errors(value: Any, where: str, languages: set[str]) -> list[str]:
-    if isinstance(value, dict):
-        if not value:
-            return [f"{where} has no links."]
-        errors = []
-        for language, url in value.items():
-            if language not in languages:
-                errors.append(f'{where} has a link for "{language}", which the white label does not offer.')
-            errors += _url_errors(url, f"{where}[{language}]", languages)
-        return errors
-
+def _https_url_errors(value: Any, where: str) -> list[str]:
     parsed = urlparse(value) if isinstance(value, str) else None
     if parsed is None or parsed.scheme != "https" or not parsed.netloc:
         return [f"{where} must be an absolute https URL, got {value!r}."]
     return []
+
+
+def _url_errors(value: Any, where: str, languages: set[str]) -> list[str]:
+    """One https URL, or one per language code that must include the base language."""
+    if not isinstance(value, dict):
+        return _https_url_errors(value, where)
+
+    errors = []
+    if BASE_LANGUAGE not in value:
+        errors.append(f'{where} needs a "{BASE_LANGUAGE}" link, or visitors in other languages get none.')
+    for language, url in value.items():
+        if language not in languages:
+            errors.append(f'{where} has a link for "{language}", which the white label does not offer.')
+        errors += _https_url_errors(url, f"{where}[{language}]")
+    return errors
 
 
 def _number_errors(value: Any, where: str, allowed_digit_counts: set[int]) -> list[str]:
@@ -77,9 +89,10 @@ def _logo_size_errors(value: Any, where: str) -> list[str]:
 
     errors = []
     for key, size in value.items():
-        pattern = PERCENT_OR_VIEWPORT if key == "mobileMaxWidth" else PERCENT
-        if not isinstance(size, str) or not pattern.match(size):
-            errors.append(f"{where}.{key} must be a percentage up to 100% ({pattern.pattern}), got {size!r}.")
+        units = {"%", "vw"} if key == "mobileMaxWidth" else {"%"}
+        match = CSS_SIZE.fullmatch(size) if isinstance(size, str) else None
+        if match is None or match.group(2) not in units or not 0 < float(match.group(1)) <= 100:
+            errors.append(f"{where}.{key} must be above 0 and at most 100 in {sorted(units)}, got {size!r}.")
     return errors
 
 
@@ -101,7 +114,7 @@ def _header_links_errors(value: Any, where: str, languages: set[str]) -> list[st
 def _help_item_errors(item: Any, where: str, languages: set[str]) -> list[str]:
     if not isinstance(item, dict) or not {"type", "label", "value"} <= set(item) <= {"type", "label", "value", "note"}:
         return [f'{where} must have "type", "label" and "value", and optionally "note", got {item!r}.']
-    if item["type"] not in HELP_ITEM_TYPES:
+    if not isinstance(item["type"], str) or item["type"] not in HELP_ITEM_TYPES:
         return [f"{where}.type must be one of {sorted(HELP_ITEM_TYPES)}, got {item['type']!r}."]
 
     errors = _message_errors(item["label"], f"{where}.label")
@@ -121,7 +134,7 @@ def _help_item_errors(item: Any, where: str, languages: set[str]) -> list[str]:
 
 def _block_errors(block: Any, where: str, languages: set[str]) -> list[str]:
     block_type = block.get("type") if isinstance(block, dict) else None
-    if block_type not in BLOCK_FIELDS:
+    if not isinstance(block_type, str) or block_type not in BLOCK_FIELDS:
         return [f"{where}.type must be one of {sorted(BLOCK_FIELDS)}, got {block!r}."]
     if set(block) != BLOCK_FIELDS[block_type]:
         return [f"{where} must have exactly {sorted(BLOCK_FIELDS[block_type])}, got {sorted(block)}."]
@@ -176,7 +189,7 @@ def partner_page_errors(referrer_data: dict[str, Any], languages: set[str]) -> l
         return errors
 
     for referrer, style in referrer_data["headerStyle"].items():
-        if style not in HEADER_STYLES:
+        if not isinstance(style, str) or style not in HEADER_STYLES:
             errors.append(f'headerStyle["{referrer}"] must be one of {sorted(HEADER_STYLES)}, got {style!r}.')
     for referrer, size in referrer_data["logoSize"].items():
         errors += _logo_size_errors(size, f'logoSize["{referrer}"]')
@@ -264,8 +277,20 @@ class TestPartnerPageValidation(SimpleTestCase):
     def test_rejects_an_unknown_header_style(self) -> None:
         self.assertEqual(len(self._errors_with("headerStyle", "partner", "black")), 1)
 
+    def test_rejects_a_header_style_that_is_not_a_string(self) -> None:
+        self.assertEqual(len(self._errors_with("headerStyle", "partner", ["light"])), 1)
+
     def test_rejects_bad_logo_sizes(self) -> None:
-        for size in ({}, {"height": "80%"}, {"maxHeight": "80px"}, {"maxHeight": "120%"}, {"maxWidth": "55vw"}):
+        bad_sizes = (
+            {},
+            {"height": "80%"},
+            {"maxHeight": "80px"},
+            {"maxHeight": "120%"},
+            {"maxHeight": "0%"},
+            {"maxHeight": "80%\n"},
+            {"maxWidth": "55vw"},
+        )
+        for size in bad_sizes:
             with self.subTest(size=size):
                 self.assertEqual(len(self._errors_with("logoSize", "partner", size)), 1)
 
@@ -274,12 +299,28 @@ class TestPartnerPageValidation(SimpleTestCase):
         self.assertEqual(len(self._errors_with("headerLinks", "partner", [link])), 1)
 
     def test_rejects_a_link_for_a_language_the_white_label_lacks(self) -> None:
-        link = {"label": {"id": "partner.about", "defaultMessage": "About"}, "url": {"fr": "https://example.org"}}
+        url = {"en-us": "https://example.org", "fr": "https://example.org/fr"}
+        link = {"label": {"id": "partner.about", "defaultMessage": "About"}, "url": url}
+        self.assertEqual(len(self._errors_with("headerLinks", "partner", [link])), 1)
+
+    def test_rejects_per_language_links_without_the_base_language(self) -> None:
+        link = {"label": {"id": "partner.about", "defaultMessage": "About"}, "url": {"es": "https://example.org"}}
+        self.assertEqual(len(self._errors_with("headerLinks", "partner", [link])), 1)
+
+    def test_rejects_nested_per_language_links(self) -> None:
+        url = {"en-us": {"es": "https://example.org"}}
+        link = {"label": {"id": "partner.about", "defaultMessage": "About"}, "url": url}
         self.assertEqual(len(self._errors_with("headerLinks", "partner", [link])), 1)
 
     def test_rejects_text_without_a_translation_id(self) -> None:
         link = {"label": "About", "url": "https://example.org"}
         self.assertEqual(len(self._errors_with("headerLinks", "partner", [link])), 1)
+
+    def test_rejects_item_and_block_types_that_are_not_strings(self) -> None:
+        item = {"type": ["phone"], "label": {"id": "partner.dial", "defaultMessage": "Dial"}, "value": "211"}
+        panel = {"heading": {"id": "partner.help", "defaultMessage": "Help"}, "items": [item]}
+        block = {"type": ["text"], "text": {"id": "partner.note", "defaultMessage": "Note"}}
+        self.assertEqual(len(self._errors_with("partnerInfo", "partner", {"helpPanel": panel, "blocks": [block]})), 2)
 
     def test_rejects_an_unknown_help_panel_item_type(self) -> None:
         panel = {
@@ -352,3 +393,29 @@ class TestPartnerPageConfiguration(SimpleTestCase):
                         f'"{referrer}" in white label "{code}" sizes its logo with "{css_class}" but has no '
                         "logoSize, so the shared layout would show it at the standard size.",
                     )
+
+    def test_every_light_header_referrer_has_its_own_logo(self) -> None:
+        """The default MyFriendBen logo has a white wordmark, which is invisible on a light header."""
+        for code, white_label_data in white_label_config.items():
+            if code in NOT_ON_PARTNER_LAYOUT:
+                continue
+
+            referrer_data = white_label_data.referrer_data
+            for referrer, style in referrer_data["headerStyle"].items():
+                if style != "light":
+                    continue
+
+                with self.subTest(white_label=code, referrer=referrer):
+                    has_logo = referrer in referrer_data.get("logoSource", {})
+                    if (code, referrer) in LIGHT_HEADER_LOGO_PENDING:
+                        self.assertFalse(
+                            has_logo,
+                            f'"{referrer}" in white label "{code}" now has a logoSource; remove it from '
+                            "LIGHT_HEADER_LOGO_PENDING.",
+                        )
+                    else:
+                        self.assertTrue(
+                            has_logo,
+                            f'"{referrer}" in white label "{code}" has a light header but no logoSource, so it '
+                            "would show the default logo, whose white wordmark is invisible on a white header.",
+                        )
