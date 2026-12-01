@@ -29,7 +29,7 @@ interactions:
       ["1101", "1102", "1103"], "tanf": {"2026": null}, "receives_tanf": {"2026":
       false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap": {"2026":
       false}, "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units": {"1101-1102":
-      {"members": ["1101", "1102"]}}}, "version": "2.116.16"}'
+      {"members": ["1101", "1102"]}}}, "version": "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -38,7 +38,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '2442'
+      - '2441'
       Content-Type:
       - application/json
       User-Agent:
@@ -77,26 +77,26 @@ interactions:
         {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap":
         {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units":
         {"1101-1102": {"members": ["1101", "1102"]}}}, "policyengine_bundle": {"model_version":
-        "2.116.16", "data_version": null, "dataset": null}}'
+        "2.153.8", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
       Content-Length:
-      - '2537'
+      - '2536'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Thu, 19 Nov 2026 18:41:18 GMT
+      - Mon, 30 Nov 2026 20:24:41 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-f2c0f77564de2effa1f0eb4bf07e70b8-82eef76620025984-00
+      - 00-fd249883855e27703c0cc6b760f998c0-b00716d0e52a6289-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - f2c0f77564de2effa1f0eb4bf07e70b8
+      - fd249883855e27703c0cc6b760f998c0
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -104,9 +104,9 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - f2ee8971-aa11-422d-b2c5-e018b70b5555
+      - b685d2aa-8bfd-4d69-9243-53c7a402d985
       x-policyengine-route-channel:
-      - current
+      - frontier
     status:
       code: 200
       message: OK

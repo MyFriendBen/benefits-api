@@ -15,7 +15,7 @@ interactions:
       "WYANDOTTE_COUNTY_KS"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf":
       {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
-      {"2026": false}}}, "marital_units": {}}, "version": "2.116.16"}'
+      {"2026": false}}}, "marital_units": {}}, "version": "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -24,7 +24,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '1261'
+      - '1260'
       Content-Type:
       - application/json
       User-Agent:
@@ -49,26 +49,26 @@ interactions:
         {"members": ["1"], "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false},
         "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap": {"2026": false},
         "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units": {}}, "policyengine_bundle":
-        {"model_version": "2.116.16", "data_version": null, "dataset": null}}'
+        {"model_version": "2.153.8", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      - h3=":443"; ma=2592000
       Content-Length:
-      - '1359'
+      - '1358'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Thu, 19 Nov 2026 18:39:24 GMT
+      - Mon, 30 Nov 2026 20:22:39 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-a74325b518fa54ca72bd9813932d809e-86247508462620c3-01
+      - 00-d69494b727f0a5b29577335a434b8143-85a04cae4a316e8b-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - a74325b518fa54ca72bd9813932d809e;o=1
+      - d69494b727f0a5b29577335a434b8143
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -76,9 +76,9 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 0380243c-9257-493a-ad22-d03a34901fb7
+      - 42008417-4747-4cb4-a746-482864db9a51
       x-policyengine-route-channel:
-      - current
+      - frontier
     status:
       code: 200
       message: OK

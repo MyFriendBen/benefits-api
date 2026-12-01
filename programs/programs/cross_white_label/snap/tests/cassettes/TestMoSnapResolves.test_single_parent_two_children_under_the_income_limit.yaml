@@ -33,7 +33,7 @@ interactions:
       false}, "heating_cooling_expense": {"2026": 0.0}, "childcare_expenses": {"2026":
       0.0}, "water_expense": {"2026": 0.0}, "phone_expense": {"2026": 0.0}, "homeowners_association_fees":
       {"2026": 0.0}, "homeowners_insurance": {"2026": 0.0}, "snap_if_takes_up": {"2026-01":
-      null}}}, "marital_units": {}}, "version": "2.116.16"}'
+      null}}}, "marital_units": {}}, "version": "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -42,7 +42,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '2959'
+      - '2958'
       Content-Type:
       - application/json
       User-Agent:
@@ -85,27 +85,27 @@ interactions:
         {"2026": 0.0}, "childcare_expenses": {"2026": 0.0}, "water_expense": {"2026":
         0.0}, "phone_expense": {"2026": 0.0}, "homeowners_association_fees": {"2026":
         0.0}, "homeowners_insurance": {"2026": 0.0}, "snap_if_takes_up": {"2026-01":
-        487.0}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.116.16",
+        487.0}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.153.8",
         "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
       Content-Length:
-      - '3062'
+      - '3061'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Thu, 19 Nov 2026 18:47:19 GMT
+      - Mon, 30 Nov 2026 20:31:31 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-ab59e9836b8f7aa403fa83c1d9eb2126-67b78de3db594ea3-01
+      - 00-610790929409a630929725d59ce61597-cf37b0b20b3ed3b5-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - ab59e9836b8f7aa403fa83c1d9eb2126;o=1
+      - 610790929409a630929725d59ce61597;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -113,9 +113,9 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - a904f2a6-714a-49b9-879c-f0efad2ed5bf
+      - 6cbd4894-e3d6-4359-9be5-d390f7f2bfc0
       x-policyengine-route-channel:
-      - current
+      - frontier
     status:
       code: 200
       message: OK
