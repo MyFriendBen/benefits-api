@@ -43,6 +43,8 @@ from screener.models import (
     BenjiSmsDeadLetter,
     BenjiSmsDelivery,
     BenjiSmsDeliveryKind,
+    BenjiSmsInboundReceipt,
+    BenjiSmsOutcome,
     BenjiSmsPhone,
     Screen,
     WhiteLabel,
@@ -110,6 +112,8 @@ class FakeAiService:
         self.during_generation: Any = None
         # What the model answers with.
         self.reply = REPLY
+        # The response's `intents` block, if any (MFB-2647).
+        self.intents: Any = None
 
     def paths(self) -> list[str]:
         return [p for p, _, _ in self.calls]
@@ -149,13 +153,13 @@ class FakeAiService:
                 message_id=uuid.uuid4(), conversation=conversation, seq=seq + 1, role="assistant", text=self.reply
             )
         reply = AssistantMessage.objects.get(conversation=conversation, seq=prior.seq + 1)
-        return _response(
-            200,
-            {
-                "user_message": {"message_id": str(prior.message_id), "role": "user", "text": prior.text},
-                "assistant_message": {"message_id": str(reply.message_id), "role": "assistant", "text": reply.text},
-            },
-        )
+        payload = {
+            "user_message": {"message_id": str(prior.message_id), "role": "user", "text": prior.text},
+            "assistant_message": {"message_id": str(reply.message_id), "role": "assistant", "text": reply.text},
+        }
+        if self.intents is not None:
+            payload["intents"] = self.intents
+        return _response(200, payload)
 
 
 @override_settings(**SETTINGS)
@@ -389,6 +393,255 @@ def _lock_key(message_sid: str) -> int:
 
     digest = hashlib.sha256(turn._TURN_LOCK_NAMESPACE + message_sid.encode()).digest()
     return int.from_bytes(digest[:8], "big", signed=True)
+
+
+class RevocationTest(TurnTestBase):
+    """A text that revokes consent in words (`intents.revocation`, MFB-2647)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.ai.intents = {"revocation": True}
+        self.ai.reply = "Sure, I can help with that. SNAP is a food program."
+
+    def stop_confirmations(self) -> list[BenjiSmsDelivery]:
+        return list(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.FIXED))
+
+    def test_only_the_stop_confirmation_is_sent_and_the_reply_is_dropped(self) -> None:
+        self.assertEqual(self.texted(SID, "please stop texting me").get(), "revocation")
+
+        self.assertEqual(self.bodies_sent(), [replies.reply_text(replies.STOP, "en-us")])
+        self.assertEqual(self.create.call_args.kwargs["to"], PHONE)
+        self.assertEqual(self.reply_rows(), [])
+        (confirmation,) = self.stop_confirmations()
+        self.assertEqual(confirmation.inbound_sid, SID)
+        self.assertTrue(confirmation.outbound_sid)
+
+    def test_the_number_is_revoked_and_the_conversation_closed(self) -> None:
+        self.texted(SID, "please stop texting me")
+
+        self.phone.refresh_from_db()
+        self.binding.refresh_from_db()
+        self.conversation.refresh_from_db()
+        self.assertIsNotNone(self.phone.revoked_at)
+        self.assertEqual(self.phone.revoked_conversation_id, self.conversation.pk)
+        self.assertEqual(self.binding.status, AssistantConversationStatus.CLOSED)
+        self.assertEqual(self.conversation.status, AssistantConversationStatus.CLOSED)
+
+    def test_no_disclosure_goes_out_on_a_revocation_turn(self) -> None:
+        BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.DISCLOSURE).delete()
+
+        self.texted(SID, "please stop texting me")
+
+        self.assertEqual(self.bodies_sent(), [replies.reply_text(replies.STOP, "en-us")])
+        self.assertFalse(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.DISCLOSURE).exists())
+
+    def test_a_later_text_from_the_number_is_handled_as_revoked(self) -> None:
+        self.texted(SID, "please stop texting me")
+        self.create.reset_mock()
+        self.ai.calls.clear()
+
+        later = "SM" + "e5" * 16
+        self.assertEqual(self.texted(later, "hello again").get(), "ended")
+
+        self.assertEqual(self.ai.calls, [])
+        self.create.assert_not_called()
+
+    def test_the_confirmation_is_in_the_conversations_language(self) -> None:
+        add_translation(replies.STOP.label, "You won't get more texts.", es="No recibirá más mensajes de Benji.")
+        AssistantConversation.objects.filter(pk=self.conversation.pk).update(locale="es")
+
+        self.texted(SID, "por favor ya no me escriba")
+
+        self.assertEqual(self.bodies_sent(), ["No recibirá más mensajes de Benji."])
+
+    def test_a_rerun_sends_nothing_more(self) -> None:
+        self.texted(SID, "please stop texting me")
+        self.create.reset_mock()
+
+        self.assertEqual(self.run_turn().get(), "ended")
+
+        self.create.assert_not_called()
+        self.assertEqual(len(self.stop_confirmations()), 1)
+
+    def test_a_confirmation_twilio_refuses_is_lost_but_the_revocation_stands(self) -> None:
+        self.create.side_effect = TwilioRestException(500, "uri", "boom")
+
+        with self.assertLogs(turn.logger, level="ERROR"):
+            self.assertEqual(self.texted(SID, "please stop texting me").get(), "revocation")
+
+        self.phone.refresh_from_db()
+        self.assertIsNotNone(self.phone.revoked_at)
+        self.assertEqual(self.stop_confirmations(), [])
+        self.assertFalse(BenjiSmsDeadLetter.objects.exists())
+
+    def test_a_confirmation_whose_outcome_is_unknown_is_never_resent(self) -> None:
+        self.create.side_effect = requests.ReadTimeout("slow")
+
+        with self.assertLogs(turn.logger, level="ERROR"):
+            self.assertEqual(self.texted(SID, "please stop texting me").get(), "revocation")
+
+        # The claim stays, with no SID: the one fixed reply this inbound can get is spent.
+        (row,) = self.stop_confirmations()
+        self.assertIsNone(row.outbound_sid)
+        self.phone.refresh_from_db()
+        self.assertIsNotNone(self.phone.revoked_at)
+
+    def test_a_gate_refusing_the_send_still_revokes(self) -> None:
+        with override_settings(TWILIO_PHONE_NUMBER=""), self.assertLogs(benji_sms.logger, level="WARNING"):
+            self.assertEqual(self.texted(SID, "please stop texting me").get(), "revocation")
+
+        self.phone.refresh_from_db()
+        self.assertIsNotNone(self.phone.revoked_at)
+        self.assertEqual(self.stop_confirmations(), [])
+
+    def test_the_flag_turned_off_during_the_model_call_still_revokes(self) -> None:
+        self.ai.during_generation = lambda: WhiteLabel.objects.filter(pk=self.white_label.pk).update(
+            feature_flags={benji_sms.FLAG: False}
+        )
+
+        with self.assertLogs(benji_sms.logger, level="WARNING"):
+            self.assertEqual(self.run_turn().get(), "revocation")
+
+        self.phone.refresh_from_db()
+        self.assertIsNotNone(self.phone.revoked_at)
+        self.create.assert_not_called()
+
+    def test_an_answer_lock_wait_that_runs_out_still_revokes_and_confirms_once(self) -> None:
+        # Another reply holds the conversation's answer lock for longer than the wait.
+        with (
+            patch.object(turn, "_one_answer_at_a_time", side_effect=TransientTurnError("still sending")),
+            self.assertLogs(turn.logger, level="WARNING"),
+        ):
+            self.assertEqual(self.texted(SID, "please stop texting me").get(), "revocation")
+
+        self.phone.refresh_from_db()
+        self.assertIsNotNone(self.phone.revoked_at)
+        self.assertEqual(self.bodies_sent(), [replies.reply_text(replies.STOP, "en-us")])
+        self.assertEqual(len(self.stop_confirmations()), 1)
+
+    def test_a_retry_after_a_failure_before_the_revocation_still_revokes(self) -> None:
+        # The first attempt fails before the revocation commits; ai-service replays the
+        # stored exchange on the retry, with its `intents`.
+        real = BenjiSmsPhone.revoke
+        calls = []
+
+        def flaky(phone: BenjiSmsPhone, *args: Any, **kwargs: Any) -> bool:
+            calls.append(1)
+            if len(calls) == 1:
+                raise TransientTurnError("database hiccup")
+            return real(phone, *args, **kwargs)
+
+        with patch.object(BenjiSmsPhone, "revoke", flaky):
+            self.assertEqual(self.texted(SID, "please stop texting me").get(), "revocation")
+
+        self.assertEqual(self.ai.generations, 1)
+        self.assertEqual(self.bodies_sent(), [replies.reply_text(replies.STOP, "en-us")])
+        self.phone.refresh_from_db()
+        self.assertIsNotNone(self.phone.revoked_at)
+
+    def test_a_stop_during_the_model_call_is_not_confirmed_twice(self) -> None:
+        self.ai.during_generation = lambda: self.phone.revoke()
+
+        self.assertEqual(self.run_turn().get(), "revoked")
+
+        self.create.assert_not_called()
+
+    def test_a_binding_that_ended_during_the_model_call_does_not_stop_the_revocation(self) -> None:
+        # An expiry (or a newer on-ramp) closes the binding but does not revoke the number.
+        self.ai.during_generation = lambda: self.binding.end(AssistantConversationStatus.EXPIRED)
+
+        self.assertEqual(self.run_turn().get(), "revocation")
+
+        self.phone.refresh_from_db()
+        self.assertIsNotNone(self.phone.revoked_at)
+        self.assertEqual(self.bodies_sent(), [replies.reply_text(replies.STOP, "en-us")])
+
+    def test_the_receipt_becomes_a_stop_and_a_replayed_webhook_sends_nothing(self) -> None:
+        receipt = BenjiSmsInboundReceipt.objects.arrive(self.phone, SID)
+        BenjiSmsInboundReceipt.objects.record(
+            self.phone, SID, BenjiSmsOutcome.QUEUED.value, conversation_id=self.conversation.pk
+        )
+
+        self.run_turn()
+
+        receipt.refresh_from_db()
+        self.assertEqual(receipt.outcome, BenjiSmsOutcome.STOPPED.value)
+        self.assertTrue(receipt.applied)
+
+    def test_a_start_still_unfinished_when_the_revocation_lands_cannot_undo_it(self) -> None:
+        start_sid = "SM" + "f6" * 16
+        started = BenjiSmsInboundReceipt.objects.arrive(self.phone, start_sid)
+        BenjiSmsInboundReceipt.objects.arrive(self.phone, SID)
+        BenjiSmsInboundReceipt.objects.record(
+            self.phone, SID, BenjiSmsOutcome.QUEUED.value, conversation_id=self.conversation.pk
+        )
+        self.run_turn()
+
+        # Twilio replays the START that stalled before the revocation.
+        cleared, resumed = self.phone.clear_revocation(inbound_sid=start_sid, arrival=started)
+
+        self.assertEqual((cleared, resumed), (False, False))
+        self.phone.refresh_from_db()
+        self.assertIsNotNone(self.phone.revoked_at)
+
+    def test_a_replayed_turn_does_not_revoke_again_after_a_start(self) -> None:
+        BenjiSmsInboundReceipt.objects.arrive(self.phone, SID)
+        BenjiSmsInboundReceipt.objects.record(
+            self.phone, SID, BenjiSmsOutcome.QUEUED.value, conversation_id=self.conversation.pk
+        )
+        self.run_turn()
+        start_sid = "SM" + "f8" * 16
+        later = BenjiSmsInboundReceipt.objects.arrive(self.phone, start_sid)
+        self.phone.clear_revocation(inbound_sid=start_sid, arrival=later)
+        self.binding.refresh_from_db()
+        self.assertEqual(self.binding.status, AssistantConversationStatus.ACTIVE)
+
+        # A duplicate run of the revoking text, after the START: ai-service replays its intents.
+        self.create.reset_mock()
+        self.assertEqual(self.run_turn().get(), "revoked")
+
+        self.phone.refresh_from_db()
+        self.binding.refresh_from_db()
+        self.assertIsNone(self.phone.revoked_at)
+        self.assertEqual(self.binding.status, AssistantConversationStatus.ACTIVE)
+        self.create.assert_not_called()
+
+    def test_a_start_sent_after_the_revocation_still_clears_it(self) -> None:
+        BenjiSmsInboundReceipt.objects.arrive(self.phone, SID)
+        BenjiSmsInboundReceipt.objects.record(
+            self.phone, SID, BenjiSmsOutcome.QUEUED.value, conversation_id=self.conversation.pk
+        )
+        self.run_turn()
+        start_sid = "SM" + "f7" * 16
+        later = BenjiSmsInboundReceipt.objects.arrive(self.phone, start_sid)
+
+        cleared, _ = self.phone.clear_revocation(inbound_sid=start_sid, arrival=later)
+
+        self.assertTrue(cleared)
+        self.phone.refresh_from_db()
+        self.assertIsNone(self.phone.revoked_at)
+
+    def test_a_revocation_flag_that_is_not_true_is_an_ordinary_reply(self) -> None:
+        for intents in ({"revocation": False}, {"revocation": "true"}, {"revocation": 1}, {}, "yes", None):
+            with self.subTest(intents=intents):
+                self.ai.intents = intents
+                self.create.reset_mock()
+                BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REPLY).delete()
+                sid = "SM" + uuid.uuid4().hex
+
+                self.assertEqual(self.texted(sid, TEXT).get(), "sent")
+
+                self.assertEqual(self.bodies_sent(), [self.ai.reply])
+                self.phone.refresh_from_db()
+                self.assertIsNone(self.phone.revoked_at)
+
+    def test_nothing_logged_carries_the_number_the_text_or_the_sid(self) -> None:
+        with self.assertLogs(level="DEBUG") as logs:
+            self.texted(SID, "please stop texting me")
+
+        text = "\n".join(logs.output)
+        for secret in (PHONE, "please stop texting me", SID, self.ai.reply):
+            self.assertNotIn(secret, text)
 
 
 class StoppedTurnTest(TurnTestBase):

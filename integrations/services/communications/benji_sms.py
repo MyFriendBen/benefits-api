@@ -68,6 +68,9 @@ READ_DEBUG = "debug"
 READ_NOT_INBOUND = "not_inbound"
 _SETUP_FAULTS = frozenset({MEDIA_NOT_CONFIGURED, READ_DEBUG, READ_NOT_INBOUND})
 _TRUE_VALUES = frozenset({"true", "1", "yes", "on"})
+# Twilio's error for a send to a number that opted out with a carrier keyword. Expected
+# whenever our keyword list and Twilio's disagree about a wording, so not an alarm.
+TWILIO_OPTED_OUT = 21610
 
 
 class BenjiSmsError(Exception):
