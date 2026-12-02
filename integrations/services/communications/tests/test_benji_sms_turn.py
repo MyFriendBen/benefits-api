@@ -504,6 +504,39 @@ class RevocationTest(TurnTestBase):
         self.assertIsNotNone(self.phone.revoked_at)
         self.create.assert_not_called()
 
+    def test_an_answer_lock_wait_that_runs_out_still_revokes_and_confirms_once(self) -> None:
+        # Another reply holds the conversation's answer lock for longer than the wait.
+        with (
+            patch.object(turn, "_one_answer_at_a_time", side_effect=TransientTurnError("still sending")),
+            self.assertLogs(turn.logger, level="WARNING"),
+        ):
+            self.assertEqual(self.texted(SID, "please stop texting me").get(), "revocation")
+
+        self.phone.refresh_from_db()
+        self.assertIsNotNone(self.phone.revoked_at)
+        self.assertEqual(self.bodies_sent(), [replies.reply_text(replies.STOP, "en-us")])
+        self.assertEqual(len(self.stop_confirmations()), 1)
+
+    def test_a_retry_after_a_failure_before_the_revocation_still_revokes(self) -> None:
+        # The first attempt fails before the revocation commits; ai-service replays the
+        # stored exchange on the retry, with its `intents`.
+        real = BenjiSmsPhone.revoke
+        calls = []
+
+        def flaky(phone: BenjiSmsPhone, *args: Any, **kwargs: Any) -> bool:
+            calls.append(1)
+            if len(calls) == 1:
+                raise TransientTurnError("database hiccup")
+            return real(phone, *args, **kwargs)
+
+        with patch.object(BenjiSmsPhone, "revoke", flaky):
+            self.assertEqual(self.texted(SID, "please stop texting me").get(), "revocation")
+
+        self.assertEqual(self.ai.generations, 1)
+        self.assertEqual(self.bodies_sent(), [replies.reply_text(replies.STOP, "en-us")])
+        self.phone.refresh_from_db()
+        self.assertIsNotNone(self.phone.revoked_at)
+
     def test_a_stop_during_the_model_call_is_not_confirmed_twice(self) -> None:
         self.ai.during_generation = lambda: self.phone.revoke()
 

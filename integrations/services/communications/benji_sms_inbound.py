@@ -98,6 +98,7 @@ from screener.tasks import enqueue_media_deletion, enqueue_turn
 
 from . import benji_sms_replies as replies
 from .benji_sms import (
+    TWILIO_OPTED_OUT,
     BenjiSmsDeliveryUnknown,
     BenjiSmsSendError,
     can_send_fixed_reply,
@@ -111,9 +112,6 @@ from .benji_sms_keywords import Keyword, KeywordMatch, classify
 
 logger = logging.getLogger(__name__)
 
-# Twilio's error for a send to a number that opted out with a carrier keyword. Expected
-# whenever our keyword list and Twilio's disagree about a wording, so not an alarm.
-TWILIO_OPTED_OUT = 21610
 # Twilio's "too many requests". Like a 5xx or no answer at all, it may pass.
 TOO_MANY_REQUESTS = 429
 

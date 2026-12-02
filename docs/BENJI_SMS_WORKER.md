@@ -185,8 +185,11 @@ block, or any other value, is an ordinary reply. The turn:
 
 The revocation is never held up by the flag: if `benji_sms` was switched off during the
 model call, the number is still revoked (the confirmation is then refused by the gate and
-logged). It runs under the conversation's answer lock, so the confirmation cannot land
-between the texts of another reply, whose next part then sees the revocation. As in the
+logged). The revocation commits before the conversation's answer lock is taken: that wait
+can run out and raise for a retry, and a retry must not be the thing that decides whether
+the person is revoked. Only the confirmation takes the lock, so it does not land between
+the texts of another reply, whose next part sees the revocation; if the wait runs out the
+confirmation is sent anyway. As in the
 webhook, the confirmation is best effort: it is claimed once per inbound
 (`benji_sms_delivery_one_fixed_per_inbound`), a refusal or an unknown outcome is logged at
 ERROR and not retried, and a rerun of the job finds the number revoked and stops. The
@@ -198,7 +201,9 @@ revocation in words (it only matters for a START still unfinished when this land
 retry of the job after the model call but before the revocation committed posts the same
 `client_message_id` again, and ai-service returns the stored exchange: the revocation is
 only honored on that retry if ai-service returns `intents` for a replayed exchange too.
-That belongs to the SMS prompt variant (item 13 of `docs/sms/benji-sms-plan.md` in ai-service), and is a requirement of this turn.
+That belongs to the SMS prompt variant (item 13 of `docs/sms/benji-sms-plan.md` in
+ai-service), and is a requirement of this turn. A failure before the revocation commits
+(the database, say) is the remaining way to reach it.
 
 Each turn logs one `Benji SMS turn: outcome=... conversation=...` line at INFO. Still to
 come in MFB-2440: the apology, the redaction at Twilio and the retry of a stored-but-unsent

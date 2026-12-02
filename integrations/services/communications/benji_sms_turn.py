@@ -104,6 +104,7 @@ from screener.models import (
 from screener.tasks import AiServiceMayStillBeWorking, TransientTurnError
 
 from .benji_sms import (
+    TWILIO_OPTED_OUT,
     BenjiSmsDeliveryUnknown,
     BenjiSmsReadError,
     BenjiSmsSendError,
@@ -113,7 +114,6 @@ from .benji_sms import (
     send_screen_sms,
     status_callback_url,
 )
-from .benji_sms_inbound import TWILIO_OPTED_OUT
 from .benji_sms_replies import DISCLOSURE, STOP, reply_text
 from .benji_sms_split import split_all
 
@@ -327,25 +327,34 @@ def _honor_revocation(binding: BenjiSmsBinding, inbound: InboundMessage, message
     is claimed once per inbound, and if it fails it is lost, not retried (a rerun finds
     the number revoked and stops). The generated reply stays stored and is never sent.
 
-    Under the conversation's answer lock, so the confirmation cannot land between the
-    texts of another reply, and that reply's next part sees the revocation.
+    The revocation is committed before the answer lock is taken. The lock waits up to
+    ANSWER_LOCK_WAIT_SECONDS for another reply's texts, and a wait that runs out raises
+    for a retry: a retry posts the text again, and nothing here ensures ai-service returns
+    `intents` for the stored exchange, so it could send the reply instead. Only the
+    confirmation takes the lock, so it cannot land between the texts of another reply
+    (whose next part sees the revocation); if the wait runs out it is sent anyway.
     """
-    with _one_answer_at_a_time(binding):
-        stopped = _stopped(binding)
-        if stopped not in (None, TurnOutcome.CHANNEL_OFF):
-            # A STOP or an expiry landed first, and has done what this would.
-            return stopped
-        # No inbound SID: the webhook has already recorded this text's receipt, and
-        # `revoke` treats a SID with a receipt as a replayed STOP and changes nothing.
-        revoked = binding.phone.revoke()
-        if revoked:
+    stopped = _stopped(binding)
+    if stopped not in (None, TurnOutcome.CHANNEL_OFF):
+        # A STOP or an expiry landed first, and has done what this would.
+        return stopped
+    # No inbound SID: the webhook has already recorded this text's receipt, and
+    # `revoke` treats a SID with a receipt as a replayed STOP and changes nothing.
+    if not binding.phone.revoke():
+        return TurnOutcome.REVOCATION
+    try:
+        with _one_answer_at_a_time(binding):
             _send_confirmation(binding, inbound, message_sid)
+    except TransientTurnError:
+        logger.warning("Benji SMS turn: another reply was still sending; sending the STOP confirmation anyway.")
+        _send_confirmation(binding, inbound, message_sid)
     return TurnOutcome.REVOCATION
 
 
 def _send_confirmation(binding: BenjiSmsBinding, inbound: InboundMessage, message_sid: str) -> None:
-    """Send the fixed STOP confirmation, at most once per inbound. Never raises for a
-    failed send: the number is already revoked, and a retry could not send to it."""
+    """Send the fixed STOP confirmation, at most once per inbound. A failed send is
+    logged and not raised: the number is already revoked, and a retry could not send to
+    it. Only a failure before any request (a missing Twilio setting) is raised."""
     body = reply_text(STOP, binding.conversation.locale)
     delivery = BenjiSmsDelivery.objects.claim_fixed(message_sid, binding)
     if delivery is None:
