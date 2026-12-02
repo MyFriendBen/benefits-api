@@ -1,4 +1,4 @@
-"""The fixed replies the Benji SMS inbound webhook sends, and their text (MFB-2439).
+"""The fixed texts Benji SMS sends, and their wording (MFB-2439, MFB-2646).
 
 Each reply has a translation label and an in-code default. The text is the label's
 translation in the conversation's language, else in English, else the default here.
@@ -69,6 +69,15 @@ START_REENTRY = FixedReply(
 PICTURE = FixedReply(
     "benji.sms.picture",
     "Benji can't read pictures yet. Please type what the screen says.",
+)
+
+# Sent by the worker, not the webhook (MFB-2646): its own text before Benji's first reply
+# in a conversation, the widget's privacy notice re-cut for text (MFB-1916 proposal v3,
+# decision 6).
+DISCLOSURE = FixedReply(
+    "benji.sms.disclosure",
+    "Benji is an AI assistant from MyFriendBen. Don't text your Social Security number, account "
+    "numbers or medical details. Reply STOP to end.",
 )
 
 

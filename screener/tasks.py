@@ -78,21 +78,27 @@ RETRY_BACKOFF_MAX_SECONDS = 30
 AI_SERVICE_BUSY_SECONDS = 45
 
 # Per attempt. A turn makes one ai-service call, AI_SERVICE_WORKER_TIMEOUT (35s,
-# screener/assistant.py), and up to three Twilio calls at 10s each (read the inbound's
-# `From`, send the disclosure on a first reply, send the reply), plus the database:
-# about 65s at worst. The soft limit raises SoftTimeLimitExceeded inside the job, which
-# fails it through on_failure and so dead-letters it. MFB-2440: a soft limit that lands
-# during or after a Twilio send is BenjiSmsDeliveryUnknown, not a clean failure; the
-# reply may be out, so no resend and no apology. The hard limit kills the worker child,
-# and Celery then skips on_failure: it logs "Hard time limit (95s) exceeded for ..." at
-# ERROR (Sentry sees it) but writes no dead-letter row. Only a job that swallows the soft limit, or
-# hangs where Python cannot interrupt it, gets that far. The broker's visibility_timeout
-# (settings) must outlast the longest a fetched job can stay unacknowledged, or a slow
-# job is handed out twice: the retry countdown, then a wait for a free child (up to one
-# attempt), then its own attempt. That is the longest countdown
-# (at most AI_SERVICE_BUSY_SECONDS) + 2 * TIME_LIMIT_SECONDS.
-SOFT_TIME_LIMIT_SECONDS = 80
-TIME_LIMIT_SECONDS = 95
+# screener/assistant.py), and up to six Twilio calls at 10s each: read the inbound's
+# `From`, send the disclosure on a first reply, and send the reply in up to four texts
+# (benji_sms_turn.py, MAX_PARTS). Plus up to 12s waiting for another reply in the same
+# conversation to finish sending (ANSWER_LOCK_WAIT_SECONDS), plus the database: about
+# 107s when each call ends at its timeout. Those timeouts bound connecting and reading
+# separately, so a call that is slow at both could take twice as long; a Twilio send
+# usually takes well under a second. A soft limit in the middle of a long reply leaves
+# its later parts unsent, never sent twice (benji_sms_turn.py, AT MOST ONCE). The soft limit
+# raises SoftTimeLimitExceeded inside the job, which fails it through on_failure and so
+# dead-letters it. MFB-2440: a soft limit that lands during or after a Twilio send is
+# BenjiSmsDeliveryUnknown, not a clean failure; the text may be out, so no resend and no
+# apology. The hard limit kills the worker child, and Celery then skips on_failure: it
+# logs "Hard time limit (125s) exceeded for ..." at ERROR (Sentry sees it) but writes no
+# dead-letter row. Only a job that swallows the soft limit, or hangs where Python cannot
+# interrupt it, gets that far. The broker's visibility_timeout (settings, 300s) must
+# outlast the longest a fetched job can stay unacknowledged, or a slow job is handed out
+# twice: the retry countdown, then a wait for a free child (up to one attempt), then its
+# own attempt. That is the longest countdown (at most AI_SERVICE_BUSY_SECONDS) +
+# 2 * TIME_LIMIT_SECONDS: 45 + 250 = 295s.
+SOFT_TIME_LIMIT_SECONDS = 115
+TIME_LIMIT_SECONDS = 125
 
 # Deliveries of one job before it is dead-lettered unrun: its two attempts, plus one
 # redelivery after a lost worker (a deploy or a crash mid-job). Only a job that keeps

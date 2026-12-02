@@ -58,10 +58,11 @@ worker. The count is kept on the broker. A job past the cap is dead-lettered wit
 running (`TooManyDeliveries`), so one that kills its worker every time cannot loop.
 
 **Retries.** Connection errors, timeouts and `TransientTurnError` get one retry, 5 s
-later. Any other error fails at once. Each attempt has an 80 s soft limit and a 95 s hard
-limit. That allows one ai-service call of at most 35 s (`AI_SERVICE_WORKER_TIMEOUT`) and up
-to three Twilio calls of 10 s each. The worst case for a turn that fails both attempts is
-therefore about three minutes. The proposal's 60 s was a working figure for a successful
+later. Any other error fails at once. Each attempt has a 115 s soft limit and a 125 s hard
+limit. That allows one ai-service call of at most 35 s (`AI_SERVICE_WORKER_TIMEOUT`), up
+to six Twilio calls of 10 s each (the read, the disclosure, and a reply in up to four
+texts) and a 12 s wait for another reply in the conversation. The worst case for a turn
+that fails both attempts is therefore about four minutes. The proposal's 60 s was a working figure for a successful
 turn.
 
 **Sentry and logs.** Installing Celery switches on Sentry's Celery integration. It
@@ -87,8 +88,9 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    that finds it taken stops (`outcome=in_progress`) before calling ai-service, so two
    runs never pay for two replies. The lock is per session, not per transaction, so
    nothing stays open across the ai-service and Twilio calls.
-2. **Skip a reply already out.** A replayed or redelivered job finds the reply row for
-   its inbound SID with an outbound SID (or a `sent_at`, below) and stops.
+2. **Finish a reply already out.** A replayed or redelivered job finds the reply row for
+   its inbound SID with an outbound SID (or a `sent_at`, below). It sends any later parts
+   of a long reply still owed (below), and stops.
 3. **Read the text and its `From` at Twilio** (`read_inbound`). The job carries only the
    SID, so neither passes through the queue or our database. A 429, a 5xx or a network
    failure is retried; any other answer, missing credentials and `DEBUG` (no real
@@ -103,7 +105,15 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    generating after its router has answered or the connection dropped (up to about
    41 s), and a retry that arrives first would miss the stored exchange and pay for a
    second reply.
-5. **Send** the reply to the inbound's `From` through `send_screen_sms`, with a status
+5. **The disclosure**, before the first reply in a conversation: the `benji.sms.disclosure`
+   text, as its own message. Once per conversation, enforced by the database
+   (`benji_sms_delivery_one_disclosure_per_binding`; a conversation has one binding for
+   good). Its row is created already marked (below), so it is never sent twice; a
+   disclosure that may have gone out counts as sent. It goes out only when the reply is
+   about to, and if its send fails the reply waits for the retry. Two first texts
+   answered at once can race: one sends the disclosure, and the other's reply may reach
+   the phone first.
+6. **Send** the reply to the inbound's `From` through `send_screen_sms`, with a status
    callback once MFB-2441's route exists. Each inbound has one reply row
    (`benji_sms_delivery_one_reply_per_inbound`); the text sent is that row's own message,
    so the record always names what the person received. **At most once:** before the
@@ -120,6 +130,34 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    Whether the person got such a text is for MFB-2648's delivery reconciliation to
    settle.
 
+**Long replies.** A reply over 450 characters (`REPLY_CAP`) goes out whole, in several
+texts sent one straight after another: nobody has to ask for the rest. Each text is cut
+at the last sentence end that fits and keeps at least half of it, else at a space, and
+never inside a link, an email address, a phone number or a navigator block that fits in
+a text (`benji_sms_split.py` says how a block is recognized; MFB-2443's SMS prompt fixes
+no layout). A block too long for any text is cut at a line or sentence end inside it,
+never inside a number or address; only a single link too long for a text is sent whole
+past the cap (up to 600 characters). At most four texts (`MAX_PARTS`, about 1,800
+characters): a longer reply is cut short, and the turn logs `Benji SMS turn: a reply
+needs <n> texts; sending the first 4.` at WARNING.
+
+The reply's row is part 1. Each later part has a `remainder` row of its own, with the
+same message and inbound and a `part` number (`benji_sms_delivery_one_row_per_part`), so
+each text has its own SID and delivery status. Each follows the at-most-once rule above:
+created marked, deleted only if nothing left. A part refused with a 429 or 5xx is sent
+again by the job's retry, which skips the parts already out. One that may have gone out
+ends the reply there; the parts after it are not sent. A STOP between two parts stops
+the rest. Each part is sent once Twilio has accepted the one before; Twilio does not
+promise separate texts arrive in the order sent, but that is the most its API offers.
+Replies in one conversation are sent one at a time, disclosure included (a
+per-conversation advisory lock; a turn waits up to 12 s, then the job retries), so two
+replies' texts never interleave. A job that fails for good between two parts (a database
+error, or both attempts refused) leaves the later parts owed: a rerun of the job sends
+them, and MFB-2648's retry of stored-but-unsent replies has to cover them.
+The stored `AssistantMessage` is always the whole reply; no part's text is stored on its
+row. `remainder_text` is unused and always empty, kept for one release because the code
+live before this one reads it; drop it in the next.
+
 **Context.** The turn does not refresh the conversation's context. ai-service answers
 from the snapshot stored when the conversation was opened, which the on-ramp builds from
 what the results page showed. A refresh from the worker could only use
@@ -131,12 +169,15 @@ on-ramp (MFB-2438). ai-service adds the screen's web turns to the prompt on ever
 itself (MFB-2432).
 
 Each turn logs one `Benji SMS turn: outcome=... conversation=...` line at INFO. Still to
-come in MFB-2440: the disclosure and the 450-character cap with MORE (MFB-2646), the
-revocation intent (MFB-2647), and the apology, the redaction at Twilio and the retry of a
-stored-but-unsent reply (MFB-2648). Until MFB-2646 and MFB-2647 are merged, keep
-`benji_sms` off for every white label, staging included: a reply would go out uncapped,
-without the AI disclosure, and a revocation in words other than a keyword ("please stop
-texting me") would get an ordinary reply.
+come in MFB-2440: the revocation intent (MFB-2647), and the apology, the redaction at
+Twilio and the retry of a stored-but-unsent reply (MFB-2648). Until MFB-2647 is merged,
+keep `benji_sms` off for every white label, staging included: a revocation in words
+other than a keyword ("please stop texting me") would get an ordinary reply.
+
+The disclosure is a fixed string with an in-code English default
+(`benji_sms_replies.py`), provisional until MFB-2444 adds the reviewed copy in every
+language. Until its row exists, each use logs `Benji SMS fixed reply <label> has no
+translation; using the in-code default.` at WARNING.
 
 ## The broker is not the cache
 
@@ -242,7 +283,7 @@ Steps 1 to 4 are one-time and per app. Replace `<app>` with the Heroku app name.
      dead-lettered` and `... could not be dead-lettered`, the case where the dead-letter
      row itself failed to write. Those are the only ERROR lines that logger writes.
    - logger `celery.worker.request` with the message containing `Hard time limit`: a
-     job killed at 95 s, which writes no row.
+     job killed at 125 s, which writes no row.
 
    Staging and production both report to Sentry as `production` unless told otherwise.
    Set `SENTRY_ENVIRONMENT=staging` on the staging app and filter each rule by
@@ -309,9 +350,9 @@ deletion request removes them too. If the conversation was already gone, the row
 neither the conversation nor the SID.
 
 Three failures leave no row:
-- **A job killed by the 95 s hard time limit.** Celery skips the failure hook then and logs
-  `Hard time limit (95s) exceeded for screener.benji_sms_turn[<task id>]` at ERROR, which
-  reaches Sentry. The 80 s soft limit normally ends the job first, through the hook, so it
+- **A job killed by the 125 s hard time limit.** Celery skips the failure hook then and logs
+  `Hard time limit (125s) exceeded for screener.benji_sms_turn[<task id>]` at ERROR, which
+  reaches Sentry. The 115 s soft limit normally ends the job first, through the hook, so it
   is dead-lettered.
 - **The row itself failed to write** (for example, the database was unavailable). This is
   logged as `Benji SMS job <task id> (<task>) failed every attempt and could not be
