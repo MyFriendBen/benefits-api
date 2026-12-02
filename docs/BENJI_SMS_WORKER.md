@@ -18,8 +18,11 @@ itself (MFB-2440).
 | Broker alarms | `manage.py check_benji_sms_broker`, run by Heroku Scheduler |
 | End-to-end check | `manage.py benji_sms_worker_check [--fail]` |
 
-**One queue, two jobs.** Everything runs on the `benji_sms` queue.
-`screener.benji_sms_turn` answers one inbound text. `screener.benji_sms_delete_media`
+**One queue, four jobs.** Everything runs on the `benji_sms` queue.
+`screener.benji_sms_turn` answers one inbound text. `screener.benji_sms_apology` and
+`screener.benji_sms_redact_inbound` finish a turn that failed for good, and the second also
+follows every finished turn (MFB-2648; see [Failure, the apology and
+redaction](#failure-the-apology-and-redaction)). `screener.benji_sms_delete_media`
 deletes the pictures of one inbound MMS at Twilio (MFB-2439): images are never kept, so
 the inbound webhook queues it for every text that carries media, whoever sent it. It is
 not behind the kill switch or the flag, and it is safe to run twice. A Twilio answer of
@@ -127,8 +130,8 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    outcome is unknown (a dropped connection, or the soft time limit during the send), a
    SID that could not be written, and a worker killed mid-send all leave the mark: no
    second text, and the job dead-letters (or the rerun logs `maybe_sent`) as the alarm.
-   Whether the person got such a text is for MFB-2648's delivery reconciliation to
-   settle.
+   Whether the person got such a text is for its delivery status (the status callback,
+   MFB-2441) to settle.
 
 **Long replies.** A reply over 450 characters (`REPLY_CAP`) goes out whole, in several
 texts sent one straight after another: nobody has to ask for the rest. Each text is cut
@@ -153,7 +156,7 @@ Replies in one conversation are sent one at a time, disclosure included (a
 per-conversation advisory lock; a turn waits up to 12 s, then the job retries), so two
 replies' texts never interleave. A job that fails for good between two parts (a database
 error, or both attempts refused) leaves the later parts owed: a rerun of the job sends
-them, and MFB-2648's retry of stored-but-unsent replies has to cover them.
+them, and so does the unsent retry (below).
 The stored `AssistantMessage` is always the whole reply; no part's text is stored on its
 row. `remainder_text` is unused and always empty, kept for one release because the code
 live before this one reads it; drop it in the next.
@@ -206,12 +209,69 @@ That belongs to the SMS prompt variant (item 13 of `docs/sms/benji-sms-plan.md` 
 ai-service), and is a requirement of this turn. A failure before the revocation commits
 (the database, say) is the remaining way to reach it.
 
-Each turn logs one `Benji SMS turn: outcome=... conversation=...` line at INFO. Still to
-come in MFB-2440: the apology, the redaction at Twilio and the retry of a stored-but-unsent
-reply (MFB-2648). Keep `benji_sms` off for every white label, staging included, until
-ai-service returns `intents.revocation` (the prompt variant): until then the flag never
-arrives, and a revocation in words other than a keyword ("please stop texting me") would
-get an ordinary reply.
+Each turn logs one `Benji SMS turn: outcome=... conversation=...` line at INFO. Keep
+`benji_sms` off for every white label, staging included, until ai-service returns
+`intents.revocation` (the prompt variant): until then the flag never arrives, and a
+revocation in words other than a keyword ("please stop texting me") would get an ordinary
+reply.
+
+### Failure, the apology and redaction
+
+MFB-2648; MFB-1916 proposal v3, decision 5. The budget is the job's two attempts
+(Retries, above); nothing is sent while a turn waits, and nothing but the reply when it
+works.
+
+**The apology.** When a turn fails for good (it is dead-lettered: both attempts failed, a
+failure no retry can fix, or too many deliveries), its dead letter queues
+`screener.benji_sms_apology`. That job sends the fixed `benji.sms.apology` text, which
+carries the conversation's results link, unless:
+- some of the reply went out, or may have (a long reply partly sent is the unsent retry's
+  to finish; a text that may be out is never followed by "sorry");
+- the binding may no longer be answered (ended, revoked, the flag off);
+- the inbound already has its one fixed reply.
+
+The apology is that fixed reply (`benji_sms_delivery_one_fixed_per_inbound`), so it goes
+out at most once, and **it ends the inbound**: a later run of the turn (a replayed webhook,
+the unsent retry) finds it and stops (`outcome=fixed_reply`), without asking ai-service
+again. The reply ai-service stored stays stored, unsent. The person never gets "sorry"
+followed by the answer. Like the STOP confirmation it takes the answer lock but goes
+anyway if the wait runs out. A refusal is logged (`Benji SMS turn: apology not sent:
+...`, at ERROR, or WARNING for an opted-out number). A refusal for good, or by a gate,
+still ends the inbound: whatever stopped the apology would stop the reply, and retrying
+the reply would only fail again. A Twilio 429, 5xx or no connection lets the claim go and
+is retried by the job; if the retry fails too, the job is dead-lettered and the stored
+reply stays open to the unsent retry. An unknown outcome keeps the claim and is never
+resent. Reading the inbound's `From` at Twilio is retried the same way. Each apology job logs one `Benji SMS apology:
+outcome=... conversation=...` line at INFO.
+
+**The unsent retry.** A reply stored with no outbound SID is retryable, never lost.
+`manage.py retry_benji_sms_unsent` (`benji_sms_unsent.py`), run every 10 minutes by Heroku
+Scheduler, queues the turn again for each reply that is:
+- claimed with nothing out (a gate refused the send, a job was lost or killed before
+  sending, a dead letter could not be written), or
+- out, with later parts of a long reply still owed and none that may be out;
+
+and whose binding is active, whose inbound got no apology, and which was claimed between
+10 minutes (`RETRY_AFTER`: past the longest its own job can still be at work) and one hour
+(`RETRY_WINDOW`: later than that it no longer reads as an answer) ago. The rerun replays
+the stored exchange from ai-service by `client_message_id`, so no second completion is
+paid for, and sends what is owed under the turn's at-most-once rules. Inside the window an
+inbound is queued again on every run until it is out, ends or gets its apology. A run that
+queues anything logs `Benji SMS unsent retry: queued <n> stored replies again (<m> failed
+to queue).` at WARNING.
+
+**Redaction.** Once a turn is done with its text, the inbound body is blanked at Twilio
+(privacy companion v3, item 6) by `screener.benji_sms_redact_inbound`. The turn queues it
+whatever it ended in, except `in_progress` (another run holds the text), and so does a
+turn's dead letter. Redaction keeps the envelope: a later run still reads `From`, and the
+blank body is never answered. With a reply stored, the rerun replays the exchange and does
+not use the body; with none (the first run ended before ai-service), it stops
+(`outcome=no_text`). The job is not behind the kill switch or the flag. A Twilio 429, 5xx,
+unreadable answer or network failure is retried; a message already gone (404) counts as
+done. A dead letter from it means the body may still be at Twilio: blank it from the
+console or the API. A redaction that cannot be queued is logged at ERROR and does not fail
+the turn. Keyword texts the webhook answers itself (STOP, HELP, START) are not redacted by
+this.
 
 The disclosure is a fixed string with an in-code English default
 (`benji_sms_replies.py`), provisional until MFB-2444 adds the reviewed copy in every
@@ -303,8 +363,10 @@ Steps 1 to 4 are one-time and per app. Replace `<app>` with the Heroku app name.
    heroku features:enable preboot -a <app>
    ```
 
-3. **Scheduler job for the alarms.** Add the Scheduler add-on if the app has none. Then,
-   in its dashboard, run `python manage.py check_benji_sms_broker` every 10 minutes.
+3. **Scheduler jobs.** Add the Scheduler add-on if the app has none. Then, in its
+   dashboard, add two jobs, each every 10 minutes: `python manage.py check_benji_sms_broker`
+   (the alarms) and `python manage.py retry_benji_sms_unsent` (MFB-2648, the retry of
+   stored-but-unsent replies).
 
    ```bash
    heroku addons:create scheduler:standard -a <app>

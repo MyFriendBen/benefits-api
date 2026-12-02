@@ -55,7 +55,9 @@ from screener.tasks import (
     benji_sms_delete_media,
     benji_sms_ping,
     benji_sms_turn,
+    enqueue_apology,
     enqueue_media_deletion,
+    enqueue_redaction,
     enqueue_turn,
 )
 from screener.tests.assistant_helpers import make_conversation, make_message
@@ -159,8 +161,20 @@ class TestPing(TestCase):
         self.assertEqual(benji_sms_ping.queue, benji_sms_turn.queue)
 
 
-class TestRetriesAndDeadLetter(TestCase):
+class RedactionStubbed:
+    """A failed turn queues the redaction of its inbound at Twilio (MFB-2648), which these
+    tests have no Twilio for: stand it in, so the only dead letters are the turn's."""
+
     def setUp(self) -> None:
+        super().setUp()
+        patcher = mock.patch.object(tasks, "redact_inbound", return_value=True)
+        self.redact = patcher.start()
+        self.addCleanup(patcher.stop)
+
+
+class TestRetriesAndDeadLetter(RedactionStubbed, TestCase):
+    def setUp(self) -> None:
+        super().setUp()
         _flaky_attempts.clear()
 
     def assertFailedWith(self, result: Any, exc_type: type) -> None:
@@ -254,7 +268,7 @@ class TestRetriesAndDeadLetter(TestCase):
         self.assertFalse(BenjiSmsDeadLetter.objects.exists())
 
 
-class TestRetryThatCannotBeQueued(TestCase):
+class TestRetryThatCannotBeQueued(RedactionStubbed, TestCase):
     """Celery deletes a job whose retry cannot be published and skips on_failure."""
 
     def test_is_dead_lettered_and_still_rejected(self) -> None:
@@ -401,7 +415,7 @@ class TestJobArgumentsStayOutOfSentry(TestCase):
             self.assertNotIn(SID, json.dumps(event))
 
 
-class TestEnqueueTurn(TestCase):
+class TestEnqueueTurn(RedactionStubbed, TestCase):
     def test_refuses_anything_but_a_conversation_id_and_a_message_sid(self) -> None:
         conversation_id = uuid.uuid4()
         cases = {
@@ -734,6 +748,86 @@ class TestAiServiceTimeout(SimpleTestCase):
         """A turn reads the inbound's From, may send the disclosure, and sends the reply."""
         budget = assistant.AI_SERVICE_WORKER_TIMEOUT + 3 * twilio_client.TIMEOUT_SECONDS
         self.assertLess(budget, benji_sms_turn.soft_time_limit)
+
+
+class TestWhatAFailedTurnQueues(TestCase):
+    """A turn that fails for good queues its apology and its redaction (MFB-2648)."""
+
+    def run_failing_turn(self, conversation_id: str) -> Any:
+        with (
+            mock.patch.object(benji_sms_turn_module, "run_turn", side_effect=BenjiSmsTurnError("boom")),
+            self.assertLogs(TASKS_LOGGER, level="ERROR") as logs,
+        ):
+            benji_sms_turn.delay(conversation_id, SID)
+        return logs
+
+    def test_the_apology_and_the_redaction_are_queued_with_the_turns_ids(self) -> None:
+        conversation = str(uuid.uuid4())
+        with (
+            mock.patch.object(tasks, "enqueue_apology") as apology,
+            mock.patch.object(tasks, "enqueue_redaction") as redaction,
+        ):
+            self.run_failing_turn(conversation)
+
+        apology.assert_called_once_with(conversation, SID)
+        redaction.assert_called_once_with(SID, conversation)
+
+    def test_a_job_that_succeeds_queues_neither(self) -> None:
+        with (
+            mock.patch.object(benji_sms_turn_module, "run_turn", return_value=mock.Mock(value="sent")),
+            mock.patch.object(tasks, "enqueue_apology") as apology,
+        ):
+            benji_sms_turn.delay(str(uuid.uuid4()), SID)
+        apology.assert_not_called()
+
+    def test_failing_to_queue_them_is_logged_and_the_dead_letter_still_written(self) -> None:
+        conversation = str(uuid.uuid4())
+        with (
+            mock.patch.object(tasks, "enqueue_apology", side_effect=redis.ConnectionError("down")),
+            mock.patch.object(tasks, "enqueue_redaction", side_effect=redis.ConnectionError("down")),
+        ):
+            logs = self.run_failing_turn(conversation)
+
+        self.assertTrue(BenjiSmsDeadLetter.objects.filter(task_name="screener.benji_sms_turn").exists())
+        output = "\n".join(logs.output)
+        self.assertIn("its apology could not be queued (ConnectionError", output)
+        self.assertIn("its redaction could not be queued (ConnectionError", output)
+        self.assertNotIn(SID, output)
+
+    def test_a_malformed_payload_queues_nothing(self) -> None:
+        with (
+            mock.patch.object(tasks, "enqueue_apology") as apology,
+            self.assertLogs(TASKS_LOGGER, level="ERROR"),
+        ):
+            benji_sms_turn.delay("not-a-uuid", SID)
+        apology.assert_not_called()
+
+    def test_the_enqueue_helpers_take_ids_only(self) -> None:
+        for call in (
+            lambda: enqueue_apology("not-a-uuid", SID),
+            lambda: enqueue_apology(uuid.uuid4(), "+13035550100"),
+            lambda: enqueue_redaction("+13035550100"),
+            lambda: enqueue_redaction(SID, "not-a-uuid"),
+        ):
+            with self.assertRaises(ValueError) as ctx:
+                call()
+            self.assertNotIn("+13035550100", str(ctx.exception))
+
+    @override_settings(CELERY_TASK_ALWAYS_EAGER=False, CELERY_BROKER_URL="")
+    def test_the_enqueue_helpers_refuse_without_a_broker(self) -> None:
+        with self.assertRaises(BrokerNotConfigured):
+            enqueue_apology(uuid.uuid4(), SID)
+        with self.assertRaises(BrokerNotConfigured):
+            enqueue_redaction(SID)
+
+    def test_the_new_jobs_publish_with_the_sid_masked(self) -> None:
+        for task, args in (
+            (tasks.benji_sms_apology, (str(uuid.uuid4()), SID)),
+            (tasks.benji_sms_redact_inbound, (SID, None)),
+        ):
+            with self.subTest(task=task.name), mock.patch("celery.app.task.Task.apply_async") as apply_async:
+                task.apply_async(args=args)
+                self.assertNotIn(SID, apply_async.call_args.kwargs["argsrepr"])
 
 
 class TestMediaDeletionJob(TestCase):

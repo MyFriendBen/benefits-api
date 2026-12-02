@@ -51,8 +51,19 @@ the reply (stored, never sent, no delivery row, no disclosure), revokes the numb
 closes the conversation as a STOP keyword does, and sends only the fixed STOP
 confirmation (`_honor_revocation`).
 
-LEFT TO THE REST OF MFB-2440: the apology, the redaction of the inbound body at Twilio
-and the retry of a stored-but-unsent reply (MFB-2648).
+FAILURE AND REDACTION (MFB-2648; MFB-1916 proposal v3, decision 5).
+- A turn that fails for good is answered with the fixed apology and the results link
+  (`apologize`, queued by the job's dead letter), unless some of its reply went out or
+  may have. The apology is the inbound's one fixed reply, and an inbound that has one is
+  finished: no later run sends its reply (`outcome=fixed_reply`), so the person never
+  gets "sorry" and then the answer.
+- A reply stored with no outbound SID, and a long reply's later parts still owed, are
+  retryable and never lost: `benji_sms_unsent.retry_unsent`, run by Heroku Scheduler,
+  queues their turn again, and the rerun replays the stored exchange from ai-service.
+- Once a turn has finished with its text, the inbound body is blanked at Twilio (a
+  `screener.benji_sms_redact_inbound` job). Redaction keeps the envelope, so a rerun still
+  reads `From`; a rerun that finds the body blank and no reply stored has nothing to
+  answer (`outcome=no_text`).
 
 ONE RUN AT A TIME per inbound SID (`_one_run_per_inbound`): a second post of the same
 text queues a second job, and the one that finds the SID taken stops before calling
@@ -72,8 +83,8 @@ before its send (it ties the inbound to the message) and is marked by an update;
 disclosure's and a later part's rows are created marked, and deleted if nothing left. A
 part whose send failed with nothing out is sent again by the job's retry, and the parts
 before it are not. A reply whose job fails for good between two parts (a database error,
-both attempts refused) keeps its later parts owed: a rerun of the job sends them, and
-MFB-2648's retry of stored-but-unsent replies must cover them too.
+both attempts refused) keeps its later parts owed: a rerun of the job sends them, and so
+does the unsent retry (`benji_sms_unsent`). No apology follows a reply that is partly out.
 
 NOTHING HERE LOGS OR RAISES the number, the text, the reply or the SID. Log lines and
 errors carry the outcome, ids that resolve to nothing at Twilio, and status codes.
@@ -89,6 +100,7 @@ from typing import Any, Callable, Iterator, Optional, Union
 
 import requests
 from celery.exceptions import SoftTimeLimitExceeded
+from django.conf import settings
 from django.db import IntegrityError, OperationalError, connection, transaction
 from django.utils import timezone
 
@@ -101,7 +113,7 @@ from screener.models import (
     BenjiSmsDelivery,
     BenjiSmsDeliveryKind,
 )
-from screener.tasks import AiServiceMayStillBeWorking, TransientTurnError
+from screener.tasks import AiServiceMayStillBeWorking, TransientTurnError, enqueue_redaction
 
 from .benji_sms import (
     TWILIO_OPTED_OUT,
@@ -114,7 +126,7 @@ from .benji_sms import (
     send_screen_sms,
     status_callback_url,
 )
-from .benji_sms_replies import DISCLOSURE, STOP, reply_text
+from .benji_sms_replies import APOLOGY, DISCLOSURE, STOP, reply_text
 from .benji_sms_split import split_all
 
 logger = logging.getLogger(__name__)
@@ -139,7 +151,7 @@ _ANSWER_LOCK_NAMESPACE = b"benji_sms_answer:"
 # How long a reply waits for another in the same conversation to finish sending: the
 # disclosure and up to MAX_PARTS texts, usually a second or two. Past it, the job's retry
 # tries again; a reply that waits out both attempts (Twilio slow for a while) stays
-# claimed and unsent, which MFB-2648's retry of stored-but-unsent replies picks up.
+# claimed and unsent, and the job's failure sends the apology instead (`apologize`).
 ANSWER_LOCK_WAIT_SECONDS = 12
 # Postgres's lock_not_available: the wait ran out.
 LOCK_NOT_AVAILABLE = "55P03"
@@ -169,6 +181,18 @@ class TurnOutcome(str, enum.Enum):
     # send_screen_sms refused (kill switch, flag, DEBUG or credentials). The reply is
     # stored and its row stays unsent; send_screen_sms logs the reason.
     REFUSED = "refused"
+    # The apology job sent the apology (MFB-2648), or may have.
+    APOLOGIZED = "apologized"
+    # The inbound already has its one fixed reply: the apology after a run that failed for
+    # good (MFB-2648), or a revocation's STOP confirmation. Its reply is never sent.
+    FIXED_REPLY = "fixed_reply"
+    # The text is blank at Twilio and no reply is stored for it: an earlier run finished
+    # with it and redacted it (MFB-2648), or the person sent nothing. Nothing to answer.
+    NO_TEXT = "no_text"
+
+
+class AnswerLockBusy(TransientTurnError):
+    """The wait for another reply in the conversation to finish sending ran out."""
 
 
 class BenjiSmsTurnError(Exception):
@@ -181,26 +205,50 @@ def run_turn(conversation_id: str, message_sid: str) -> TurnOutcome:
     outcome = _run(conversation_id, message_sid)
     # INFO: this logger has its own handler (settings.LOGGING).
     logger.info("Benji SMS turn: outcome=%s conversation=%s", outcome.value, conversation_id)
+    if outcome is not TurnOutcome.IN_PROGRESS:
+        # The turn is done with the text: whatever it ended in, ai-service has the
+        # exchange or will never need it. Only a run that holds the text keeps it.
+        _redact_later(message_sid, None if outcome is TurnOutcome.GONE else conversation_id)
     return outcome
 
 
+def _redact_later(message_sid: str, conversation_id: Optional[str]) -> None:
+    """Queue the redaction of the inbound body at Twilio. A failure to queue is logged,
+    not raised: the reply already went (or never will), and failing the job now would
+    dead-letter a finished turn and send it the apology."""
+    try:
+        enqueue_redaction(message_sid, conversation_id)
+    except Exception as exc:
+        logger.error(
+            "Benji SMS turn: the inbound's redaction could not be queued (%s; conversation %s).",
+            type(exc).__name__,
+            conversation_id,
+        )
+
+
 def _run(conversation_id: str, message_sid: str) -> TurnOutcome:
+    binding = _binding(conversation_id)
+    if binding is None:
+        return TurnOutcome.GONE
+    with _one_run_per_inbound(message_sid) as held:
+        if not held:
+            return TurnOutcome.IN_PROGRESS
+        return _run_held(binding, conversation_id, message_sid)
+
+
+def _binding(conversation_id: str) -> Optional[BenjiSmsBinding]:
+    """The conversation's binding, or None when the conversation was deleted while the
+    job waited (a deletion request)."""
     binding = (
         BenjiSmsBinding.objects.select_related("phone", "white_label", "conversation")
         .filter(conversation_id=conversation_id)
         .first()
     )
-    if binding is None:
-        if not AssistantConversation.objects.filter(pk=conversation_id).exists():
-            return TurnOutcome.GONE
+    if binding is None and AssistantConversation.objects.filter(pk=conversation_id).exists():
         # The webhook queues only bound SMS conversations, and a binding is never
         # deleted without its conversation.
         raise BenjiSmsTurnError(f"Conversation {conversation_id} has no SMS binding.")
-
-    with _one_run_per_inbound(message_sid) as held:
-        if not held:
-            return TurnOutcome.IN_PROGRESS
-        return _run_held(binding, conversation_id, message_sid)
+    return binding
 
 
 @contextmanager
@@ -246,7 +294,7 @@ def _one_answer_at_a_time(binding: BenjiSmsBinding) -> Iterator[None]:
     except OperationalError as exc:
         if _sqlstate(exc) != LOCK_NOT_AVAILABLE:
             raise
-        raise TransientTurnError("Another answer in this conversation is still being sent.") from None
+        raise AnswerLockBusy("Another answer in this conversation is still being sent.") from None
     try:
         yield
     finally:
@@ -280,6 +328,10 @@ def _run_held(binding: BenjiSmsBinding, conversation_id: str, message_sid: str) 
     stopped = _stopped(binding)
     if stopped is not None:
         return stopped
+    if _fixed_reply_sent(message_sid):
+        # The apology ended this inbound, or a revocation did (a START since may have
+        # cleared it): nothing more is sent for it, and ai-service is not asked again.
+        return TurnOutcome.FIXED_REPLY
     claimed = (
         BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REPLY, inbound_sid=message_sid)
         .select_related("message")
@@ -290,6 +342,11 @@ def _run_held(binding: BenjiSmsBinding, conversation_id: str, message_sid: str) 
         return _finish_reply(claimed, binding, message_sid)
 
     inbound = _read(message_sid)
+    if claimed is None and not inbound.body.strip():
+        # Blank at Twilio with no reply stored: an earlier run finished with the text and
+        # redacted it, so posting it would ask ai-service to answer nothing. With a reply
+        # claimed, the post below replays the stored exchange and the body is not used.
+        return TurnOutcome.NO_TEXT
     reply = _post_message(binding.conversation, inbound, message_sid)
     if reply is None:
         return TurnOutcome.ENDED
@@ -346,46 +403,147 @@ def _honor_revocation(binding: BenjiSmsBinding, inbound: InboundMessage, message
         return TurnOutcome.REVOKED
     # The flag as it is now, so the send's gate sees a channel switched off during the call.
     binding.white_label.refresh_from_db(fields=["feature_flags"])
-    try:
-        with _one_answer_at_a_time(binding):
-            _send_confirmation(binding, inbound, message_sid)
-    except TransientTurnError:
-        logger.warning("Benji SMS turn: another reply was still sending; sending the STOP confirmation anyway.")
-        _send_confirmation(binding, inbound, message_sid)
+    body = reply_text(STOP, binding.conversation.locale)
+    _send_fixed_in_turn(binding, inbound, message_sid, body, "STOP confirmation")
     return TurnOutcome.REVOCATION
 
 
-def _send_confirmation(binding: BenjiSmsBinding, inbound: InboundMessage, message_sid: str) -> None:
-    """Send the fixed STOP confirmation, at most once per inbound. A failed send is
-    logged and not raised: the number is already revoked, and a retry could not send to
-    it. Only a failure before any request (a missing Twilio setting) is raised."""
-    body = reply_text(STOP, binding.conversation.locale)
+def apologize(conversation_id: str, message_sid: str) -> TurnOutcome:
+    """Send the fixed apology with the results link for a turn that failed for good
+    (MFB-2648; MFB-1916 proposal v3, decision 5), so silence is never the last thing the
+    person sees. Run by the `screener.benji_sms_apology` job, which the turn's dead
+    letter queues.
+
+    Nothing is sent when some of the reply went out or may have (the rest of a long reply
+    is `benji_sms_unsent`'s to finish), when the binding may no longer be answered, or
+    when the inbound already has its fixed reply. Once claimed, the apology ends the
+    inbound: no later run sends its reply (`_run_held`). That holds when Twilio refuses it
+    for good or a gate refuses it (logged): whatever stopped the apology would stop the
+    reply too, and retrying the reply would only fail again. A refusal worth another
+    attempt (Twilio 429 or 5xx, or never reached) lets the claim go and is retried by the
+    job; if that fails too, the stored reply stays open to the unsent retry.
+    """
+    outcome = _apologize(conversation_id, message_sid)
+    logger.info("Benji SMS apology: outcome=%s conversation=%s", outcome.value, conversation_id)
+    return outcome
+
+
+def _apologize(conversation_id: str, message_sid: str) -> TurnOutcome:
+    try:
+        binding = _binding(conversation_id)
+    except BenjiSmsTurnError:
+        # A conversation with no binding: the turn's own dead letter is the alarm for it,
+        # and with no binding there is no number to apologize to.
+        return TurnOutcome.GONE
+    if binding is None:
+        return TurnOutcome.GONE
+    # The same lock as the turn, so a rerun of the turn (a replayed webhook, the unsent
+    # retry) and the apology never both answer the text.
+    with _one_run_per_inbound(message_sid) as held:
+        if not held:
+            return TurnOutcome.IN_PROGRESS
+        stopped = _stopped(binding)
+        if stopped is not None:
+            return stopped
+        out = BenjiSmsDelivery.objects.filter(
+            inbound_sid=message_sid,
+            kind__in=(BenjiSmsDeliveryKind.REPLY, BenjiSmsDeliveryKind.REMAINDER),
+            sent_at__isnull=False,
+        )
+        if out.filter(outbound_sid__isnull=False).exists():
+            return TurnOutcome.ALREADY_SENT
+        if out.exists():
+            return TurnOutcome.MAYBE_SENT
+        if _fixed_reply_sent(message_sid):
+            return TurnOutcome.FIXED_REPLY
+        inbound = _read(message_sid)
+        body = reply_text(APOLOGY, binding.conversation.locale, results_link=_results_link(binding))
+        sent = _send_fixed_in_turn(binding, inbound, message_sid, body, "apology", last_word=True)
+        return TurnOutcome.APOLOGIZED if sent else TurnOutcome.REFUSED
+
+
+def _results_link(binding: BenjiSmsBinding) -> str:
+    """The conversation's results page, the URL the results email and Benji's web context
+    use (`screener.assistant`)."""
+    site = str(settings.FRONTEND_DOMAIN).rstrip("/")
+    return f"{site}/{binding.white_label.code}/{binding.conversation.screen_uuid}/results/benefits"
+
+
+def _fixed_reply_sent(message_sid: str) -> bool:
+    """Whether the inbound has its one fixed reply: the apology, or a STOP confirmation."""
+    return BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.FIXED, inbound_sid=message_sid).exists()
+
+
+def _send_fixed_in_turn(
+    binding: BenjiSmsBinding,
+    inbound: InboundMessage,
+    message_sid: str,
+    body: str,
+    label: str,
+    last_word: bool = False,
+) -> bool:
+    """Send a fixed reply under the conversation's answer lock, so it does not land
+    between the texts of another reply. If the wait runs out it is sent anyway: it is the
+    last word on this inbound, and a retry would not improve it. Returns whether it went
+    out (or may have). `last_word` is `_send_fixed`'s."""
+    try:
+        with _one_answer_at_a_time(binding):
+            return _send_fixed(binding, inbound, message_sid, body, label, last_word)
+    except AnswerLockBusy:
+        logger.warning("Benji SMS turn: another reply was still sending; sending the %s anyway.", label)
+        return _send_fixed(binding, inbound, message_sid, body, label, last_word)
+
+
+def _send_fixed(
+    binding: BenjiSmsBinding,
+    inbound: InboundMessage,
+    message_sid: str,
+    body: str,
+    label: str,
+    last_word: bool = False,
+) -> bool:
+    """Send a fixed reply, at most once per inbound (`claim_fixed`). Returns whether it
+    went out or may have; a claim already taken means another run sent it. Only a failure
+    before any request (a missing Twilio setting) is raised, and with `last_word` a
+    refusal worth another attempt.
+
+    A failed send is logged. For the STOP confirmation it lets the claim go and is not
+    retried: the number is already revoked, and the revocation is what matters. With
+    `last_word` (the apology), a refusal for good or by a gate keeps the claim, so the
+    inbound stays ended (`_run_held`) rather than open to a reply that would fail the same
+    way; a refusal worth another attempt lets it go and raises for the job's retry."""
     delivery = BenjiSmsDelivery.objects.claim_fixed(message_sid, binding)
     if delivery is None:
-        return
+        return True
     try:
         outbound_sid = send_screen_sms(
             inbound.sender, body, white_label=binding.white_label, status_callback=status_callback_url()
         )
     except BenjiSmsSendError as exc:
         # Twilio refused or was never reached: nothing left.
-        delivery.delete()
         log = logger.warning if exc.code == TWILIO_OPTED_OUT else logger.error
-        log("Benji SMS turn: STOP confirmation not sent: status=%s code=%s", exc.status, exc.code)
-        return
+        log("Benji SMS turn: %s not sent: status=%s code=%s", label, exc.status, exc.code)
+        if last_word and not exc.retryable:
+            return False
+        delivery.delete()
+        if last_word:
+            raise TransientTurnError(f"The {label} was not sent (status={exc.status} code={exc.code}).") from None
+        return False
     except (BenjiSmsDeliveryUnknown, SoftTimeLimitExceeded) as exc:
         # It may have gone out: the row stays, with no SID, so nothing resends it.
-        logger.error("Benji SMS turn: STOP confirmation delivery unknown: cause=%s", type(exc).__name__)
-        return
+        logger.error("Benji SMS turn: %s delivery unknown: cause=%s", label, type(exc).__name__)
+        return True
     except Exception:
         # Before any request (see `_deliver`): nothing left.
         delivery.delete()
         raise
     if outbound_sid is None:
         # A gate refused (it logged why): nothing left.
-        delivery.delete()
-        return
+        if not last_word:
+            delivery.delete()
+        return False
     BenjiSmsDelivery.objects.filter(pk=delivery.pk).update(outbound_sid=outbound_sid, sent_at=timezone.now())
+    return True
 
 
 def _stopped(binding: BenjiSmsBinding) -> Optional[TurnOutcome]:
@@ -532,8 +690,8 @@ def _send_reply(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, inbound: I
     worker killed mid-send. The mark is cleared only where nothing can have left: Twilio
     refused or was never reached, a gate refused, or something failed before any
     request. A mark left by a killed worker is never retried; the rerun logs it
-    (`outcome=maybe_sent`, WARNING), and whether the person got the text is for the
-    delivery-status reconciliation of MFB-2648 to settle. The later parts follow the same
+    (`outcome=maybe_sent`, WARNING), and whether the person got the text is for its
+    delivery status (the status callback, MFB-2441) to settle. The later parts follow the same
     rule, each on its own row (`_send_later_parts`).
 
     Runs on one inbound are serialized by `_one_run_per_inbound`; the row lock in
@@ -661,7 +819,7 @@ def _disclose_once(
 
     A disclosure that may have gone out (marked, no SID) counts as sent: never twice.
     Errors are the send's own, as for the reply. One whose outcome is unknown fails the
-    job before the reply, which stays unmarked and so retryable (MFB-2648).
+    job before the reply, which stays unmarked; the job's failure then sends the apology.
     """
     disclosures = BenjiSmsDelivery.objects.filter(binding=binding, kind=BenjiSmsDeliveryKind.DISCLOSURE)
     if disclosures.exists():

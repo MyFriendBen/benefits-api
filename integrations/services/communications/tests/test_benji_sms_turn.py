@@ -162,6 +162,11 @@ class FakeAiService:
         return _response(200, payload)
 
 
+def apology_text(screen: Screen) -> str:
+    link = f"{SETTINGS['FRONTEND_DOMAIN']}/{screen.white_label.code}/{screen.uuid}/results/benefits"
+    return replies.APOLOGY.default.replace(replies.RESULTS_PLACEHOLDER, link)
+
+
 @override_settings(**SETTINGS)
 class TurnTestBase(TestCase):
     # A disclosure row from an earlier turn, so the conversation's next reply is all
@@ -234,6 +239,14 @@ class TurnTestBase(TestCase):
 
     def reply_rows(self) -> list[BenjiSmsDelivery]:
         return list(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REPLY))
+
+    def assertApologizedOnly(self) -> None:
+        """The apology, with the results link, is the one text sent for the inbound."""
+        self.assertEqual(self.bodies_sent(), [apology_text(self.screen)])
+        (row,) = BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.FIXED)
+        self.assertEqual(row.inbound_sid, SID)
+        self.assertTrue(row.outbound_sid)
+        self.assertFalse(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REPLY, sent_at__isnull=False))
 
     def assertSentNothing(self) -> None:
         self.create.assert_not_called()
@@ -379,7 +392,9 @@ class OneRunPerInboundTest(TurnTestBase):
         self.ai.message_statuses = [(404, {"error": {"code": "conversation_not_found"}})]
         with self.assertLogs(TASKS_LOGGER, level="ERROR"):
             self.run_turn()
-        self.assertEqual(self.run_turn().get(), "sent")
+        # The failed run's apology took the lock too, and let it go: the next run gets
+        # past it (it would say in_progress otherwise) and finds the inbound answered.
+        self.assertEqual(self.run_turn().get(), "fixed_reply")
 
         from django.db import connection
 
@@ -509,7 +524,7 @@ class RevocationTest(TurnTestBase):
     def test_an_answer_lock_wait_that_runs_out_still_revokes_and_confirms_once(self) -> None:
         # Another reply holds the conversation's answer lock for longer than the wait.
         with (
-            patch.object(turn, "_one_answer_at_a_time", side_effect=TransientTurnError("still sending")),
+            patch.object(turn, "_one_answer_at_a_time", side_effect=turn.AnswerLockBusy("still sending")),
             self.assertLogs(turn.logger, level="WARNING"),
         ):
             self.assertEqual(self.texted(SID, "please stop texting me").get(), "revocation")
@@ -596,9 +611,12 @@ class RevocationTest(TurnTestBase):
         self.binding.refresh_from_db()
         self.assertEqual(self.binding.status, AssistantConversationStatus.ACTIVE)
 
-        # A duplicate run of the revoking text, after the START: ai-service replays its intents.
+        # A duplicate run of the revoking text, after the START: its STOP confirmation is
+        # the inbound's fixed reply, so the run stops there, before ai-service.
         self.create.reset_mock()
-        self.assertEqual(self.run_turn().get(), "revoked")
+        calls = len(self.ai.calls)
+        self.assertEqual(self.run_turn().get(), "fixed_reply")
+        self.assertEqual(len(self.ai.calls), calls)
 
         self.phone.refresh_from_db()
         self.binding.refresh_from_db()
@@ -711,7 +729,8 @@ class FailedTurnTest(TurnTestBase):
     def assertDeadLettered(self, result: Any, exc_type: type, attempts: int) -> BenjiSmsDeadLetter:
         self.assertTrue(result.failed())
         self.assertIsInstance(result.result, exc_type)
-        dead_letter = BenjiSmsDeadLetter.objects.get()
+        # The turn's own: a failed apology (it cannot read the inbound either) has its own.
+        dead_letter = BenjiSmsDeadLetter.objects.get(task_name="screener.benji_sms_turn")
         self.assertEqual(dead_letter.attempts, attempts)
         self.assertEqual(dead_letter.conversation_id, self.conversation.pk)
         self.assertEqual(dead_letter.inbound_sid, SID)
@@ -724,7 +743,7 @@ class FailedTurnTest(TurnTestBase):
     def test_ai_service_failing_is_retried_then_dead_lettered(self) -> None:
         self.ai.message_statuses = [(503, None), (502, {"error": {"code": "ai_upstream_error"}})]
         self.assertDeadLettered(self.run_failing(), TransientTurnError, MAX_RETRIES + 1)
-        self.assertSentNothing()
+        self.assertApologizedOnly()
 
     def test_the_retry_after_a_failed_message_call_waits_for_ai_service_to_finish(self) -> None:
         # ai-service can still store the exchange after its router answered; a retry on
@@ -792,7 +811,7 @@ class FailedTurnTest(TurnTestBase):
     def test_a_context_ai_service_cannot_read_fails_at_once(self) -> None:
         self.ai.message_statuses = [(502, {"error": {"code": "context_unreadable"}})]
         self.assertDeadLettered(self.run_failing(), turn.BenjiSmsTurnError, 1)
-        self.assertSentNothing()
+        self.assertApologizedOnly()
 
     def test_ai_service_refusing_fails_at_once(self) -> None:
         self.ai.message_statuses = [(404, {"error": {"code": "conversation_not_found"}})]
@@ -802,7 +821,7 @@ class FailedTurnTest(TurnTestBase):
     def test_a_reply_with_no_text_fails_at_once(self) -> None:
         self.ai.message_statuses = [(200, {"assistant_message": {"message_id": str(uuid.uuid4()), "text": " "}})]
         self.assertDeadLettered(self.run_failing(), turn.BenjiSmsTurnError, 1)
-        self.assertSentNothing()
+        self.assertApologizedOnly()
 
     def test_twilio_failing_to_read_the_inbound_is_retried(self) -> None:
         self.fetch.side_effect = TwilioRestException(503, "/Messages", msg="down", code=20503)
@@ -1056,10 +1075,12 @@ class DisclosureTest(TurnTestBase):
         (reply,) = self.reply_rows()
         self.assertIsNone(reply.sent_at)
 
-        # The reply is still owed; the disclosure may be out, so it is not repeated.
+        # The turn failed for good with none of the reply out, so the apology was tried
+        # (its outcome unknown too, so it is never resent). It ends the inbound: a rerun
+        # sends neither the disclosure again nor the reply.
         self.create.side_effect = self._accept
-        self.assertEqual(self.run_turn().get(), "sent")
-        self.assertEqual(self.bodies_sent(), [DISCLOSURE_TEXT, REPLY])
+        self.assertEqual(self.run_turn().get(), "fixed_reply")
+        self.assertEqual(self.bodies_sent(), [DISCLOSURE_TEXT, apology_text(self.screen)])
 
     def test_a_disclosure_the_gates_refuse_leaves_nothing_behind(self) -> None:
         with override_settings(TWILIO_PHONE_NUMBER=""), self.assertLogs(benji_sms.logger, level="WARNING"):
@@ -1282,14 +1303,15 @@ class LongReplyTest(TurnTestBase):
             result = self.run_turn()
 
         self.assertIsInstance(result.result, TransientTurnError)
-        self.create.assert_not_called()
         self.assertIsNone(self.reply_rows()[0].sent_at)
+        # Both attempts waited out the lock: the reply was never marked, and the
+        # apology, which waits once and then goes anyway, is the only text sent.
+        self.assertEqual(self.bodies_sent(), [apology_text(self.screen)])
 
         with other.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_unlock(%s)", [key])
-        BenjiSmsDeadLetter.objects.all().delete()
-        self.assertEqual(self.run_turn().get(), "sent")
-        self.assertEqual(len(self.bodies_sent()), 3)
+        self.assertEqual(self.run_turn().get(), "fixed_reply")
+        self.assertEqual(len(self.bodies_sent()), 1)
 
     def test_the_answer_lock_is_let_go_after_every_reply(self) -> None:
         self.run_turn()
@@ -1306,3 +1328,315 @@ class LongReplyTest(TurnTestBase):
         self.assertIn("outcome=sent", output)
         for secret in (PHONE, SID, LONG_REPLY[:40], LONG_REPLY[-40:]):
             self.assertNotIn(secret, output)
+
+
+class ApologyTest(TurnTestBase):
+    """A turn that fails for good is answered with the fixed apology (MFB-2648)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.redact = self.twilio.messages.return_value.update
+
+    def fail_reply_send_once(self) -> None:
+        """Twilio refuses the reply for good (a retry cannot change it), then accepts."""
+        refused = TwilioRestException(400, "/Messages", msg="refused", code=21612)
+        self.create.side_effect = [refused, MagicMock(sid="SM" + "a9" * 16)]
+
+    def fail_turn(self) -> Any:
+        with self.assertLogs(TASKS_LOGGER, level="ERROR"):
+            return self.run_turn()
+
+    def fixed_rows(self) -> list[BenjiSmsDelivery]:
+        return list(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.FIXED))
+
+    def test_a_forced_send_failure_produces_the_apology(self) -> None:
+        # The ticket's "done when".
+        self.fail_reply_send_once()
+
+        result = self.fail_turn()
+
+        self.assertIsInstance(result.result, benji_sms.BenjiSmsSendError)
+        self.assertEqual(self.bodies_sent(), [REPLY, apology_text(self.screen)])
+        self.assertEqual(self.create.call_args.kwargs["to"], PHONE)
+        (apology,) = self.fixed_rows()
+        self.assertEqual((apology.inbound_sid, apology.outbound_sid), (SID, "SM" + "a9" * 16))
+        self.assertEqual(apology.binding_id, self.binding.pk)
+        self.assertIsNotNone(apology.sent_at)
+        # The reply stays stored and unsent.
+        (reply,) = self.reply_rows()
+        self.assertIsNone(reply.sent_at)
+
+    def test_the_apology_carries_the_conversations_results_link(self) -> None:
+        self.fail_reply_send_once()
+        self.fail_turn()
+        self.assertIn(
+            f"https://screener.example.test/test_sms/{self.screen.uuid}/results/benefits", self.bodies_sent()[-1]
+        )
+
+    def test_the_apology_is_in_the_conversations_language(self) -> None:
+        add_translation(replies.APOLOGY.label, "Sorry. {results_link}", es="Lo sentimos. {results_link}")
+        self.conversation.locale = "es"
+        self.conversation.save(update_fields=["locale"])
+        self.fail_reply_send_once()
+
+        self.fail_turn()
+
+        self.assertEqual(
+            self.bodies_sent()[-1],
+            f"Lo sentimos. https://screener.example.test/test_sms/{self.screen.uuid}/results/benefits",
+        )
+
+    def test_the_apology_ends_the_inbound(self) -> None:
+        self.fail_reply_send_once()
+        self.fail_turn()
+        calls = len(self.ai.calls)
+        self.create.side_effect = self._accept
+
+        # A replayed webhook, or the unsent retry, runs the turn again: nothing goes.
+        self.assertEqual(self.run_turn().get(), "fixed_reply")
+
+        self.assertEqual(len(self.bodies_sent()), 2)
+        self.assertEqual(len(self.ai.calls), calls)
+
+    def test_the_apology_goes_out_once(self) -> None:
+        from screener.tasks import benji_sms_apology
+
+        self.fail_reply_send_once()
+        self.fail_turn()
+        self.create.side_effect = self._accept
+
+        self.assertEqual(benji_sms_apology.delay(str(self.conversation.pk), SID).get(), "fixed_reply")
+
+        self.assertEqual(len(self.fixed_rows()), 1)
+        self.assertEqual(len(self.bodies_sent()), 2)
+
+    def test_no_apology_when_the_reply_may_have_gone_out(self) -> None:
+        self.create.side_effect = requests.ReadTimeout("slow")
+
+        self.fail_turn()
+
+        self.assertEqual(self.bodies_sent(), [REPLY])
+        self.assertEqual(self.fixed_rows(), [])
+
+    def test_no_apology_when_part_of_a_long_reply_went_out(self) -> None:
+        self.ai.reply = " ".join(f"Sentence number {n} is here." for n in range(40))
+        refused = TwilioRestException(503, "/Messages", msg="down", code=20503)
+        self.create.side_effect = [MagicMock(sid="SM" + "b1" * 16), refused, refused]
+
+        self.fail_turn()
+
+        self.assertEqual(self.create.call_count, 3)
+        self.assertEqual(self.fixed_rows(), [])
+
+    def test_no_apology_when_the_binding_ended_in_the_meantime(self) -> None:
+        self.ai.message_statuses = [(404, {"error": {"code": "conversation_not_found"}})]
+
+        def end() -> None:
+            BenjiSmsBinding.objects.filter(pk=self.binding.pk).update(status=AssistantConversationStatus.EXPIRED)
+
+        with patch.object(turn, "_read", wraps=turn._read) as read:
+            read.side_effect = lambda sid: (end(), turn.read_inbound(sid))[1]
+            self.fail_turn()
+
+        self.create.assert_not_called()
+        self.assertEqual(self.fixed_rows(), [])
+
+    def test_an_apology_twilio_refuses_for_good_still_ends_the_inbound(self) -> None:
+        # Whatever stopped the apology would stop the reply: retrying it would only fail
+        # again, with a dead letter each time.
+        refused = TwilioRestException(400, "/Messages", msg="refused", code=21612)
+        self.create.side_effect = [refused, refused]
+
+        with self.assertLogs(turn.logger, level="ERROR") as logs:
+            self.fail_turn()
+
+        self.assertIn("apology not sent: status=400 code=21612", "\n".join(logs.output))
+        (apology,) = self.fixed_rows()
+        self.assertIsNone(apology.outbound_sid)
+        self.assertFalse(BenjiSmsDeadLetter.objects.filter(task_name="screener.benji_sms_apology").exists())
+        self.create.side_effect = self._accept
+        self.assertEqual(self.run_turn().get(), "fixed_reply")
+        self.assertEqual(self.create.call_count, 2)
+
+    def test_an_apology_twilio_refuses_for_now_is_retried(self) -> None:
+        refused = TwilioRestException(400, "/Messages", msg="refused", code=21612)
+        down = TwilioRestException(503, "/Messages", msg="down", code=20503)
+        self.create.side_effect = [refused, down, MagicMock(sid="SM" + "a9" * 16)]
+
+        self.fail_turn()
+
+        self.assertEqual(self.bodies_sent(), [REPLY, apology_text(self.screen), apology_text(self.screen)])
+        (apology,) = self.fixed_rows()
+        self.assertEqual(apology.outbound_sid, "SM" + "a9" * 16)
+
+    def test_an_apology_twilio_keeps_refusing_for_now_leaves_the_reply_retryable(self) -> None:
+        refused = TwilioRestException(400, "/Messages", msg="refused", code=21612)
+        down = TwilioRestException(503, "/Messages", msg="down", code=20503)
+        self.create.side_effect = [refused, down, down]
+
+        self.fail_turn()
+
+        dead_letter = BenjiSmsDeadLetter.objects.get(task_name="screener.benji_sms_apology")
+        self.assertEqual(dead_letter.attempts, MAX_RETRIES + 1)
+        self.assertEqual(self.fixed_rows(), [])
+        # Nothing reached the person, so the stored reply is the unsent retry's to send.
+        (reply,) = self.reply_rows()
+        self.assertIsNone(reply.sent_at)
+
+    def test_an_apology_a_gate_refuses_still_ends_the_inbound(self) -> None:
+        # Twilio refuses the reply for good; then the flag goes off, and the gate refuses
+        # the apology (send_screen_sms returns None).
+        refused = benji_sms.BenjiSmsSendError(400, 21612)
+        with patch.object(turn, "send_screen_sms", side_effect=[refused, None]):
+            self.fail_turn()
+
+        (apology,) = self.fixed_rows()
+        self.assertIsNone(apology.outbound_sid)
+        self.assertEqual(self.run_turn().get(), "fixed_reply")
+
+    def test_an_apology_whose_outcome_is_unknown_is_never_resent(self) -> None:
+        from screener.tasks import benji_sms_apology
+
+        refused = TwilioRestException(400, "/Messages", msg="refused", code=21612)
+        self.create.side_effect = [refused, requests.ReadTimeout("slow")]
+
+        self.fail_turn()
+        self.create.side_effect = self._accept
+
+        self.assertEqual(benji_sms_apology.delay(str(self.conversation.pk), SID).get(), "fixed_reply")
+        (apology,) = self.fixed_rows()
+        self.assertIsNone(apology.outbound_sid)
+        self.assertEqual(self.create.call_count, 2)
+
+    def test_an_apology_that_cannot_read_the_inbound_is_retried_then_dead_lettered(self) -> None:
+        self.fetch.side_effect = TwilioRestException(503, "/Messages", msg="down", code=20503)
+
+        self.fail_turn()
+
+        apology = BenjiSmsDeadLetter.objects.get(task_name="screener.benji_sms_apology")
+        self.assertEqual(apology.attempts, MAX_RETRIES + 1)
+        self.assertEqual((apology.conversation_id, apology.inbound_sid), (self.conversation.pk, SID))
+        self.create.assert_not_called()
+
+    def test_nothing_logged_carries_the_number_the_text_or_the_sid(self) -> None:
+        self.fail_reply_send_once()
+        with self.assertLogs(level="DEBUG") as logs:
+            self.run_turn()
+
+        output = "\n".join(logs.output)
+        self.assertIn("Benji SMS apology: outcome=apologized", output)
+        for secret in (PHONE, TEXT, REPLY, SID, phone_hash(PHONE)):
+            self.assertNotIn(secret, output)
+
+
+class RedactionTest(TurnTestBase):
+    """The inbound body is blanked at Twilio once the turn has finished (MFB-2648)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.redact = self.twilio.messages.return_value.update
+
+    def assertRedactedOnce(self) -> None:
+        self.redact.assert_called_once_with(body="")
+        self.assertIn(((SID,),), [(c.args,) for c in self.twilio.messages.call_args_list])
+
+    def test_a_sent_turn_redacts_the_inbound(self) -> None:
+        self.assertEqual(self.run_turn().get(), "sent")
+        self.assertRedactedOnce()
+
+    def test_the_body_is_kept_until_the_last_attempt(self) -> None:
+        # The first attempt fails at ai-service: the retry still has to read the text.
+        reads = []
+        self.fetch.side_effect = lambda: (reads.append(self.redact.call_count), self.fetch.return_value)[1]
+        self.fetch.return_value = MagicMock(direction="inbound", from_=PHONE, body=TEXT)
+        self.ai.message_statuses = [(503, None)]
+
+        self.assertEqual(self.run_turn().get(), "sent")
+
+        self.assertEqual(reads, [0, 0])
+        self.assertEqual(self.ai.bodies("/messages")[1]["text"], TEXT)
+        self.assertRedactedOnce()
+
+    def test_a_turn_that_ends_without_a_reply_still_redacts(self) -> None:
+        BenjiSmsBinding.objects.filter(pk=self.binding.pk).update(status=AssistantConversationStatus.EXPIRED)
+        self.assertEqual(self.run_turn().get(), "ended")
+        self.assertRedactedOnce()
+
+    def test_a_revocation_turn_redacts(self) -> None:
+        self.ai.intents = {"revocation": True}
+        self.assertEqual(self.run_turn().get(), "revocation")
+        self.assertRedactedOnce()
+
+    def test_a_turn_that_failed_for_good_redacts(self) -> None:
+        self.ai.message_statuses = [(404, {"error": {"code": "conversation_not_found"}})]
+        with self.assertLogs(TASKS_LOGGER, level="ERROR"):
+            self.run_turn()
+        self.assertRedactedOnce()
+
+    def test_a_deleted_conversations_inbound_is_redacted(self) -> None:
+        conversation_id = str(self.conversation.pk)
+        self.conversation.delete()
+
+        self.assertEqual(benji_sms_turn.delay(conversation_id, SID).get(), "gone")
+
+        self.assertRedactedOnce()
+
+    def test_a_run_that_finds_the_inbound_taken_leaves_the_body(self) -> None:
+        from django.db import connection
+
+        other = connection.get_new_connection(connection.get_connection_params())
+        self.addCleanup(other.close)
+        with other.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_lock(%s)", [_lock_key(SID)])
+
+        self.assertEqual(self.run_turn().get(), "in_progress")
+
+        self.redact.assert_not_called()
+
+    def test_a_redaction_twilio_refuses_is_retried_then_dead_lettered(self) -> None:
+        self.redact.side_effect = TwilioRestException(503, "/Messages", msg="down", code=20503)
+
+        with self.assertLogs(TASKS_LOGGER, level="ERROR"):
+            self.assertEqual(self.run_turn().get(), "sent")
+
+        dead_letter = BenjiSmsDeadLetter.objects.get()
+        self.assertEqual(dead_letter.task_name, "screener.benji_sms_redact_inbound")
+        self.assertEqual(dead_letter.attempts, MAX_RETRIES + 1)
+        self.assertEqual((dead_letter.conversation_id, dead_letter.inbound_sid), (self.conversation.pk, SID))
+        # The reply was not held back, nor sent twice.
+        self.assertEqual(self.bodies_sent(), [REPLY])
+
+    def test_a_redaction_that_cannot_be_queued_does_not_fail_the_turn(self) -> None:
+        with (
+            patch.object(turn, "enqueue_redaction", side_effect=RuntimeError("broker full")),
+            self.assertLogs(turn.logger, level="ERROR") as logs,
+        ):
+            self.assertEqual(self.run_turn().get(), "sent")
+
+        self.assertIn("redaction could not be queued (RuntimeError", "\n".join(logs.output))
+        self.assertFalse(BenjiSmsDeadLetter.objects.exists())
+        self.assertFalse(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.FIXED).exists())
+
+    def test_a_rerun_after_the_redaction_with_nothing_stored_answers_nothing(self) -> None:
+        # The first run ended before ai-service (the channel was off); the body is now blank.
+        self.fetch.return_value = MagicMock(direction="inbound", from_=PHONE, body="")
+
+        self.assertEqual(self.run_turn().get(), "no_text")
+
+        self.assertEqual(self.ai.calls, [])
+        self.assertSentNothing()
+
+    def test_a_rerun_after_the_redaction_with_a_reply_stored_replays_it(self) -> None:
+        # The first run stored the reply and the gates refused its send.
+        self.white_label.feature_flags = {}
+        self.white_label.save(update_fields=["feature_flags"])
+        with patch.object(turn, "_stopped", return_value=None):
+            self.assertEqual(self.run_turn().get(), "refused")
+        self.white_label.feature_flags = {benji_sms.FLAG: True}
+        self.white_label.save(update_fields=["feature_flags"])
+        self.fetch.return_value = MagicMock(direction="inbound", from_=PHONE, body="")
+
+        self.assertEqual(self.run_turn().get(), "sent")
+
+        self.assertEqual(self.bodies_sent(), [REPLY])
+        self.assertEqual(self.ai.generations, 1)
