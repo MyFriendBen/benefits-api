@@ -27,8 +27,9 @@ person's MORE, in their language or English, sends the next part the same way, f
 REMAINDER row that holds what is still left, so MORE can be chained to the end. MORE
 continues the latest answer sent in the conversation: a new question's reply replaces
 whatever was held. MORE with nothing held is an ordinary text for the model. MOREs in
-one conversation are claimed one at a time under the binding's row lock, so a double tap
-sends two parts, not the same part twice.
+one conversation run one at a time, from the claim of a part to the end of its send
+(`_one_more_at_a_time`), so a double tap sends two parts in order, never the same part
+twice, and never skips one whose send failed.
 
 THE DISCLOSURE goes out once per conversation (`benji_sms_delivery_one_disclosure_per_
 binding`; a conversation has one binding for good), before the first reply. It is
@@ -81,7 +82,7 @@ from typing import Any, Callable, Iterator, Optional, Union
 
 import requests
 from celery.exceptions import SoftTimeLimitExceeded
-from django.db import IntegrityError, connection, transaction
+from django.db import IntegrityError, OperationalError, connection, transaction
 from django.utils import timezone
 
 from screener.assistant import AI_SERVICE_WORKER_TIMEOUT, ai_service_request
@@ -130,6 +131,11 @@ CONTEXT_UNREADABLE = "context_unreadable"
 # Namespace for the per-inbound advisory lock (`_one_run_per_inbound`), so its keys
 # cannot collide with any other advisory lock in the database.
 _TURN_LOCK_NAMESPACE = b"benji_sms_turn:"
+# Namespace for the per-conversation MORE lock (`_one_more_at_a_time`).
+_MORE_LOCK_NAMESPACE = b"benji_sms_more:"
+# How long a MORE waits for another MORE in the same conversation to finish sending: one
+# Twilio send is at most 10s (twilio_client). Past it, the job's retry tries again.
+MORE_LOCK_WAIT_SECONDS = 15
 
 
 class TurnOutcome(str, enum.Enum):
@@ -200,8 +206,7 @@ def _one_run_per_inbound(message_sid: str) -> Iterator[bool]:
     nothing is held open across the ai-service and Twilio calls. A run that finds it held
     stops: the holder answers the text, or fails it into its own retry or dead letter.
     """
-    digest = hashlib.sha256(_TURN_LOCK_NAMESPACE + message_sid.encode()).digest()
-    key = int.from_bytes(digest[:8], "big", signed=True)
+    key = _lock_key(_TURN_LOCK_NAMESPACE, message_sid)
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_try_advisory_lock(%s)", [key])
         held = bool(cursor.fetchone()[0])
@@ -210,6 +215,39 @@ def _one_run_per_inbound(message_sid: str) -> Iterator[bool]:
     finally:
         if held:
             _unlock(key)
+
+
+@contextmanager
+def _one_more_at_a_time(binding: BenjiSmsBinding) -> Iterator[None]:
+    """Hold the conversation's MORE lock from the claim of a part to the end of its send.
+
+    Two texts of MORE (a double tap) are two inbounds, which the per-inbound lock does
+    not serialize. Each part's claim depends on how the one before ended: if Twilio
+    refuses a part, its row is dropped so the part can be claimed again, and a MORE that
+    had claimed the part after it meanwhile would have skipped it. So a MORE waits, up to
+    MORE_LOCK_WAIT_SECONDS, for the one before to finish, then claims whatever is next.
+    Session-level, like `_one_run_per_inbound`, so no transaction stays open across the
+    send. A wait that runs out is retried by the job.
+    """
+    key = _lock_key(_MORE_LOCK_NAMESPACE, str(binding.pk))
+    try:
+        # A transaction only to scope the wait: `lock_timeout` set for it alone ends with
+        # it, while the session-level lock outlives it.
+        with transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute("SELECT set_config('lock_timeout', %s, true)", [f"{MORE_LOCK_WAIT_SECONDS}s"])
+            cursor.execute("SELECT pg_advisory_lock(%s)", [key])
+    except OperationalError:
+        raise TransientTurnError("Another MORE in this conversation is still being sent.") from None
+    try:
+        yield
+    finally:
+        _unlock(key)
+
+
+def _lock_key(namespace: bytes, value: str) -> int:
+    """A bigint advisory-lock key for `value`, which no other namespace's keys collide with."""
+    digest = hashlib.sha256(namespace + value.encode()).digest()
+    return int.from_bytes(digest[:8], "big", signed=True)
 
 
 def _unlock(key: int) -> None:
@@ -459,11 +497,12 @@ def _send_more(
     row holds what is left after it, for the next MORE. Returns None when nothing is held
     any more: another MORE took the last part while this one was read."""
     callback = status_callback_url()
-    claimed = _claim_next_part(binding, message_sid, locale)
-    if claimed is None or isinstance(claimed, TurnOutcome):
-        return claimed
-    row, text = claimed
-    outcome = _deliver(row.pk, inbound, text, binding, callback, _drop_attempt)
+    with _one_more_at_a_time(binding):
+        claimed = _claim_next_part(binding, message_sid, locale)
+        if claimed is None or isinstance(claimed, TurnOutcome):
+            return claimed
+        row, text = claimed
+        outcome = _deliver(row.pk, inbound, text, binding, callback, _drop_attempt)
     return TurnOutcome.CONTINUED if outcome is TurnOutcome.SENT else outcome
 
 
@@ -471,18 +510,18 @@ def _claim_next_part(
     binding: BenjiSmsBinding, message_sid: str, locale: Optional[str]
 ) -> Union[None, TurnOutcome, tuple[BenjiSmsDelivery, str]]:
     """Claim the next part of the held reply for this MORE: its row, created marked, and
-    its text. None when nothing is held; a TurnOutcome when not to send.
+    its text. None when nothing is held; a TurnOutcome when not to send. Called under
+    `_one_more_at_a_time`.
 
-    ONE MORE AT A TIME per conversation. Two texts of MORE (a double tap) are two
-    inbounds, so the per-inbound lock does not serialize them, and both would read the
-    same held part. The binding's row lock does: the second reads what the first left,
-    and sends the part after it.
+    The binding's row lock orders the claim against a new reply's mark (`_mark_attempt`
+    takes it too), so whichever commits last has the later `sent_at` and is the answer
+    the next MORE continues.
     """
     stopped = _stopped(binding)
     if stopped is not None:
         return stopped
     with transaction.atomic():
-        list(BenjiSmsBinding.objects.select_for_update().filter(pk=binding.pk).values_list("pk", flat=True))
+        _lock_binding(binding)
         held = _held_remainder(binding)
         if held is None:
             return None
@@ -608,6 +647,9 @@ def _mark_attempt(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, remainde
     why not to send instead, if anything: a reply already out (or possibly out), or a
     binding that may no longer be answered."""
     with transaction.atomic():
+        # The binding first, as `_claim_next_part` takes it: a MORE's claim and this mark
+        # cannot interleave, so `sent_at` order is the order answers were committed.
+        _lock_binding(binding)
         row = BenjiSmsDelivery.objects.select_for_update().get(pk=delivery.pk)
         if row.outbound_sid:
             return TurnOutcome.ALREADY_SENT
@@ -619,6 +661,11 @@ def _mark_attempt(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, remainde
             return stopped
         BenjiSmsDelivery.objects.filter(pk=row.pk).update(sent_at=timezone.now(), remainder_text=remainder)
     return None
+
+
+def _lock_binding(binding: BenjiSmsBinding) -> None:
+    """Lock the binding's row until the transaction ends."""
+    list(BenjiSmsBinding.objects.select_for_update().filter(pk=binding.pk).values_list("pk", flat=True))
 
 
 def _clear_attempt(delivery_pk: int) -> None:

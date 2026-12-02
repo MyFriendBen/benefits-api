@@ -144,9 +144,10 @@ MORE for the rest."), and the whole text, line included, fits the cap; only a si
 link too long for it is sent whole past it (up to 600 characters).
 The rest is held on the reply's delivery row (`remainder_text`), written with the
 `sent_at` mark. Each MORE sends the next part from a `remainder` row, which holds what
-is still left, so MORE chains to the end of the reply. MOREs in one conversation are
-claimed one at a time under the binding's row lock, so a double tap sends two parts, not
-one part twice. Only the latest answer (by `sent_at`, the mark) counts: a
+is still left, so MORE chains to the end of the reply. MOREs in one conversation run
+one at a time, from the claim of a part to the end of its send (a per-conversation
+advisory lock; a MORE waits up to 15 s, then the job retries), so a double tap sends two
+parts in order, never one part twice, and never skips a part whose send failed. Only the latest answer (by `sent_at`, the mark) counts: a
 new question's reply replaces whatever was held. The stored `AssistantMessage` is always
 the whole reply.
 

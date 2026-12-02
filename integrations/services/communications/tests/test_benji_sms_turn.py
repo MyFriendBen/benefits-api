@@ -971,29 +971,42 @@ class MoreTest(TurnTestBase):
 
         self.assertEqual(held.pk, self.reply_row.pk)
 
-    def test_a_more_sent_while_the_last_part_goes_out_gets_the_part_after_it(self) -> None:
-        # A double tap: the second MORE is answered while the first one's part is at
-        # Twilio. It must send the next part, not the same one again.
-        nested: list[str] = []
+    def test_a_more_waits_for_another_more_in_the_conversation_to_finish_sending(self) -> None:
+        # A double tap: another MORE's part is at Twilio (its run holds the lock from
+        # another connection). This one claims nothing until that send has ended, so it
+        # can neither repeat that part nor skip it if Twilio refuses it.
+        from django.db import connection
 
-        def second_more_during_send(**kwargs: Any) -> MagicMock:
-            if not nested:
-                nested.append("running")
-                self.fetch.return_value = MagicMock(direction="inbound", from_=PHONE, body="more")
-                nested.append(turn.run_turn(str(self.conversation.pk), SID_3).value)
-            return self._accept(**kwargs)
+        other = connection.get_new_connection(connection.get_connection_params())
+        self.addCleanup(other.close)
+        key = turn._lock_key(turn._MORE_LOCK_NAMESPACE, str(self.binding.pk))
+        with other.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_lock(%s)", [key])
 
-        self.create.side_effect = second_more_during_send
-        self.fetch.return_value = MagicMock(direction="inbound", from_=PHONE, body="more")
-        with self.assertLogs(replies.logger, level="WARNING"):
-            self.assertEqual(self.run_turn(SID_2).get(), "continued")
+        with (
+            patch.object(turn, "MORE_LOCK_WAIT_SECONDS", 1),
+            self.assertLogs(TASKS_LOGGER, level="ERROR"),
+            self.assertLogs(replies.logger, level="WARNING"),
+        ):
+            result = self.texted(SID_2, "more")
 
-        self.assertEqual(nested[1], "continued")
-        # Calls are recorded as they start: the first MORE's send, then the nested one.
-        _, first_more_part, second_more_part = self.bodies_sent()
-        self.assertNotEqual(first_more_part, second_more_part)
-        parts = BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER).order_by("sent_at")
-        self.assertEqual([p.inbound_sid for p in parts], [SID_2, SID_3])
+        self.assertIsInstance(result.result, TransientTurnError)
+        self.assertEqual(len(self.bodies_sent()), 1)
+        self.assertFalse(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER).exists())
+
+        # Once the other MORE is done, this one sends the next part.
+        with other.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_unlock(%s)", [key])
+        BenjiSmsDeadLetter.objects.all().delete()
+        self.assertEqual(self.more(SID_2), "continued")
+
+    def test_the_more_lock_is_let_go_after_every_more(self) -> None:
+        self.more(SID_2)
+        from django.db import connection
+
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()")
+            self.assertEqual(cursor.fetchone()[0], 0)
 
     def test_a_replayed_more_sends_nothing_more(self) -> None:
         self.more(SID_2)
