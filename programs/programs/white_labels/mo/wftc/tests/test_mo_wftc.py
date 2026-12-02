@@ -32,12 +32,6 @@ from programs.framework.base import Eligibility
 from screener.models import Expense, HouseholdMember, Screen
 from programs.programs.white_labels.mo.wftc.calculator import MoWftc
 
-PE_VERSION = "2.9.0"
-PE_VERSION_REASON = (
-    "Values change at PolicyEngine 2.53.1. Held here until the change is reconciled with the spec; "
-    "then remove PE_VERSION and this reason and re-record."
-)
-
 BIRTH_MONTH = 6
 
 
@@ -380,7 +374,7 @@ class TestScenario17RenterPropertyTaxCreditAbsorbsLiability(MoWftcScenarioTestCa
 
 
 class TestScenario18FullTimeStudentChild(MoWftcScenarioTestCase):
-    """A 20-year-old full-time student is a qualifying child → eligible, $285."""
+    """A 20-year-old full-time student is a qualifying child → eligible, $292."""
 
     screen_id = 9118
 
@@ -391,11 +385,11 @@ class TestScenario18FullTimeStudentChild(MoWftcScenarioTestCase):
         self.add_person(screen, 2, "child", 2005, student=True, student_full_time=True)
         result = self.run_wftc(screen)
         self.assertTrue(result.eligible)
-        self.assertEqual(screener_value(result), 285)
+        self.assertEqual(screener_value(result), 292)
 
 
 class TestScenario19ChildTurned19AfterTheTaxYear(MoWftcScenarioTestCase):
-    """A child who was 18 on December 31 is a qualifying child for that year → eligible, $285.
+    """A child who was 18 on December 31 is a qualifying child for that year → eligible, $292.
 
     Born January 2007, so 19 by the February screening date. Fails as not eligible if the
     screening-date age is sent.
@@ -410,4 +404,4 @@ class TestScenario19ChildTurned19AfterTheTaxYear(MoWftcScenarioTestCase):
         self.add_person(screen, 2, "child", 2007, birth_month=1, student=False)
         result = self.run_wftc(screen)
         self.assertTrue(result.eligible)
-        self.assertEqual(screener_value(result), 285)
+        self.assertEqual(screener_value(result), 292)
