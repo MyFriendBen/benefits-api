@@ -6,49 +6,52 @@ interactions:
       false}, "is_pregnant": {"2026": false}, "is_tax_unit_dependent": {"2026": false},
       "care_expenses": {"2026": 0}, "is_incapable_of_self_care": {"2026": null}, "employment_income":
       {"2026": 3600}, "self_employment_income": {"2026": 0}, "rental_income": {"2026":
-      0}, "taxable_pension_income": {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation":
-      {"2026": 0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions":
-      {"2026": 0}, "child_support_received": {"2026": 0}, "alimony_income": {"2026":
-      0}, "miscellaneous_income": {"2026": 0}, "financial_assistance": {"2026": 0},
-      "workers_compensation": {"2026": 0}}, "2002": {"age": {"2026": 30}, "is_full_time_college_student":
-      {"2026": false}, "is_in_secondary_school": {"2026": false}, "ssi": {"2026":
-      null}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible": {"2026":
-      false}, "is_pregnant": {"2026": false}, "is_tax_unit_dependent": {"2026": false},
-      "care_expenses": {"2026": 0}, "is_incapable_of_self_care": {"2026": null}, "employment_income":
+      0}, "taxable_pension_income": {"2026": 0}, "veterans_benefits": {"2026": 0},
+      "social_security": {"2026": 0}, "unemployment_compensation": {"2026": 0}, "long_term_capital_gains":
+      {"2026": 0}, "taxable_ira_distributions": {"2026": 0}, "child_support_received":
+      {"2026": 0}, "alimony_income": {"2026": 0}, "miscellaneous_income": {"2026":
+      0}, "financial_assistance": {"2026": 0}, "workers_compensation": {"2026": 0}},
+      "2002": {"age": {"2026": 30}, "is_full_time_college_student": {"2026": false},
+      "is_in_secondary_school": {"2026": false}, "ssi": {"2026": null}, "receives_ssi":
+      {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false}, "is_pregnant":
+      {"2026": false}, "is_tax_unit_dependent": {"2026": false}, "care_expenses":
+      {"2026": 0}, "is_incapable_of_self_care": {"2026": null}, "employment_income":
       {"2026": 2400}, "self_employment_income": {"2026": 0}, "rental_income": {"2026":
-      0}, "taxable_pension_income": {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation":
-      {"2026": 0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions":
-      {"2026": 0}, "child_support_received": {"2026": 0}, "alimony_income": {"2026":
-      0}, "miscellaneous_income": {"2026": 0}, "financial_assistance": {"2026": 0},
-      "workers_compensation": {"2026": 0}}, "2003": {"age": {"2026": 6}, "is_full_time_college_student":
-      {"2026": false}, "is_in_secondary_school": {"2026": false}, "ssi": {"2026":
-      null}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible": {"2026":
-      false}, "is_pregnant": {"2026": false}, "is_tax_unit_dependent": {"2026": true},
-      "care_expenses": {"2026": 0}, "is_incapable_of_self_care": {"2026": null}, "employment_income":
-      {"2026": 0}, "self_employment_income": {"2026": 0}, "rental_income": {"2026":
-      0}, "taxable_pension_income": {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation":
-      {"2026": 0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions":
-      {"2026": 0}, "child_support_received": {"2026": 0}, "alimony_income": {"2026":
-      0}, "miscellaneous_income": {"2026": 0}, "financial_assistance": {"2026": 0},
-      "workers_compensation": {"2026": 0}}, "2004": {"age": {"2026": 3}, "is_full_time_college_student":
-      {"2026": false}, "is_in_secondary_school": {"2026": false}, "ssi": {"2026":
-      null}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible": {"2026":
-      false}, "is_pregnant": {"2026": false}, "is_tax_unit_dependent": {"2026": true},
-      "care_expenses": {"2026": 0}, "is_incapable_of_self_care": {"2026": null}, "employment_income":
-      {"2026": 0}, "self_employment_income": {"2026": 0}, "rental_income": {"2026":
-      0}, "taxable_pension_income": {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation":
-      {"2026": 0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions":
-      {"2026": 0}, "child_support_received": {"2026": 0}, "alimony_income": {"2026":
-      0}, "miscellaneous_income": {"2026": 0}, "financial_assistance": {"2026": 0},
-      "workers_compensation": {"2026": 0}}}, "tax_units": {"main_tax_unit": {"members":
-      ["2001", "2002", "2003", "2004"]}}, "families": {"family": {"members": ["2001",
-      "2002", "2003", "2004"]}}, "households": {"household": {"members": ["2001",
-      "2002", "2003", "2004"], "state_code": {"2026": "MO"}}}, "spm_units": {"spm_unit":
-      {"members": ["2001", "2002", "2003", "2004"], "tanf": {"2026": null}, "receives_tanf":
-      {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap":
-      {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}, "spm_unit_cash_assets":
-      {"2026": 0}, "childcare_expenses": {"2026": 0.0}, "mo_tanf": {"2026": null}}},
-      "marital_units": {"2001-2002": {"members": ["2001", "2002"]}}}, "version": "2.116.16"}'
+      0}, "taxable_pension_income": {"2026": 0}, "veterans_benefits": {"2026": 0},
+      "social_security": {"2026": 0}, "unemployment_compensation": {"2026": 0}, "long_term_capital_gains":
+      {"2026": 0}, "taxable_ira_distributions": {"2026": 0}, "child_support_received":
+      {"2026": 0}, "alimony_income": {"2026": 0}, "miscellaneous_income": {"2026":
+      0}, "financial_assistance": {"2026": 0}, "workers_compensation": {"2026": 0}},
+      "2003": {"age": {"2026": 6}, "is_full_time_college_student": {"2026": false},
+      "is_in_secondary_school": {"2026": false}, "ssi": {"2026": null}, "receives_ssi":
+      {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false}, "is_pregnant":
+      {"2026": false}, "is_tax_unit_dependent": {"2026": true}, "care_expenses": {"2026":
+      0}, "is_incapable_of_self_care": {"2026": null}, "employment_income": {"2026":
+      0}, "self_employment_income": {"2026": 0}, "rental_income": {"2026": 0}, "taxable_pension_income":
+      {"2026": 0}, "veterans_benefits": {"2026": 0}, "social_security": {"2026": 0},
+      "unemployment_compensation": {"2026": 0}, "long_term_capital_gains": {"2026":
+      0}, "taxable_ira_distributions": {"2026": 0}, "child_support_received": {"2026":
+      0}, "alimony_income": {"2026": 0}, "miscellaneous_income": {"2026": 0}, "financial_assistance":
+      {"2026": 0}, "workers_compensation": {"2026": 0}}, "2004": {"age": {"2026":
+      3}, "is_full_time_college_student": {"2026": false}, "is_in_secondary_school":
+      {"2026": false}, "ssi": {"2026": null}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
+      {"2026": false}, "is_pregnant": {"2026": false}, "is_tax_unit_dependent": {"2026":
+      true}, "care_expenses": {"2026": 0}, "is_incapable_of_self_care": {"2026": null},
+      "employment_income": {"2026": 0}, "self_employment_income": {"2026": 0}, "rental_income":
+      {"2026": 0}, "taxable_pension_income": {"2026": 0}, "veterans_benefits": {"2026":
+      0}, "social_security": {"2026": 0}, "unemployment_compensation": {"2026": 0},
+      "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions": {"2026":
+      0}, "child_support_received": {"2026": 0}, "alimony_income": {"2026": 0}, "miscellaneous_income":
+      {"2026": 0}, "financial_assistance": {"2026": 0}, "workers_compensation": {"2026":
+      0}}}, "tax_units": {"main_tax_unit": {"members": ["2001", "2002", "2003", "2004"]}},
+      "families": {"family": {"members": ["2001", "2002", "2003", "2004"]}}, "households":
+      {"household": {"members": ["2001", "2002", "2003", "2004"], "state_code": {"2026":
+      "MO"}}}, "spm_units": {"spm_unit": {"members": ["2001", "2002", "2003", "2004"],
+      "tanf": {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
+      {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
+      {"2026": false}, "spm_unit_cash_assets": {"2026": 0}, "childcare_expenses":
+      {"2026": 0.0}, "mo_tanf": {"2026": null}}}, "marital_units": {"2001-2002": {"members":
+      ["2001", "2002"]}}}, "version": "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -57,7 +60,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '4138'
+      - '4273'
       Content-Type:
       - application/json
       User-Agent:
@@ -73,71 +76,73 @@ interactions:
         {"2026": false}, "care_expenses": {"2026": 0}, "is_incapable_of_self_care":
         {"2026": false}, "employment_income": {"2026": 3600}, "self_employment_income":
         {"2026": 0}, "rental_income": {"2026": 0}, "taxable_pension_income": {"2026":
-        0}, "social_security": {"2026": 0}, "unemployment_compensation": {"2026":
-        0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions": {"2026":
-        0}, "child_support_received": {"2026": 0}, "alimony_income": {"2026": 0},
-        "miscellaneous_income": {"2026": 0}, "financial_assistance": {"2026": 0},
-        "workers_compensation": {"2026": 0}}, "2002": {"age": {"2026": 30}, "is_full_time_college_student":
+        0}, "veterans_benefits": {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation":
+        {"2026": 0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions":
+        {"2026": 0}, "child_support_received": {"2026": 0}, "alimony_income": {"2026":
+        0}, "miscellaneous_income": {"2026": 0}, "financial_assistance": {"2026":
+        0}, "workers_compensation": {"2026": 0}}, "2002": {"age": {"2026": 30}, "is_full_time_college_student":
         {"2026": false}, "is_in_secondary_school": {"2026": false}, "ssi": {"2026":
         0.0}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible": {"2026":
         false}, "is_pregnant": {"2026": false}, "is_tax_unit_dependent": {"2026":
         false}, "care_expenses": {"2026": 0}, "is_incapable_of_self_care": {"2026":
         false}, "employment_income": {"2026": 2400}, "self_employment_income": {"2026":
-        0}, "rental_income": {"2026": 0}, "taxable_pension_income": {"2026": 0}, "social_security":
-        {"2026": 0}, "unemployment_compensation": {"2026": 0}, "long_term_capital_gains":
-        {"2026": 0}, "taxable_ira_distributions": {"2026": 0}, "child_support_received":
-        {"2026": 0}, "alimony_income": {"2026": 0}, "miscellaneous_income": {"2026":
-        0}, "financial_assistance": {"2026": 0}, "workers_compensation": {"2026":
-        0}}, "2003": {"age": {"2026": 6}, "is_full_time_college_student": {"2026":
-        false}, "is_in_secondary_school": {"2026": false}, "ssi": {"2026": 0.0}, "receives_ssi":
-        {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false}, "is_pregnant":
-        {"2026": false}, "is_tax_unit_dependent": {"2026": true}, "care_expenses":
-        {"2026": 0}, "is_incapable_of_self_care": {"2026": false}, "employment_income":
-        {"2026": 0}, "self_employment_income": {"2026": 0}, "rental_income": {"2026":
-        0}, "taxable_pension_income": {"2026": 0}, "social_security": {"2026": 0},
-        "unemployment_compensation": {"2026": 0}, "long_term_capital_gains": {"2026":
-        0}, "taxable_ira_distributions": {"2026": 0}, "child_support_received": {"2026":
-        0}, "alimony_income": {"2026": 0}, "miscellaneous_income": {"2026": 0}, "financial_assistance":
-        {"2026": 0}, "workers_compensation": {"2026": 0}}, "2004": {"age": {"2026":
-        3}, "is_full_time_college_student": {"2026": false}, "is_in_secondary_school":
-        {"2026": false}, "ssi": {"2026": 0.0}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
-        {"2026": false}, "is_pregnant": {"2026": false}, "is_tax_unit_dependent":
-        {"2026": true}, "care_expenses": {"2026": 0}, "is_incapable_of_self_care":
-        {"2026": false}, "employment_income": {"2026": 0}, "self_employment_income":
-        {"2026": 0}, "rental_income": {"2026": 0}, "taxable_pension_income": {"2026":
-        0}, "social_security": {"2026": 0}, "unemployment_compensation": {"2026":
-        0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions": {"2026":
-        0}, "child_support_received": {"2026": 0}, "alimony_income": {"2026": 0},
-        "miscellaneous_income": {"2026": 0}, "financial_assistance": {"2026": 0},
-        "workers_compensation": {"2026": 0}}}, "tax_units": {"main_tax_unit": {"members":
-        ["2001", "2002", "2003", "2004"]}}, "families": {"family": {"members": ["2001",
-        "2002", "2003", "2004"]}}, "households": {"household": {"members": ["2001",
-        "2002", "2003", "2004"], "state_code": {"2026": "MO"}}}, "spm_units": {"spm_unit":
-        {"members": ["2001", "2002", "2003", "2004"], "tanf": {"2026": 0.0}, "receives_tanf":
-        {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap":
-        {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}, "spm_unit_cash_assets":
-        {"2026": 0}, "childcare_expenses": {"2026": 0.0}, "mo_tanf": {"2026": 2021.6893}}},
-        "marital_units": {"2001-2002": {"members": ["2001", "2002"]}}}, "policyengine_bundle":
-        {"model_version": "2.116.16", "data_version": null, "dataset": null}}'
+        0}, "rental_income": {"2026": 0}, "taxable_pension_income": {"2026": 0}, "veterans_benefits":
+        {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation":
+        {"2026": 0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions":
+        {"2026": 0}, "child_support_received": {"2026": 0}, "alimony_income": {"2026":
+        0}, "miscellaneous_income": {"2026": 0}, "financial_assistance": {"2026":
+        0}, "workers_compensation": {"2026": 0}}, "2003": {"age": {"2026": 6}, "is_full_time_college_student":
+        {"2026": false}, "is_in_secondary_school": {"2026": false}, "ssi": {"2026":
+        0.0}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible": {"2026":
+        false}, "is_pregnant": {"2026": false}, "is_tax_unit_dependent": {"2026":
+        true}, "care_expenses": {"2026": 0}, "is_incapable_of_self_care": {"2026":
+        false}, "employment_income": {"2026": 0}, "self_employment_income": {"2026":
+        0}, "rental_income": {"2026": 0}, "taxable_pension_income": {"2026": 0}, "veterans_benefits":
+        {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation":
+        {"2026": 0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions":
+        {"2026": 0}, "child_support_received": {"2026": 0}, "alimony_income": {"2026":
+        0}, "miscellaneous_income": {"2026": 0}, "financial_assistance": {"2026":
+        0}, "workers_compensation": {"2026": 0}}, "2004": {"age": {"2026": 3}, "is_full_time_college_student":
+        {"2026": false}, "is_in_secondary_school": {"2026": false}, "ssi": {"2026":
+        0.0}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible": {"2026":
+        false}, "is_pregnant": {"2026": false}, "is_tax_unit_dependent": {"2026":
+        true}, "care_expenses": {"2026": 0}, "is_incapable_of_self_care": {"2026":
+        false}, "employment_income": {"2026": 0}, "self_employment_income": {"2026":
+        0}, "rental_income": {"2026": 0}, "taxable_pension_income": {"2026": 0}, "veterans_benefits":
+        {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation":
+        {"2026": 0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions":
+        {"2026": 0}, "child_support_received": {"2026": 0}, "alimony_income": {"2026":
+        0}, "miscellaneous_income": {"2026": 0}, "financial_assistance": {"2026":
+        0}, "workers_compensation": {"2026": 0}}}, "tax_units": {"main_tax_unit":
+        {"members": ["2001", "2002", "2003", "2004"]}}, "families": {"family": {"members":
+        ["2001", "2002", "2003", "2004"]}}, "households": {"household": {"members":
+        ["2001", "2002", "2003", "2004"], "state_code": {"2026": "MO"}}}, "spm_units":
+        {"spm_unit": {"members": ["2001", "2002", "2003", "2004"], "tanf": {"2026":
+        0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
+        false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
+        false}, "spm_unit_cash_assets": {"2026": 0}, "childcare_expenses": {"2026":
+        0.0}, "mo_tanf": {"2026": 2016.0}}}, "marital_units": {"2001-2002": {"members":
+        ["2001", "2002"]}}}, "policyengine_bundle": {"model_version": "2.153.8", "data_version":
+        null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
       Content-Length:
-      - '4242'
+      - '4374'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Mon, 23 Nov 2026 17:35:03 GMT
+      - Wed, 02 Dec 2026 21:15:21 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-624873577fed99140e5a44e0370dbceb-3198b0ed07081866-01
+      - 00-93c4c4675f4eb43fb34881aba4b43cef-441152a38ac12dbf-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 624873577fed99140e5a44e0370dbceb;o=1
+      - 93c4c4675f4eb43fb34881aba4b43cef;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -145,9 +150,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 39f53e71-8c2f-4ebe-9428-598b6d0f7407
+      - 75e1a2a8-f4fc-4ecd-86d3-0c44490cfe9f
       x-policyengine-route-channel:
-      - current
+      - frontier
+      x-ratelimit-limit:
+      - '60'
+      x-ratelimit-remaining:
+      - '55'
+      x-ratelimit-reset:
+      - '1796246121'
     status:
       code: 200
       message: OK
