@@ -46,9 +46,13 @@ ended, which then blocks START from resuming the real one. How the SMS context f
 later edits to the household's answers is for the on-ramp (MFB-2438). ai-service adds
 the screen's web turns to the prompt on every turn itself (MFB-2432).
 
-LEFT TO THE REST OF MFB-2440: the revocation intent (MFB-2647), and the apology, the
-redaction of the inbound body at Twilio and the retry of a stored-but-unsent reply
-(MFB-2648).
+REVOCATION (MFB-2647). When the response's `intents.revocation` is true, the turn drops
+the reply (stored, never sent, no delivery row, no disclosure), revokes the number and
+closes the conversation as a STOP keyword does, and sends only the fixed STOP
+confirmation (`_honor_revocation`).
+
+LEFT TO THE REST OF MFB-2440: the apology, the redaction of the inbound body at Twilio
+and the retry of a stored-but-unsent reply (MFB-2648).
 
 ONE RUN AT A TIME per inbound SID (`_one_run_per_inbound`): a second post of the same
 text queues a second job, and the one that finds the SID taken stops before calling
@@ -109,7 +113,8 @@ from .benji_sms import (
     send_screen_sms,
     status_callback_url,
 )
-from .benji_sms_replies import DISCLOSURE, reply_text
+from .benji_sms_inbound import TWILIO_OPTED_OUT
+from .benji_sms_replies import DISCLOSURE, STOP, reply_text
 from .benji_sms_split import split_all
 
 logger = logging.getLogger(__name__)
@@ -154,6 +159,9 @@ class TurnOutcome(str, enum.Enum):
     # The binding closed or expired, or ai-service found the conversation closed.
     ENDED = "ended"
     REVOKED = "revoked"
+    # The model flagged the text as a revocation (`intents.revocation`): the number is now
+    # revoked and its conversation closed, and the reply was dropped (MFB-2647).
+    REVOCATION = "revocation"
     CHANNEL_OFF = "channel_off"
     # Another run of the same inbound holds it (a second post of the text queued a second
     # job). That run answers it; this one stops before paying for a reply.
@@ -285,6 +293,9 @@ def _run_held(binding: BenjiSmsBinding, conversation_id: str, message_sid: str) 
     reply = _post_message(binding.conversation, inbound, message_sid)
     if reply is None:
         return TurnOutcome.ENDED
+    if reply["revocation"]:
+        # Before the reply gets a row, and before the disclosure: nothing generated is sent.
+        return _honor_revocation(binding, inbound, message_sid)
 
     delivery = _claim_reply(binding, message_sid, reply["message_id"])
     if delivery.message_id != reply["message_id"]:
@@ -303,6 +314,65 @@ def _run_held(binding: BenjiSmsBinding, conversation_id: str, message_sid: str) 
         if not_disclosed is not None:
             return not_disclosed
         return _send_reply(delivery, binding, inbound)
+
+
+def _honor_revocation(binding: BenjiSmsBinding, inbound: InboundMessage, message_sid: str) -> TurnOutcome:
+    """The text revoked consent in words (the model's `intents.revocation`): drop the
+    reply, revoke the number, close the conversation and send only the fixed STOP
+    confirmation, the way a STOP keyword does (`BenjiSmsPhone.revoke`).
+
+    The revocation comes first and is never held up by the flag: a person who asked to
+    stop is revoked even if the channel was switched off during the model call. The
+    confirmation is the one send to a revoked number, best effort like the webhook's: it
+    is claimed once per inbound, and if it fails it is lost, not retried (a rerun finds
+    the number revoked and stops). The generated reply stays stored and is never sent.
+
+    Under the conversation's answer lock, so the confirmation cannot land between the
+    texts of another reply, and that reply's next part sees the revocation.
+    """
+    with _one_answer_at_a_time(binding):
+        stopped = _stopped(binding)
+        if stopped not in (None, TurnOutcome.CHANNEL_OFF):
+            # A STOP or an expiry landed first, and has done what this would.
+            return stopped
+        # No inbound SID: the webhook has already recorded this text's receipt, and
+        # `revoke` treats a SID with a receipt as a replayed STOP and changes nothing.
+        revoked = binding.phone.revoke()
+        if revoked:
+            _send_confirmation(binding, inbound, message_sid)
+    return TurnOutcome.REVOCATION
+
+
+def _send_confirmation(binding: BenjiSmsBinding, inbound: InboundMessage, message_sid: str) -> None:
+    """Send the fixed STOP confirmation, at most once per inbound. Never raises for a
+    failed send: the number is already revoked, and a retry could not send to it."""
+    body = reply_text(STOP, binding.conversation.locale)
+    delivery = BenjiSmsDelivery.objects.claim_fixed(message_sid, binding)
+    if delivery is None:
+        return
+    try:
+        outbound_sid = send_screen_sms(
+            inbound.sender, body, white_label=binding.white_label, status_callback=status_callback_url()
+        )
+    except BenjiSmsSendError as exc:
+        # Twilio refused or was never reached: nothing left.
+        delivery.delete()
+        log = logger.warning if exc.code == TWILIO_OPTED_OUT else logger.error
+        log("Benji SMS turn: STOP confirmation not sent: status=%s code=%s", exc.status, exc.code)
+        return
+    except (BenjiSmsDeliveryUnknown, SoftTimeLimitExceeded) as exc:
+        # It may have gone out: the row stays, with no SID, so nothing resends it.
+        logger.error("Benji SMS turn: STOP confirmation delivery unknown: cause=%s", type(exc).__name__)
+        return
+    except Exception:
+        # Before any request (see `_deliver`): nothing left.
+        delivery.delete()
+        raise
+    if outbound_sid is None:
+        # A gate refused (it logged why): nothing left.
+        delivery.delete()
+        return
+    BenjiSmsDelivery.objects.filter(pk=delivery.pk).update(outbound_sid=outbound_sid, sent_at=timezone.now())
 
 
 def _stopped(binding: BenjiSmsBinding) -> Optional[TurnOutcome]:
@@ -382,8 +452,11 @@ def _error_code(data: Any) -> Optional[str]:
 
 
 def _post_message(conversation: AssistantConversation, inbound: InboundMessage, message_sid: str) -> Optional[dict]:
-    """The stored reply as `{"message_id": UUID, "text": str}`, or None when the
-    conversation closed in the meantime."""
+    """The stored reply as `{"message_id": UUID, "text": str, "revocation": bool}`, or
+    None when the conversation closed in the meantime.
+
+    `revocation` is ai-service's `intents.revocation`, true only for a literal `true`: an
+    absent block (a prompt variant without it) or any other value is an ordinary reply."""
     payload = {
         "text": inbound.body,
         "client_message_id": message_sid,
@@ -398,7 +471,9 @@ def _post_message(conversation: AssistantConversation, inbound: InboundMessage, 
     text = reply.get("text") if isinstance(reply, dict) else None
     if message_id is None or not isinstance(text, str) or not text.strip():
         raise BenjiSmsTurnError(f"ai-service sent no usable reply for conversation {conversation.pk}.")
-    return {"message_id": message_id, "text": text}
+    intents = data.get("intents")
+    revocation = isinstance(intents, dict) and intents.get("revocation") is True
+    return {"message_id": message_id, "text": text, "revocation": revocation}
 
 
 def _uuid_or_none(value: Any) -> Optional[uuid.UUID]:

@@ -168,11 +168,44 @@ real one. How the SMS context follows later edits to the household's answers is 
 on-ramp (MFB-2438). ai-service adds the screen's web turns to the prompt on every turn
 itself (MFB-2432).
 
+**Revocation in words.** When ai-service's response carries `intents.revocation: true`
+(the SMS prompt variant's structured flag; MFB-1916 proposal v3, decision 4), the turn
+honors it before anything is sent. Only a literal `true` counts: an absent `intents`
+block, or any other value, is an ordinary reply. The turn:
+
+1. drops the generated reply: it stays stored as the conversation's last assistant
+   message, but gets no delivery row and is never sent, and the disclosure is not sent
+   either;
+2. revokes the number and closes its binding and conversation, as a STOP keyword does
+   (`BenjiSmsPhone.revoke`), so the person's next text is handled as from a revoked
+   number (`outcome=ended` for a queued turn, the webhook's `revoked` for a new one) and
+   a START can resume the conversation;
+3. sends the fixed `benji.sms.stop` confirmation and nothing else, the one send to a
+   revoked number.
+
+The revocation is never held up by the flag: if `benji_sms` was switched off during the
+model call, the number is still revoked (the confirmation is then refused by the gate and
+logged). It runs under the conversation's answer lock, so the confirmation cannot land
+between the texts of another reply, whose next part then sees the revocation. As in the
+webhook, the confirmation is best effort: it is claimed once per inbound
+(`benji_sms_delivery_one_fixed_per_inbound`), a refusal or an unknown outcome is logged at
+ERROR and not retried, and a rerun of the job finds the number revoked and stops. The
+revocation itself is the part that must not be lost.
+
+Two things to know. The turn's receipt in `BenjiSmsInboundReceipt` stays `queued`, not
+`stopped`, so the "an older START must not undo a newer STOP" ordering check does not see a
+revocation in words (it only matters for a START still unfinished when this lands). And a
+retry of the job after the model call but before the revocation committed posts the same
+`client_message_id` again, and ai-service returns the stored exchange: the revocation is
+only honored on that retry if ai-service returns `intents` for a replayed exchange too.
+That belongs to the SMS prompt variant (MFB-2650 scope), and is a requirement of this turn.
+
 Each turn logs one `Benji SMS turn: outcome=... conversation=...` line at INFO. Still to
-come in MFB-2440: the revocation intent (MFB-2647), and the apology, the redaction at
-Twilio and the retry of a stored-but-unsent reply (MFB-2648). Until MFB-2647 is merged,
-keep `benji_sms` off for every white label, staging included: a revocation in words
-other than a keyword ("please stop texting me") would get an ordinary reply.
+come in MFB-2440: the apology, the redaction at Twilio and the retry of a stored-but-unsent
+reply (MFB-2648). Keep `benji_sms` off for every white label, staging included, until
+ai-service returns `intents.revocation` (the prompt variant): until then the flag never
+arrives, and a revocation in words other than a keyword ("please stop texting me") would
+get an ordinary reply.
 
 The disclosure is a fixed string with an in-code English default
 (`benji_sms_replies.py`), provisional until MFB-2444 adds the reviewed copy in every
