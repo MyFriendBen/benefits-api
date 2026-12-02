@@ -624,6 +624,8 @@ class FailedTurnTest(TurnTestBase):
         self.run_turn()
 
         self.assertIsNotNone(seen[0])
+        # The SID write keeps the mark's time: answers are ordered by it.
+        self.assertEqual(self.reply_rows()[0].sent_at, seen[0])
 
     def test_a_worker_lost_mid_send_is_not_resent(self) -> None:
         # The worker died after the request left: the mark is all that was written.
@@ -759,9 +761,28 @@ class DisclosureTest(TurnTestBase):
         disclosures = BenjiSmsDelivery.objects.filter(pk=claimed.pk)
 
         self.assertIs(
-            turn._claim_marked(self.binding, BenjiSmsDeliveryKind.DISCLOSURE, SID, disclosures),
+            turn._claim_disclosure(self.binding, SID, disclosures),
             turn.TurnOutcome.ALREADY_SENT,
         )
+
+    def test_a_disclosure_claim_lost_to_a_row_since_deleted_is_tried_again(self) -> None:
+        # The other run's send failed with nothing out and deleted its row between this
+        # run's refused insert and its look: the second insert wins.
+        real_create = BenjiSmsDelivery.objects.create
+        calls = {"n": 0}
+
+        def refuse_once(**kwargs: Any) -> BenjiSmsDelivery:
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise IntegrityError("duplicate key value violates unique constraint")
+            return real_create(**kwargs)
+
+        disclosures = BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.DISCLOSURE)
+        with patch.object(BenjiSmsDelivery.objects, "create", side_effect=refuse_once):
+            claimed = turn._claim_disclosure(self.binding, SID, disclosures)
+
+        self.assertIsInstance(claimed, BenjiSmsDelivery)
+        self.assertEqual(calls["n"], 2)
 
     def test_a_disclosure_that_failed_is_sent_before_the_reply_on_the_retry(self) -> None:
         self.create.side_effect = [
@@ -937,8 +958,9 @@ class MoreTest(TurnTestBase):
         self.assertFalse(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER).exists())
 
     def test_the_latest_answer_is_the_last_one_sent_not_the_last_row(self) -> None:
-        # A new question's reply row exists before its model call ends; a MORE answered
-        # meanwhile gets a later row. The reply sent after it is the one MORE continues.
+        # A reply's row is claimed before it is marked (the disclosure goes out in
+        # between); a MORE answered meanwhile gets a later row. The answer marked last is
+        # the one MORE continues.
         self.more(SID_2)
         part = BenjiSmsDelivery.objects.get(kind=BenjiSmsDeliveryKind.REMAINDER)
         BenjiSmsDelivery.objects.filter(pk=self.reply_row.pk).update(
@@ -948,6 +970,30 @@ class MoreTest(TurnTestBase):
         held = turn._held_remainder(self.binding)
 
         self.assertEqual(held.pk, self.reply_row.pk)
+
+    def test_a_more_sent_while_the_last_part_goes_out_gets_the_part_after_it(self) -> None:
+        # A double tap: the second MORE is answered while the first one's part is at
+        # Twilio. It must send the next part, not the same one again.
+        nested: list[str] = []
+
+        def second_more_during_send(**kwargs: Any) -> MagicMock:
+            if not nested:
+                nested.append("running")
+                self.fetch.return_value = MagicMock(direction="inbound", from_=PHONE, body="more")
+                nested.append(turn.run_turn(str(self.conversation.pk), SID_3).value)
+            return self._accept(**kwargs)
+
+        self.create.side_effect = second_more_during_send
+        self.fetch.return_value = MagicMock(direction="inbound", from_=PHONE, body="more")
+        with self.assertLogs(replies.logger, level="WARNING"):
+            self.assertEqual(self.run_turn(SID_2).get(), "continued")
+
+        self.assertEqual(nested[1], "continued")
+        # Calls are recorded as they start: the first MORE's send, then the nested one.
+        _, first_more_part, second_more_part = self.bodies_sent()
+        self.assertNotEqual(first_more_part, second_more_part)
+        parts = BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER).order_by("sent_at")
+        self.assertEqual([p.inbound_sid for p in parts], [SID_2, SID_3])
 
     def test_a_replayed_more_sends_nothing_more(self) -> None:
         self.more(SID_2)

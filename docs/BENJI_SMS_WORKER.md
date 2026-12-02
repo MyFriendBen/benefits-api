@@ -136,13 +136,17 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
 
 **The cap.** A reply over 450 characters (`REPLY_CAP`) goes out in part: cut at the last
 sentence end that fits and keeps at least half of it, else at a space, and never inside
-a link, an email address, a phone number or a navigator block (`benji_sms_split.py` says
-how a block is recognized; MFB-2443's SMS prompt fixes no layout). The part ends with
-the `benji.sms.more_line` text ("Reply MORE for the rest."), and the whole text, line
-included, fits the cap; protected details longer than the cap are sent whole past it.
+a link, an email address, a phone number or a navigator block that fits in a text
+(`benji_sms_split.py` says how a block is recognized; MFB-2443's SMS prompt fixes no
+layout). A block too long for any text is cut at a line or sentence end inside it, never
+inside a number or address. The part ends with the `benji.sms.more_line` text ("Reply
+MORE for the rest."), and the whole text, line included, fits the cap; only a single
+link too long for it is sent whole past it (up to 600 characters).
 The rest is held on the reply's delivery row (`remainder_text`), written with the
 `sent_at` mark. Each MORE sends the next part from a `remainder` row, which holds what
-is still left, so MORE chains to the end of the reply. Only the latest answer counts: a
+is still left, so MORE chains to the end of the reply. MOREs in one conversation are
+claimed one at a time under the binding's row lock, so a double tap sends two parts, not
+one part twice. Only the latest answer (by `sent_at`, the mark) counts: a
 new question's reply replaces whatever was held. The stored `AssistantMessage` is always
 the whole reply.
 

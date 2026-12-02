@@ -65,6 +65,11 @@ class SentenceBoundaryTest(TestCase):
         head, _ = split_reply(text, LIMIT)
         self.assertIn("$1,234.56 a year", head)
 
+    def test_initials_and_list_markers_end_no_sentence(self) -> None:
+        text = "Bring proof you have lived in the U.S. for five years, e.g. a lease, and an ID card. " + filler(80)
+        head, _ = split_reply(text, LIMIT)
+        self.assertEqual(head, "Bring proof you have lived in the U.S. for five years, e.g. a lease, and an ID card.")
+
 
 class VeryLongSentenceTest(TestCase):
     def test_a_sentence_longer_than_the_limit_is_cut_at_a_space(self) -> None:
@@ -145,10 +150,19 @@ class ContactDetailsTest(TestCase):
         self.assertEqual(head, filler(60) + ".")
         self.assertTrue(rest.startswith(sentence))
 
-    def test_a_long_sentence_with_a_phone_number_is_sent_whole_past_the_limit(self) -> None:
-        sentence = f"Call 720-944-3666 and {filler(120)}."
-        head, rest = split_reply(f"{sentence} Then the rest.", LIMIT)
-        self.assertEqual((head, rest), (sentence, "Then the rest."))
+    def test_a_sentence_with_a_number_too_long_to_fit_is_cut_at_a_space_not_in_the_number(self) -> None:
+        text = f"Call {filler(40)} at 720 944 3666 and {filler(120)}."
+        head, rest = split_reply(text, LIMIT)
+        self.assertLessEqual(len(head), LIMIT)
+        self.assertIn("720 944 3666", head)
+        self.assertEqual(words(head) + words(rest), words(text))
+
+    def test_two_numbers_on_consecutive_lines_are_two_numbers(self) -> None:
+        # A line break is never part of a number, so the cut between them stays open.
+        text = f"{filler(70)}\n+1 720 944 3666\n2. Apply at the county office {filler(60)}"
+        head, rest = split_reply(text, LIMIT)
+        self.assertTrue(head.endswith("+1 720 944 3666"), head)
+        self.assertTrue(rest.startswith("2. Apply"))
 
 
 class NavigatorBlockTest(TestCase):
@@ -187,16 +201,13 @@ class NavigatorBlockTest(TestCase):
         head, _ = split_reply(text, LIMIT)
         self.assertEqual(head, f"{filler(70)}. You can also get help.")
 
-    def test_a_block_at_the_start_longer_than_the_limit_is_sent_whole(self) -> None:
-        block = (
-            "Denver Department of Human Services, Food and Cash Assistance Division\n"
-            "(720) 944-3666\nfood.assistance.help@denvergov.org"
-        )
-        text = f"{block}\n{filler(60)}"
+    def test_a_block_longer_than_the_limit_is_cut_at_a_line_end_never_in_a_number(self) -> None:
+        # It cannot go whole in any text, so the cap wins; the details stay intact.
+        name = "Denver Department of Human Services, Food and Cash Assistance Division"
+        text = f"{name}\n(720) 944-3666\nfood.assistance.help@denvergov.org\n{filler(60)}"
         head, rest = split_reply(text, LIMIT)
-        self.assertEqual(head, block)
-        self.assertEqual(rest, filler(60))
-        self.assertLessEqual(len(head), OVERFLOW_LIMIT)
+        self.assertEqual(head, f"{name}\n(720) 944-3666")
+        self.assertTrue(rest.startswith("food.assistance.help@denvergov.org"))
 
     def test_two_navigators_can_go_in_different_texts(self) -> None:
         first = "Denver Human Services\n(720) 944-3666\nhelp@denvergov.org"
@@ -204,12 +215,38 @@ class NavigatorBlockTest(TestCase):
         head, rest = split_reply(f"{first}\n{second}", LIMIT)
         self.assertEqual((head, rest), (first, second))
 
-    def test_overflow_is_bounded(self) -> None:
-        # A block longer than OVERFLOW_LIMIT is cut at the limit after all.
-        block = "Denver Human Services" + "".join(f"\n(720) 944-{1000 + i}" for i in range(80))
-        self.assertGreater(len(block), OVERFLOW_LIMIT)
-        head, rest = split_reply(block, LIMIT)
-        self.assertLessEqual(len(head), LIMIT)
+    def test_a_name_line_that_fills_the_limit_alone_is_cut_from_its_number(self) -> None:
+        # Name and number cannot share one text, so the cap wins at the line end; the
+        # number itself is never cut, and arrives whole in the next text.
+        name = "N" * LIMIT
+        head, rest = split_reply(f"{name}\n(720) 944-3666\n{filler(40)}", LIMIT)
+        self.assertEqual(head, name)
+        self.assertTrue(rest.startswith("(720) 944-3666"))
+
+    def test_a_list_of_organizations_is_cut_between_them_and_every_part_fits(self) -> None:
+        # One line each, name and details together: by shape they run into one block,
+        # far longer than a text. Every part fits and ends on a whole line.
+        lines = [f"Org {i}: (303) 555-{1000 + i}, org{i}@example.org" for i in range(30)]
+        rest = "\n".join(lines)
+        limit = 424
+        while rest:
+            head, rest = split_reply(rest, limit)
+            self.assertLessEqual(len(head), limit)
+            self.assertTrue(head.endswith(".org"), head[-30:])
+            self.assertTrue(not rest or rest.startswith("Org "), rest[:30])
+
+    def test_a_short_answer_before_a_long_list_does_not_go_out_alone(self) -> None:
+        navigators = "\n".join(
+            f"Call Org {i} at (720) 944-{3600 + i} or email help{i}@denvergov.org." for i in range(8)
+        )
+        head, _ = split_reply(f"Yes, you may qualify. {navigators}", 424)
+        self.assertGreater(len(head), 424 // 2)
+        self.assertLessEqual(len(head), 424)
+
+    def test_one_long_link_past_overflow_limit_is_cut_at_the_limit(self) -> None:
+        link = "https://example.org/" + "a" * OVERFLOW_LIMIT
+        head, rest = split_reply(f"{link} and more.", LIMIT)
+        self.assertEqual(len(head), LIMIT)
         self.assertTrue(rest)
 
 
@@ -252,3 +289,40 @@ class ChainedMoreTest(TestCase):
                 self.assertTrue(
                     any(re.search(r"Denver Human Services\n\(720\) 944-3666\nhelp@denvergov\.org", p) for p in parts)
                 )
+
+
+class RandomRepliesTest(TestCase):
+    """Replies built at random from the pieces Benji writes: nothing is lost, no part
+    runs over the limit unless one link is too long to fit, no cut splits a number."""
+
+    PIECES = [
+        "SNAP helps with groceries.",
+        "You may qualify for WIC, which helps with food for children under five and pregnant women.",
+        "Apply at https://peak.colorado.gov/apply.",
+        "Visit www.benefits.gov/benefit/361 to learn more.",
+        "Call Denver Human Services at (720) 944-3666 or email help@denvergov.org.",
+        "Denver Human Services\n(720) 944-3666\nhelp@denvergov.org",
+        "For help applying, call:\n303-555-0100",
+        "1. Gather your pay stubs.\n2. Bring an ID.",
+        "The benefit is about $1,234.56 a year, paid on 12/01 to ZIP 80014-1234.",
+        "Bring proof you live in the U.S., e.g. a lease.",
+        " ".join(["word"] * 120),
+        "Questions?",
+    ]
+
+    def test_random_replies(self) -> None:
+        import random
+
+        rng = random.Random(2646)
+        for _ in range(500):
+            text = rng.choice([" ", "\n"]).join(rng.choice(self.PIECES) for _ in range(rng.randint(2, 12)))
+            limit = rng.choice([160, 300, 424])
+            rest = text.strip()
+            parts = []
+            while rest:
+                head, rest = split_reply(rest, limit)
+                parts.append(head)
+                self.assertLessEqual(len(head), limit, head)
+            self.assertEqual(words(" ".join(parts)), words(text))
+            for detail in re.findall(r"\(\d{3}\) \d{3}-\d{4}|\d{3}-\d{3}-\d{4}|\S+@\S+\.org|https://\S+", text):
+                self.assertTrue(any(detail in part for part in parts), detail)

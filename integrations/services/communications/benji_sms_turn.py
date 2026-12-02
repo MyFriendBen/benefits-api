@@ -26,7 +26,9 @@ fits the cap. The rest is held on the reply's delivery row (`remainder_text`). T
 person's MORE, in their language or English, sends the next part the same way, from a
 REMAINDER row that holds what is still left, so MORE can be chained to the end. MORE
 continues the latest answer sent in the conversation: a new question's reply replaces
-whatever was held. MORE with nothing held is an ordinary text for the model.
+whatever was held. MORE with nothing held is an ordinary text for the model. MOREs in
+one conversation are claimed one at a time under the binding's row lock, so a double tap
+sends two parts, not the same part twice.
 
 THE DISCLOSURE goes out once per conversation (`benji_sms_delivery_one_disclosure_per_
 binding`; a conversation has one binding for good), before the first reply. It is
@@ -231,9 +233,11 @@ def _run_held(binding: BenjiSmsBinding, conversation_id: str, message_sid: str) 
 
     inbound = _read(message_sid)
     locale = binding.conversation.locale
-    held = _held_remainder(binding)
-    if held is not None and _is_more(inbound.body, locale):
-        return _send_more(held, binding, inbound, message_sid, locale)
+    if _held_remainder(binding) is not None and _is_more(inbound.body, locale):
+        continued = _send_more(binding, inbound, message_sid, locale)
+        if continued is not None:
+            return continued
+        # Another MORE took the last part meanwhile: this one is an ordinary text.
 
     reply = _post_message(binding.conversation, inbound, message_sid)
     if reply is None:
@@ -285,8 +289,9 @@ def _held_remainder(binding: BenjiSmsBinding) -> Optional[BenjiSmsDelivery]:
 
     Only answers that are out, or may be: the person cannot ask for the rest of a reply
     that never left. A newer reply with nothing held means there is nothing to continue.
-    Latest by `sent_at`, not by row: a reply's row is created before its model call ends,
-    so a part sent on MORE meanwhile can have a later row and an earlier send.
+    Latest by `sent_at` (the mark), not by row: a reply's row is claimed before it is
+    marked, with the disclosure's send in between, so a part sent on MORE meanwhile can
+    have a later row and an earlier mark.
     """
     latest = (
         BenjiSmsDelivery.objects.filter(binding=binding, kind__in=_ANSWER_KINDS, sent_at__isnull=False)
@@ -448,24 +453,58 @@ def _send_reply(
 
 
 def _send_more(
-    held: BenjiSmsDelivery, binding: BenjiSmsBinding, inbound: InboundMessage, message_sid: str, locale: Optional[str]
-) -> TurnOutcome:
+    binding: BenjiSmsBinding, inbound: InboundMessage, message_sid: str, locale: Optional[str]
+) -> Optional[TurnOutcome]:
     """Answer MORE with the next part of the held reply, capped like the reply was. Its
-    row holds what is left after it, for the next MORE."""
-    text, rest = _cap(held.remainder_text, locale)
+    row holds what is left after it, for the next MORE. Returns None when nothing is held
+    any more: another MORE took the last part while this one was read."""
     callback = status_callback_url()
-    claimed = _claim_marked(
-        binding,
-        BenjiSmsDeliveryKind.REMAINDER,
-        message_sid,
-        BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER, inbound_sid=message_sid),
-        message_id=held.message_id,
-        remainder_text=rest,
-    )
-    if isinstance(claimed, TurnOutcome):
+    claimed = _claim_next_part(binding, message_sid, locale)
+    if claimed is None or isinstance(claimed, TurnOutcome):
         return claimed
-    outcome = _deliver(claimed.pk, inbound, text, binding, callback, _drop_attempt)
+    row, text = claimed
+    outcome = _deliver(row.pk, inbound, text, binding, callback, _drop_attempt)
     return TurnOutcome.CONTINUED if outcome is TurnOutcome.SENT else outcome
+
+
+def _claim_next_part(
+    binding: BenjiSmsBinding, message_sid: str, locale: Optional[str]
+) -> Union[None, TurnOutcome, tuple[BenjiSmsDelivery, str]]:
+    """Claim the next part of the held reply for this MORE: its row, created marked, and
+    its text. None when nothing is held; a TurnOutcome when not to send.
+
+    ONE MORE AT A TIME per conversation. Two texts of MORE (a double tap) are two
+    inbounds, so the per-inbound lock does not serialize them, and both would read the
+    same held part. The binding's row lock does: the second reads what the first left,
+    and sends the part after it.
+    """
+    stopped = _stopped(binding)
+    if stopped is not None:
+        return stopped
+    with transaction.atomic():
+        list(BenjiSmsBinding.objects.select_for_update().filter(pk=binding.pk).values_list("pk", flat=True))
+        held = _held_remainder(binding)
+        if held is None:
+            return None
+        text, rest = _cap(held.remainder_text, locale)
+        try:
+            # Its own savepoint, so a refused insert leaves the transaction usable.
+            with transaction.atomic():
+                row = BenjiSmsDelivery.objects.create(
+                    kind=BenjiSmsDeliveryKind.REMAINDER,
+                    message_id=held.message_id,
+                    binding=binding,
+                    inbound_sid=message_sid,
+                    remainder_text=rest,
+                    sent_at=timezone.now(),
+                )
+        except IntegrityError:
+            # Runs on one inbound are serialized, and this one found no part out, so
+            # only a broken row gets here: re-raise unless it is the race after all.
+            if BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER, inbound_sid=message_sid).exists():
+                return TurnOutcome.ALREADY_SENT
+            raise
+    return row, text
 
 
 def _disclose_once(
@@ -484,7 +523,7 @@ def _disclose_once(
         return None
     text = reply_text(DISCLOSURE, locale)
     callback = status_callback_url()
-    claimed = _claim_marked(binding, BenjiSmsDeliveryKind.DISCLOSURE, message_sid, disclosures)
+    claimed = _claim_disclosure(binding, message_sid, disclosures)
     if claimed is TurnOutcome.ALREADY_SENT:
         # Another text's run claimed it first.
         return None
@@ -494,32 +533,36 @@ def _disclose_once(
     return None if outcome is TurnOutcome.SENT else outcome
 
 
-def _claim_marked(
-    binding: BenjiSmsBinding,
-    kind: BenjiSmsDeliveryKind,
-    message_sid: str,
-    existing: Any,
-    **fields: Any,
+def _claim_disclosure(
+    binding: BenjiSmsBinding, message_sid: str, existing: Any
 ) -> Union[BenjiSmsDelivery, TurnOutcome]:
-    """Create a text's row already marked as possibly sent, and commit, for a text whose
-    row nothing needs before the send (the disclosure, a remainder). Returns why not to
-    send instead: a binding that may no longer be answered, or ALREADY_SENT when
-    `existing`, the rows a unique constraint allows only one of, already has one."""
+    """Create the conversation's disclosure row already marked as possibly sent, and
+    commit. Returns why not to send instead: a binding that may no longer be answered,
+    or ALREADY_SENT when `existing` (the conversation's disclosure rows) has one, claimed
+    by another text's run."""
     # Last look before anything leaves: a STOP may have landed since the run began.
     stopped = _stopped(binding)
     if stopped is not None:
         return stopped
-    try:
-        # Its own savepoint, so losing the race leaves the connection usable.
-        with transaction.atomic():
-            return BenjiSmsDelivery.objects.create(
-                kind=kind, binding=binding, inbound_sid=message_sid, sent_at=timezone.now(), **fields
-            )
-    except IntegrityError:
-        if existing.exists():
-            return TurnOutcome.ALREADY_SENT
-        # Not the race: a broken row (a check constraint), which no retry fixes.
-        raise
+    for attempt in range(2):
+        try:
+            # Its own savepoint, so losing the race leaves the connection usable.
+            with transaction.atomic():
+                return BenjiSmsDelivery.objects.create(
+                    kind=BenjiSmsDeliveryKind.DISCLOSURE,
+                    binding=binding,
+                    inbound_sid=message_sid,
+                    sent_at=timezone.now(),
+                )
+        except IntegrityError:
+            if existing.exists():
+                return TurnOutcome.ALREADY_SENT
+            # Either the row that won was deleted since (its send failed with nothing
+            # out), so try once more, or a broken row (a check constraint), which the
+            # second try raises.
+            if attempt:
+                raise
+    raise AssertionError("unreachable")
 
 
 def _deliver(
@@ -593,8 +636,8 @@ def _clear_attempt(delivery_pk: int) -> None:
 
 
 def _drop_attempt(delivery_pk: int) -> None:
-    """Delete a row created marked (`_claim_marked`) whose text did not leave, so a retry
-    can claim and send it afresh."""
+    """Delete a row created marked (the disclosure's, a remainder's) whose text did not
+    leave, so a retry can claim and send it afresh."""
     try:
         BenjiSmsDelivery.objects.filter(pk=delivery_pk, outbound_sid__isnull=True).delete()
     except Exception as exc:
@@ -609,9 +652,10 @@ def _drop_attempt(delivery_pk: int) -> None:
 def _record_sid(delivery_pk: int, outbound_sid: str) -> None:
     """Store the SID Twilio returned. The mark is already committed, so a failure here
     cannot lead to a second send; it only leaves the row without the SID the status
-    callback looks it up by."""
+    callback looks it up by. `sent_at` keeps the mark's time, when the text was
+    committed to go: `_held_remainder` orders answers by it."""
     try:
-        BenjiSmsDelivery.objects.filter(pk=delivery_pk).update(outbound_sid=outbound_sid, sent_at=timezone.now())
+        BenjiSmsDelivery.objects.filter(pk=delivery_pk).update(outbound_sid=outbound_sid)
     except BaseException as exc:
         # Class only: the text can quote the SID, which resolves to the number at Twilio.
         logger.error(
