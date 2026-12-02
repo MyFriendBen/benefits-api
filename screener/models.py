@@ -2204,6 +2204,16 @@ class BenjiSmsDelivery(models.Model):
                 condition=models.Q(kind=BenjiSmsDeliveryKind.REMAINDER),
                 name="benji_sms_delivery_one_row_per_part",
             ),
+            # Part numbers only where they mean something: a later part is 2 or more, never
+            # NULL (a CHECK passes on NULL, and NULLs would slip past the unique constraint
+            # above); a reply is part 1, or NULL if it was claimed before parts existed.
+            models.CheckConstraint(
+                check=(
+                    (~models.Q(kind=BenjiSmsDeliveryKind.REMAINDER) | models.Q(part__isnull=False, part__gte=2))
+                    & (~models.Q(kind=BenjiSmsDeliveryKind.REPLY) | models.Q(part__isnull=True) | models.Q(part=1))
+                ),
+                name="benji_sms_delivery_part_valid",
+            ),
             # The AI disclosure goes out once per conversation (MFB-2646). A conversation
             # has one binding for good, so once per binding is once per conversation, and
             # two first texts answered at once cannot both send it.

@@ -999,6 +999,20 @@ class LongReplyTest(TurnTestBase):
                 part=2,
             )
 
+    def test_a_later_part_must_have_a_part_number(self) -> None:
+        # NULLs would slip past the per-part unique constraint, so the database refuses them.
+        self.run_turn()
+        reply = self.reply_rows()[0]
+        for part in (None, 1):
+            with self.subTest(part=part), self.assertRaises(IntegrityError), transaction.atomic():
+                BenjiSmsDelivery.objects.create(
+                    kind=BenjiSmsDeliveryKind.REMAINDER,
+                    message_id=reply.message_id,
+                    binding=self.binding,
+                    inbound_sid="SM" + "f1" * 16,
+                    part=part,
+                )
+
     def test_a_reply_waits_for_another_reply_in_the_conversation_to_finish_sending(self) -> None:
         # Another reply's texts are going out (its run holds the lock from another
         # connection). This one is not marked until they are done, so the two never

@@ -131,8 +131,10 @@ CONTEXT_UNREADABLE = "context_unreadable"
 _TURN_LOCK_NAMESPACE = b"benji_sms_turn:"
 # Namespace for the per-conversation answer lock (`_one_answer_at_a_time`).
 _ANSWER_LOCK_NAMESPACE = b"benji_sms_answer:"
-# How long a reply waits for another in the same conversation to finish sending. Usually
-# a second or two; past it, the job's retry tries again.
+# How long a reply waits for another in the same conversation to finish sending: the
+# disclosure and up to MAX_PARTS texts, usually a second or two. Past it, the job's retry
+# tries again; a reply that waits out both attempts (Twilio slow for a while) stays
+# claimed and unsent, which MFB-2648's retry of stored-but-unsent replies picks up.
 ANSWER_LOCK_WAIT_SECONDS = 12
 # Postgres's lock_not_available: the wait ran out.
 LOCK_NOT_AVAILABLE = "55P03"
@@ -317,13 +319,15 @@ def _stopped(binding: BenjiSmsBinding) -> Optional[TurnOutcome]:
     return None
 
 
-def _parts(text: str) -> list[str]:
+def _parts(text: str, warn: bool = False) -> list[str]:
     """The texts a reply goes out in: at most REPLY_CAP characters each, MAX_PARTS at
-    most."""
+    most. `warn` logs a reply cut short; only the first send of a reply asks, so a rerun
+    does not log it again."""
     parts = split_all(text, REPLY_CAP)
     if len(parts) > MAX_PARTS:
-        # Counts only: the text is the reply's.
-        logger.warning("Benji SMS turn: a reply needs %d texts; sending the first %d.", len(parts), MAX_PARTS)
+        if warn:
+            # Counts only: the text is the reply's.
+            logger.warning("Benji SMS turn: a reply needs %d texts; sending the first %d.", len(parts), MAX_PARTS)
         parts = parts[:MAX_PARTS]
     return parts
 
@@ -450,7 +454,7 @@ def _send_reply(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, inbound: I
     """
     # Everything but the requests themselves is worked out before the mark, so a failure
     # here leaves the reply unsent.
-    parts = _parts(delivery.message.text)
+    parts = _parts(delivery.message.text, warn=True)
     callback = status_callback_url()
 
     marked = _mark_attempt(delivery, binding)
