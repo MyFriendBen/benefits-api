@@ -100,7 +100,7 @@ class UnsentRetryTest(TurnTestBase):
     def test_the_window_edges(self) -> None:
         self.refused_by_the_gates()
         conversation = str(self.conversation.pk)
-        for minutes, owed in [(9.9, False), (10.1, True), (59.9, True), (60.1, False)]:
+        for minutes, owed in [(11.9, False), (12.1, True), (59.9, True), (60.1, False)]:
             with self.subTest(minutes=minutes):
                 self.age(minutes)
                 self.assertEqual(unsent.unsent_inbounds(), [(conversation, SID)] if owed else [])

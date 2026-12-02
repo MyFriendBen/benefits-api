@@ -399,8 +399,9 @@ def benji_sms_apology(conversation_id: str, message_sid: str) -> str:
 
     Queued only by the turn's dead letter. At most once per inbound: the apology is the
     inbound's one fixed reply (`claim_fixed`), and once it is claimed the turn treats the
-    inbound as answered. A failed send is logged, not retried; reading the inbound's
-    `From` at Twilio is retried like any Twilio call.
+    inbound as answered. A Twilio refusal worth another attempt (429, 5xx, never
+    reached), a failed read of the inbound's `From`, and another run holding the inbound
+    are retried; a refusal for good or by a gate is logged and not retried.
     """
     from integrations.services.communications.benji_sms_turn import apologize
 

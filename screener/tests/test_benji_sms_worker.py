@@ -776,9 +776,12 @@ class TestWhatAFailedTurnQueues(TestCase):
         with (
             mock.patch.object(benji_sms_turn_module, "run_turn", return_value=mock.Mock(value="sent")),
             mock.patch.object(tasks, "enqueue_apology") as apology,
+            mock.patch.object(tasks, "enqueue_redaction") as redaction,
         ):
             benji_sms_turn.delay(str(uuid.uuid4()), SID)
         apology.assert_not_called()
+        # The turn queues its own redaction when it finishes; run_turn is stubbed here.
+        redaction.assert_not_called()
 
     def test_failing_to_queue_them_is_logged_and_the_dead_letter_still_written(self) -> None:
         conversation = str(uuid.uuid4())
@@ -797,10 +800,12 @@ class TestWhatAFailedTurnQueues(TestCase):
     def test_a_malformed_payload_queues_nothing(self) -> None:
         with (
             mock.patch.object(tasks, "enqueue_apology") as apology,
+            mock.patch.object(tasks, "enqueue_redaction") as redaction,
             self.assertLogs(TASKS_LOGGER, level="ERROR"),
         ):
             benji_sms_turn.delay("not-a-uuid", SID)
         apology.assert_not_called()
+        redaction.assert_not_called()
 
     def test_the_enqueue_helpers_take_ids_only(self) -> None:
         for call in (

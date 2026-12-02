@@ -38,10 +38,12 @@ from .benji_sms_turn import _parts
 
 logger = logging.getLogger(__name__)
 
-# Past the longest a turn's job can still be at work on its reply: two attempts of up to
-# 125 s, the retry's wait, and one redelivery after the broker's 300 s visibility timeout
-# (screener/tasks.py). Anything claimed and unsent for longer is not being worked on.
-RETRY_AFTER = timedelta(minutes=10)
+# Past the longest a turn's job is likely still at work on its reply (screener/tasks.py):
+# two attempts of up to 125 s and the retry's wait (up to 45 s), a redelivery after the
+# broker's 300 s visibility timeout, and the redelivered run with a wait for a free child,
+# about 680 s in all. A rerun queued sooner is still safe (the per-inbound lock and the
+# send marks absorb it); this keeps it from being routine.
+RETRY_AFTER = timedelta(minutes=12)
 # An answer that arrives more than an hour after the question no longer reads as one.
 RETRY_WINDOW = timedelta(hours=1)
 
@@ -64,23 +66,28 @@ def unsent_inbounds(now: Optional[datetime] = None) -> list[tuple[str, str]]:
         .select_related("message", "binding")
         .order_by("created_at")
     )
+    replies = list(replies)
+    # Every later part of every reply in the window, in one query.
+    later: dict[str, dict[int, Optional[str]]] = {}
+    for inbound_sid, part, outbound_sid in BenjiSmsDelivery.objects.filter(
+        kind=BenjiSmsDeliveryKind.REMAINDER, inbound_sid__in=[reply.inbound_sid for reply in replies]
+    ).values_list("inbound_sid", "part", "outbound_sid"):
+        later.setdefault(inbound_sid, {})[part] = outbound_sid
     owed = []
     for reply in replies:
         if reply.outbound_sid is None and reply.sent_at is None:
             owed.append(reply)
-        elif reply.outbound_sid and reply.part is not None and _later_parts_owed(reply):
+        elif (
+            reply.outbound_sid and reply.part is not None and _later_parts_owed(reply, later.get(reply.inbound_sid, {}))
+        ):
             owed.append(reply)
     return [(str(reply.binding.conversation_id), reply.inbound_sid) for reply in owed]
 
 
-def _later_parts_owed(reply: BenjiSmsDelivery) -> bool:
-    """Whether a reply whose first text is out still has a later part to send. A part
-    that may have gone out (marked, no SID) ends the reply there, as in the turn."""
-    sids = dict(
-        BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER, inbound_sid=reply.inbound_sid).values_list(
-            "part", "outbound_sid"
-        )
-    )
+def _later_parts_owed(reply: BenjiSmsDelivery, sids: dict[int, Optional[str]]) -> bool:
+    """Whether a reply whose first text is out still has a later part to send, given its
+    later parts' SIDs by part number. A part that may have gone out (marked, no SID) ends
+    the reply there, as in the turn."""
     for number in range(2, len(_parts(reply.message.text)) + 1):
         if number not in sids:
             return True

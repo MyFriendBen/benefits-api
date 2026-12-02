@@ -256,7 +256,7 @@ Scheduler, queues the turn again for each reply that is:
 - out, with later parts of a long reply still owed and none that may be out;
 
 and whose binding is active, whose inbound got no apology, and which was claimed between
-10 minutes (`RETRY_AFTER`: past the longest its own job can still be at work) and one hour
+12 minutes (`RETRY_AFTER`: past the longest its own job is likely still at work) and one hour
 (`RETRY_WINDOW`: later than that it no longer reads as an answer) ago. The rerun replays
 the stored exchange from ai-service by `client_message_id`, so no second completion is
 paid for, and sends what is owed under the turn's at-most-once rules. Inside the window an
