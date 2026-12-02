@@ -418,10 +418,14 @@ def apologize(conversation_id: str, message_sid: str) -> TurnOutcome:
     is `benji_sms_unsent`'s to finish), when the binding may no longer be answered, or
     when the inbound already has its fixed reply. Once claimed, the apology ends the
     inbound: no later run sends its reply (`_run_held`). That holds when Twilio refuses it
-    for good or a gate refuses it (logged): whatever stopped the apology would stop the
-    reply too, and retrying the reply would only fail again. A refusal worth another
-    attempt (Twilio 429 or 5xx, or never reached) lets the claim go and is retried by the
-    job; if that fails too, the stored reply stays open to the unsent retry.
+    for good (logged): whatever stopped the apology would stop the reply too, and retrying
+    the reply would only fail again. A refusal worth another attempt (Twilio 429 or 5xx,
+    or never reached) lets the claim go and is retried by the job, and so does finding
+    another run of the turn holding the inbound; if that fails too, the stored reply stays
+    open to the unsent retry. A gate refusal (the channel switched off) lets the claim go
+    and is not retried; the unsent retry sends the stored reply once the channel is back.
+    The binding is checked again as the apology is claimed, under its lock, so a STOP that
+    lands meanwhile is never answered with "sorry".
     """
     outcome = _apologize(conversation_id, message_sid)
     logger.info("Benji SMS apology: outcome=%s conversation=%s", outcome.value, conversation_id)
@@ -441,7 +445,9 @@ def _apologize(conversation_id: str, message_sid: str) -> TurnOutcome:
     # retry) and the apology never both answer the text.
     with _one_run_per_inbound(message_sid) as held:
         if not held:
-            return TurnOutcome.IN_PROGRESS
+            # A rerun of the turn holds the text (a replayed webhook, the unsent retry).
+            # It may stop without answering (`no_text`), so look again shortly.
+            raise TransientTurnError("Another run of this inbound holds it.")
         stopped = _stopped(binding)
         if stopped is not None:
             return stopped
@@ -459,6 +465,8 @@ def _apologize(conversation_id: str, message_sid: str) -> TurnOutcome:
         inbound = _read(message_sid)
         body = reply_text(APOLOGY, binding.conversation.locale, results_link=_results_link(binding))
         sent = _send_fixed_in_turn(binding, inbound, message_sid, body, "apology", last_word=True)
+        if isinstance(sent, TurnOutcome):
+            return sent
         return TurnOutcome.APOLOGIZED if sent else TurnOutcome.REFUSED
 
 
@@ -481,7 +489,7 @@ def _send_fixed_in_turn(
     body: str,
     label: str,
     last_word: bool = False,
-) -> bool:
+) -> Union[bool, TurnOutcome]:
     """Send a fixed reply under the conversation's answer lock, so it does not land
     between the texts of another reply. If the wait runs out it is sent anyway: it is the
     last word on this inbound, and a retry would not improve it. Returns whether it went
@@ -501,18 +509,34 @@ def _send_fixed(
     body: str,
     label: str,
     last_word: bool = False,
-) -> bool:
+) -> Union[bool, TurnOutcome]:
     """Send a fixed reply, at most once per inbound (`claim_fixed`). Returns whether it
     went out or may have; a claim already taken means another run sent it. Only a failure
     before any request (a missing Twilio setting) is raised, and with `last_word` a
     refusal worth another attempt.
 
+    With `last_word` the claim is the last look: under the binding's lock, so a STOP
+    committing now is seen rather than overtaken, and the binding is checked again (the
+    Twilio read and the answer lock came after the first check). Returns why not to send
+    instead, if it may no longer be answered. The STOP confirmation skips this: it is the
+    one send a revoked number gets.
+
     A failed send is logged. For the STOP confirmation it lets the claim go and is not
     retried: the number is already revoked, and the revocation is what matters. With
-    `last_word` (the apology), a refusal for good or by a gate keeps the claim, so the
+    `last_word` (the apology), a Twilio refusal for good keeps the claim, so the
     inbound stays ended (`_run_held`) rather than open to a reply that would fail the same
-    way; a refusal worth another attempt lets it go and raises for the job's retry."""
-    delivery = BenjiSmsDelivery.objects.claim_fixed(message_sid, binding)
+    way; a refusal worth another attempt lets it go and raises for the job's retry. A
+    gate refusal lets it go too: the channel was switched off, and the stored reply should
+    stay open to the unsent retry once it is back on."""
+    if last_word:
+        with transaction.atomic():
+            _lock_binding(binding)
+            stopped = _stopped(binding)
+            if stopped is not None:
+                return stopped
+            delivery = BenjiSmsDelivery.objects.claim_fixed(message_sid, binding)
+    else:
+        delivery = BenjiSmsDelivery.objects.claim_fixed(message_sid, binding)
     if delivery is None:
         return True
     try:
@@ -539,8 +563,7 @@ def _send_fixed(
         raise
     if outbound_sid is None:
         # A gate refused (it logged why): nothing left.
-        if not last_word:
-            delivery.delete()
+        delivery.delete()
         return False
     BenjiSmsDelivery.objects.filter(pk=delivery.pk).update(outbound_sid=outbound_sid, sent_at=timezone.now())
     return True

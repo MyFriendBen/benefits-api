@@ -19,6 +19,7 @@ Celery runs eagerly (pytest.ini), so retries and dead letters happen inside the 
 """
 
 import uuid
+from contextlib import contextmanager
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -1483,16 +1484,67 @@ class ApologyTest(TurnTestBase):
         (reply,) = self.reply_rows()
         self.assertIsNone(reply.sent_at)
 
-    def test_an_apology_a_gate_refuses_still_ends_the_inbound(self) -> None:
-        # Twilio refuses the reply for good; then the flag goes off, and the gate refuses
-        # the apology (send_screen_sms returns None).
+    def test_an_apology_a_gate_refuses_leaves_the_reply_retryable(self) -> None:
+        # Twilio refuses the reply for good; then the channel is switched off, and the gate
+        # refuses the apology (send_screen_sms returns None). Once the channel is back, the
+        # unsent retry sends the stored reply.
         refused = benji_sms.BenjiSmsSendError(400, 21612)
         with patch.object(turn, "send_screen_sms", side_effect=[refused, None]):
             self.fail_turn()
 
-        (apology,) = self.fixed_rows()
-        self.assertIsNone(apology.outbound_sid)
-        self.assertEqual(self.run_turn().get(), "fixed_reply")
+        self.assertEqual(self.fixed_rows(), [])
+        (reply,) = self.reply_rows()
+        self.assertIsNone(reply.sent_at)
+
+    def test_a_stop_landing_before_the_apology_is_claimed_gets_no_apology(self) -> None:
+        # The check before the Twilio read passes; the STOP commits during the read.
+        from screener.tasks import benji_sms_apology
+
+        self.fail_reply_send_once()
+        with patch.object(turn, "apologize"), self.assertLogs(TASKS_LOGGER, level="ERROR"):
+            self.run_turn()
+        real_read = turn._read
+
+        def stop_during_read(sid: str) -> Any:
+            self.phone.revoke()
+            return real_read(sid)
+
+        with patch.object(turn, "_read", side_effect=stop_during_read):
+            # Revoking closes the binding, which `_stopped` sees first.
+            self.assertEqual(benji_sms_apology.delay(str(self.conversation.pk), SID).get(), "ended")
+
+        self.assertEqual(self.bodies_sent(), [REPLY])
+        self.assertEqual(self.fixed_rows(), [])
+
+    def test_an_apology_that_finds_a_rerun_holding_the_inbound_tries_again(self) -> None:
+        from django.db import connection
+
+        from screener.tasks import benji_sms_apology
+
+        self.fail_reply_send_once()
+        with patch.object(turn, "apologize"), self.assertLogs(TASKS_LOGGER, level="ERROR"):
+            self.run_turn()
+        other = connection.get_new_connection(connection.get_connection_params())
+        self.addCleanup(other.close)
+        with other.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_lock(%s)", [_lock_key(SID)])
+        calls = {"n": 0}
+        real = turn._one_run_per_inbound
+
+        @contextmanager
+        def held_once(sid: str) -> Any:
+            calls["n"] += 1
+            if calls["n"] == 2:
+                with other.cursor() as cursor:
+                    cursor.execute("SELECT pg_advisory_unlock(%s)", [_lock_key(SID)])
+            with real(sid) as held:
+                yield held
+
+        with patch.object(turn, "_one_run_per_inbound", side_effect=held_once):
+            self.assertEqual(benji_sms_apology.delay(str(self.conversation.pk), SID).get(), "apologized")
+
+        self.assertEqual(calls["n"], 2)
+        self.assertEqual(self.bodies_sent()[-1], apology_text(self.screen))
 
     def test_an_apology_whose_outcome_is_unknown_is_never_resent(self) -> None:
         from screener.tasks import benji_sms_apology

@@ -236,12 +236,16 @@ the unsent retry) finds it and stops (`outcome=fixed_reply`), without asking ai-
 again. The reply ai-service stored stays stored, unsent. The person never gets "sorry"
 followed by the answer. Like the STOP confirmation it takes the answer lock but goes
 anyway if the wait runs out. A refusal is logged (`Benji SMS turn: apology not sent:
-...`, at ERROR, or WARNING for an opted-out number). A refusal for good, or by a gate,
-still ends the inbound: whatever stopped the apology would stop the reply, and retrying
-the reply would only fail again. A Twilio 429, 5xx or no connection lets the claim go and
-is retried by the job; if the retry fails too, the job is dead-lettered and the stored
-reply stays open to the unsent retry. An unknown outcome keeps the claim and is never
-resent. Reading the inbound's `From` at Twilio is retried the same way. Each apology job logs one `Benji SMS apology:
+...`, at ERROR, or WARNING for an opted-out number). A Twilio refusal for good still
+ends the inbound: whatever stopped the apology would stop the reply, and retrying the
+reply would only fail again. A Twilio 429, 5xx or no connection lets the claim go and is
+retried by the job, as is finding another run of the turn holding the inbound; if the
+retry fails too, the job is dead-lettered and the stored reply stays open to the unsent
+retry. A gate refusal (the kill switch or the flag off) lets the claim go and is not
+retried: the unsent retry sends the stored reply once the channel is back. An unknown
+outcome keeps the claim and is never resent. Reading the inbound's `From` at Twilio is
+retried the same way. The binding is checked again as the apology is claimed, under the
+binding's lock, so a STOP that lands while the apology waits is never answered with it. Each apology job logs one `Benji SMS apology:
 outcome=... conversation=...` line at INFO.
 
 **The unsent retry.** A reply stored with no outbound SID is retryable, never lost.
