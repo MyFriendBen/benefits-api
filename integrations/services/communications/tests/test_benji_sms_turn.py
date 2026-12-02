@@ -584,6 +584,28 @@ class RevocationTest(TurnTestBase):
         self.phone.refresh_from_db()
         self.assertIsNotNone(self.phone.revoked_at)
 
+    def test_a_replayed_turn_does_not_revoke_again_after_a_start(self) -> None:
+        BenjiSmsInboundReceipt.objects.arrive(self.phone, SID)
+        BenjiSmsInboundReceipt.objects.record(
+            self.phone, SID, BenjiSmsOutcome.QUEUED.value, conversation_id=self.conversation.pk
+        )
+        self.run_turn()
+        start_sid = "SM" + "f8" * 16
+        later = BenjiSmsInboundReceipt.objects.arrive(self.phone, start_sid)
+        self.phone.clear_revocation(inbound_sid=start_sid, arrival=later)
+        self.binding.refresh_from_db()
+        self.assertEqual(self.binding.status, AssistantConversationStatus.ACTIVE)
+
+        # A duplicate run of the revoking text, after the START: ai-service replays its intents.
+        self.create.reset_mock()
+        self.assertEqual(self.run_turn().get(), "revoked")
+
+        self.phone.refresh_from_db()
+        self.binding.refresh_from_db()
+        self.assertIsNone(self.phone.revoked_at)
+        self.assertEqual(self.binding.status, AssistantConversationStatus.ACTIVE)
+        self.create.assert_not_called()
+
     def test_a_start_sent_after_the_revocation_still_clears_it(self) -> None:
         BenjiSmsInboundReceipt.objects.arrive(self.phone, SID)
         BenjiSmsInboundReceipt.objects.record(

@@ -1573,7 +1573,11 @@ class BenjiSmsPhone(models.Model):
         now = now or timezone.now()
         with transaction.atomic():
             phone = BenjiSmsPhone.objects.select_for_update().get(pk=self.pk)
-            if turn_sid is None and BenjiSmsInboundReceipt.objects.seen(inbound_sid) is not None:
+            decided = BenjiSmsInboundReceipt.objects.seen(turn_sid if turn_sid is not None else inbound_sid)
+            # A turn's own receipt says `queued` until this runs; any other decision on it
+            # (`stopped`, from a first run) makes this a replay: it must not revoke again
+            # after a START that came in between.
+            if decided is not None and not (turn_sid is not None and decided.outcome == BenjiSmsOutcome.QUEUED.value):
                 applied = False
             else:
                 # Locked, so an expiry committed by a concurrent text is seen, not overwritten.
