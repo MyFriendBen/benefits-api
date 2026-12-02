@@ -8,28 +8,27 @@ queued it with two ids: the conversation and the inbound MessageSid.
 IN ORDER
 1. Load the conversation and its binding. Stop if the binding has ended, the phone was
    revoked, or the channel was switched off since the text was queued.
-2. Stop if this inbound already has an answer out: a replayed or redelivered job.
+2. If this inbound's reply is already out (a replayed or redelivered job), send any of
+   its later parts still owed, and stop.
 3. Read the text and its `From` back from Twilio (`read_inbound`). Neither is in the
    job payload, and neither is written to our database by this module.
-4. MORE, with part of a reply held back: send the next part, and stop. No model call.
-5. Post the text to ai-service with `channel: sms` and the inbound SID as
+4. Post the text to ai-service with `channel: sms` and the inbound SID as
    `client_message_id`. A second post of the same SID returns the stored exchange
    instead of generating a new reply.
-6. Claim the reply's delivery row (one per inbound, enforced by the database).
-7. First reply in the conversation: send the AI disclosure first, as its own text.
-8. Cap the reply, send it to the inbound's `From`, and store the outbound SID.
+5. Claim the reply's delivery row (one per inbound, enforced by the database).
+6. First reply in the conversation: send the AI disclosure first, as its own text.
+7. Send the reply to the inbound's `From`, in as many texts as it needs, and store each
+   outbound SID.
 
-THE CAP (MFB-2646; MFB-1916 proposal v3, decision 6). A reply over REPLY_CAP characters
-is cut where `split_reply` says (a sentence end, never inside a link, a phone number, an
-email or a navigator block) and ends with the MORE line; the text sent, line included,
-fits the cap. The rest is held on the reply's delivery row (`remainder_text`). The
-person's MORE, in their language or English, sends the next part the same way, from a
-REMAINDER row that holds what is still left, so MORE can be chained to the end. MORE
-continues the latest answer sent in the conversation: a new question's reply replaces
-whatever was held. MORE with nothing held is an ordinary text for the model. Replies and
-MOREs in one conversation are sent one at a time, from the mark of a reply (or claim of
-a part) to the end of its send (`_one_answer_at_a_time`), so a double tap sends two
-parts in order, never the same part twice, and never a part before the one it follows.
+LONG REPLIES (MFB-2646; MFB-1916 proposal v3, decision 6) go out whole, in texts of at
+most REPLY_CAP characters, one straight after another. `split_all` cuts them at sentence
+ends, never inside a link, a phone number, an email or a navigator block. The reply's
+row is part 1; each later part has a REMAINDER row of its own, numbered, so each text
+has its own SID and delivery status. At most MAX_PARTS texts: a longer reply is cut
+short, with a WARNING. Twilio does not promise that separate texts arrive in the order
+sent; each part is sent only once Twilio has accepted the one before, which is the most
+the API offers. Replies in one conversation are sent one at a time
+(`_one_answer_at_a_time`), so the parts of two replies never interleave.
 
 THE DISCLOSURE goes out once per conversation (`benji_sms_delivery_one_disclosure_per_
 binding`; a conversation has one binding for good), before the first reply. It is
@@ -62,11 +61,13 @@ fails the job at once and dead-letters it, including a context ai-service cannot
 
 AT MOST ONCE. Every text's row is marked `sent_at` (no SID) and committed before the
 request goes to Twilio, and the mark is taken off only where nothing can have left. Every
-later run reads a mark with no SID as "may have gone out" and never resends
-(`outcome=maybe_sent`), so a send whose outcome is unknown, a failed SID write and a
-worker killed mid-send all end without a second text. The reply's row exists before its
-send (it ties the inbound to the message) and is marked by an update; the disclosure's
-and a remainder's rows are created marked, and deleted if nothing left.
+later run reads a mark with no SID as "may have gone out" and never resends it, nor any
+part after it (`outcome=maybe_sent`), so a send whose outcome is unknown, a failed SID
+write and a worker killed mid-send all end without a second text. The reply's row exists
+before its send (it ties the inbound to the message) and is marked by an update; the
+disclosure's and a later part's rows are created marked, and deleted if nothing left. A
+part whose send failed with nothing out is sent again by the job's retry, and the parts
+before it are not.
 
 NOTHING HERE LOGS OR RAISES the number, the text, the reply or the SID. Log lines and
 errors carry the outcome, ids that resolve to nothing at Twilio, and status codes.
@@ -106,24 +107,19 @@ from .benji_sms import (
     send_screen_sms,
     status_callback_url,
 )
-from .benji_sms_keywords import is_one_of
-from .benji_sms_replies import DISCLOSURE, MORE_LINE, MORE_WORD, reply_text
-from .benji_sms_split import split_reply
+from .benji_sms_replies import DISCLOSURE, reply_text
+from .benji_sms_split import split_all
 
 logger = logging.getLogger(__name__)
 
 SMS_CHANNEL = AssistantChannel.SMS.value
-# The most characters one reply text carries, MORE line included (MFB-1916 proposal v3,
-# decision 6). Three billed segments in plain ASCII, up to seven with accented letters or
-# curly punctuation; the cap is about a readable answer, not the bill.
+# The most characters one text of a reply carries (MFB-1916 proposal v3, decision 6).
+# Three billed segments in plain ASCII, up to seven with accented letters or curly
+# punctuation; the cap is about readable texts, not the bill.
 REPLY_CAP = 450
-# Between the part of a reply that fits and the MORE line.
-MORE_SEPARATOR = "\n\n"
-MORE_PLACEHOLDER = "{more}"
-# Accepted in every conversation, whatever its language's word for MORE.
-ENGLISH_MORE = "more"
-# Kinds that carry Benji's answer to an inbound text.
-_ANSWER_KINDS = [BenjiSmsDeliveryKind.REPLY, BenjiSmsDeliveryKind.REMAINDER]
+# The most texts one reply goes out in, about 1,800 characters. The job's time limits
+# (screener/tasks.py) allow for this many sends.
+MAX_PARTS = 4
 # ai-service's answer to a message for a conversation that is no longer active.
 CONVERSATION_CLOSED = "conversation_closed"
 # ai-service's 502 when the conversation's stored context snapshot does not parse.
@@ -133,8 +129,8 @@ CONTEXT_UNREADABLE = "context_unreadable"
 _TURN_LOCK_NAMESPACE = b"benji_sms_turn:"
 # Namespace for the per-conversation answer lock (`_one_answer_at_a_time`).
 _ANSWER_LOCK_NAMESPACE = b"benji_sms_answer:"
-# How long a reply or a MORE waits for another in the same conversation to finish sending: one
-# Twilio send is at most 10s (twilio_client). Past it, the job's retry tries again.
+# How long a reply waits for another in the same conversation to finish sending. Usually
+# a second or two; past it, the job's retry tries again.
 ANSWER_LOCK_WAIT_SECONDS = 12
 # Postgres's lock_not_available: the wait ran out.
 LOCK_NOT_AVAILABLE = "55P03"
@@ -144,11 +140,10 @@ class TurnOutcome(str, enum.Enum):
     """How a turn ended without an error. One is logged per turn."""
 
     SENT = "sent"
-    # MORE: the next part of a held reply went out.
-    CONTINUED = "continued"
-    # An answer to this inbound is already out: a replayed job.
+    # This inbound's reply is already out, every part of it: a replayed job.
     ALREADY_SENT = "already_sent"
-    # An answer to this inbound may have gone out (marked, no SID) and is never resent.
+    # A text of this inbound's reply may have gone out (marked, no SID). It is never
+    # resent, and neither is anything after it.
     MAYBE_SENT = "maybe_sent"
     # The conversation was deleted while the text was queued (a deletion request).
     GONE = "gone"
@@ -221,17 +216,13 @@ def _one_run_per_inbound(message_sid: str) -> Iterator[bool]:
 
 @contextmanager
 def _one_answer_at_a_time(binding: BenjiSmsBinding) -> Iterator[None]:
-    """Hold the conversation's answer lock from the mark (or claim) of a reply or a part
-    to the end of its send.
+    """Hold the conversation's answer lock while a reply's texts are sent.
 
-    Each part's claim depends on how the text before it ended: if Twilio refuses a reply
-    or a part, its mark comes off (or its row is dropped) so it can be sent again, and a
-    MORE that had claimed the part after it meanwhile would have sent it out of order or
-    skipped it. Two texts of MORE (a double tap), or a MORE and a new question, are
-    different inbounds, which the per-inbound lock does not serialize. So a reply or a
-    MORE waits, up to ANSWER_LOCK_WAIT_SECONDS, for the one before to finish, then goes
-    on from whatever it left. Session-level, like `_one_run_per_inbound`, so no
-    transaction stays open across the send. A wait that runs out is retried by the job.
+    Two texts from the person, answered at once, are different inbounds, which the
+    per-inbound lock does not serialize. Without this, the parts of their two replies
+    could go out interleaved. A reply waits, up to ANSWER_LOCK_WAIT_SECONDS, for the one
+    before to finish. Session-level, like `_one_run_per_inbound`, so no transaction stays
+    open across the sends. A wait that runs out is retried by the job.
     """
     key = _lock_key(_ANSWER_LOCK_NAMESPACE, str(binding.pk))
     try:
@@ -277,18 +268,16 @@ def _run_held(binding: BenjiSmsBinding, conversation_id: str, message_sid: str) 
     stopped = _stopped(binding)
     if stopped is not None:
         return stopped
-    sent = _sent_answer(message_sid)
-    if sent is not None:
-        return TurnOutcome.ALREADY_SENT if sent.outbound_sid else _maybe_sent(sent.pk)
+    claimed = (
+        BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REPLY, inbound_sid=message_sid)
+        .select_related("message")
+        .first()
+    )
+    if claimed is not None and claimed.sent_at is not None:
+        # The reply's first text is out, or may be: a replayed or retried job.
+        return _finish_reply(claimed, binding, message_sid)
 
     inbound = _read(message_sid)
-    locale = binding.conversation.locale
-    if _held_remainder(binding) is not None and _is_more(inbound.body, locale):
-        continued = _send_more(binding, inbound, message_sid, locale)
-        if continued is not None:
-            return continued
-        # Another MORE took the last part meanwhile: this one is an ordinary text.
-
     reply = _post_message(binding.conversation, inbound, message_sid)
     if reply is None:
         return TurnOutcome.ENDED
@@ -303,10 +292,10 @@ def _run_held(binding: BenjiSmsBinding, conversation_id: str, message_sid: str) 
         )
     # Runs on one inbound are serialized and this one found the reply unmarked, so the
     # reply is about to be sent: the disclosure cannot go out for a reply that will not.
-    not_disclosed = _disclose_once(binding, inbound, message_sid, locale)
+    not_disclosed = _disclose_once(binding, inbound, message_sid, binding.conversation.locale)
     if not_disclosed is not None:
         return not_disclosed
-    return _send_reply(delivery, binding, inbound, locale)
+    return _send_reply(delivery, binding, inbound)
 
 
 def _stopped(binding: BenjiSmsBinding) -> Optional[TurnOutcome]:
@@ -323,52 +312,15 @@ def _stopped(binding: BenjiSmsBinding) -> Optional[TurnOutcome]:
     return None
 
 
-def _sent_answer(message_sid: str) -> Optional[BenjiSmsDelivery]:
-    """This inbound's reply or remainder row if it is out, or may be (`sent_at` with no
-    SID)."""
-    return (
-        BenjiSmsDelivery.objects.filter(kind__in=_ANSWER_KINDS, inbound_sid=message_sid)
-        .exclude(outbound_sid__isnull=True, sent_at__isnull=True)
-        .only("pk", "outbound_sid")
-        .first()
-    )
-
-
-def _held_remainder(binding: BenjiSmsBinding) -> Optional[BenjiSmsDelivery]:
-    """The latest answer sent in this conversation, if part of it is still held for MORE.
-
-    Only answers that are out, or may be: the person cannot ask for the rest of a reply
-    that never left. A newer reply with nothing held means there is nothing to continue.
-    Latest by `sent_at` (the mark), not by row: a reply's row is claimed before it is
-    marked, with the disclosure's send in between, so a part sent on MORE meanwhile can
-    have a later row and an earlier mark.
-    """
-    latest = (
-        BenjiSmsDelivery.objects.filter(binding=binding, kind__in=_ANSWER_KINDS, sent_at__isnull=False)
-        .order_by("-sent_at", "-pk")
-        .only("pk", "message_id", "remainder_text")
-        .first()
-    )
-    return latest if latest is not None and latest.remainder_text else None
-
-
-def _is_more(body: str, locale: Optional[str]) -> bool:
-    return is_one_of(body, [ENGLISH_MORE, reply_text(MORE_WORD, locale)])
-
-
-def _cap(text: str, locale: Optional[str]) -> tuple[str, str]:
-    """The text to send for `text`, at most REPLY_CAP characters with the MORE line when
-    it was cut, and what is held back ("" when it all fits)."""
-    text = text.strip()
-    if len(text) <= REPLY_CAP:
-        return text, ""
-    line = reply_text(MORE_LINE, locale).replace(MORE_PLACEHOLDER, reply_text(MORE_WORD, locale))
-    # A runaway translation of the line must not squeeze the answer to nothing.
-    budget = max(REPLY_CAP - len(MORE_SEPARATOR) - len(line), REPLY_CAP // 2)
-    head, rest = split_reply(text, budget)
-    if not rest:
-        return head, ""
-    return f"{head}{MORE_SEPARATOR}{line}", rest
+def _parts(text: str) -> list[str]:
+    """The texts a reply goes out in: at most REPLY_CAP characters each, MAX_PARTS at
+    most."""
+    parts = split_all(text, REPLY_CAP)
+    if len(parts) > MAX_PARTS:
+        # Counts only: the text is the reply's.
+        logger.warning("Benji SMS turn: a reply needs %d texts; sending the first %d.", len(parts), MAX_PARTS)
+        parts = parts[:MAX_PARTS]
+    return parts
 
 
 def _read(message_sid: str) -> InboundMessage:
@@ -462,6 +414,7 @@ def _claim_reply(binding: BenjiSmsBinding, message_sid: str, message_id: uuid.UU
                 message_id=message_id,
                 binding=binding,
                 inbound_sid=message_sid,
+                part=1,
             )
     except IntegrityError:
         # Another run of this job claimed it first. Anything else (the reply's message
@@ -469,14 +422,11 @@ def _claim_reply(binding: BenjiSmsBinding, message_sid: str, message_id: uuid.UU
         return reply_rows.get()
 
 
-def _send_reply(
-    delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, inbound: InboundMessage, locale: Optional[str]
-) -> TurnOutcome:
-    """Send the row's reply at most once, capped.
+def _send_reply(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, inbound: InboundMessage) -> TurnOutcome:
+    """Send the row's reply at most once, in as many texts as it needs.
 
     The text sent is the row's own message, so the record always names what the person
-    received, whichever run claimed the row. What the cap holds back is written to the
-    row with the mark, so it is held exactly when the first part may be out.
+    received, whichever run claimed the row.
 
     AT MOST ONCE. Before the request goes to Twilio, the row is marked as possibly sent
     (`sent_at`, no SID) in a transaction that commits. Every later run reads that mark as
@@ -486,80 +436,118 @@ def _send_reply(
     refused or was never reached, a gate refused, or something failed before any
     request. A mark left by a killed worker is never retried; the rerun logs it
     (`outcome=maybe_sent`, WARNING), and whether the person got the text is for the
-    delivery-status reconciliation of MFB-2648 to settle.
+    delivery-status reconciliation of MFB-2648 to settle. The later parts follow the same
+    rule, each on its own row (`_send_later_parts`).
 
     Runs on one inbound are serialized by `_one_run_per_inbound`; the row lock in
     `_mark_attempt` keeps the check-and-mark atomic all the same.
     """
-    # Everything but the request itself is worked out before the mark, so a failure
+    # Everything but the requests themselves is worked out before the mark, so a failure
     # here leaves the reply unsent.
-    text, remainder = _cap(delivery.message.text, locale)
+    parts = _parts(delivery.message.text)
     callback = status_callback_url()
 
-    # Under the conversation's answer lock, so no MORE claims this reply's next part
-    # until it is known whether the first part went out.
     with _one_answer_at_a_time(binding):
-        marked = _mark_attempt(delivery, binding, remainder)
+        marked = _mark_attempt(delivery, binding)
         if marked is not None:
             return marked
-        return _deliver(delivery.pk, inbound, text, binding, callback, _clear_attempt)
+        outcome = _deliver(delivery.pk, inbound, parts[0], binding, callback, _clear_attempt)
+        if outcome is not TurnOutcome.SENT:
+            return outcome
+        return _send_later_parts(delivery, parts, binding, inbound, callback)
 
 
-def _send_more(
-    binding: BenjiSmsBinding, inbound: InboundMessage, message_sid: str, locale: Optional[str]
-) -> Optional[TurnOutcome]:
-    """Answer MORE with the next part of the held reply, capped like the reply was. Its
-    row holds what is left after it, for the next MORE. Returns None when nothing is held
-    any more: another MORE took the last part while this one was read."""
+def _finish_reply(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, message_sid: str) -> TurnOutcome:
+    """For a rerun that finds the reply's first text out, or possibly out: send whatever
+    later parts are still owed, and nothing else. A text that may have gone out ends the
+    reply there; the parts after it are not sent either."""
+    if not delivery.outbound_sid:
+        return _maybe_sent(delivery.pk)
+    parts = _parts(delivery.message.text)
+    owed = _owed(delivery, parts)
+    if owed is not None:
+        return owed
+    inbound = _read(message_sid)
     callback = status_callback_url()
     with _one_answer_at_a_time(binding):
-        claimed = _claim_next_part(binding, message_sid, locale)
-        if claimed is None or isinstance(claimed, TurnOutcome):
+        return _send_later_parts(delivery, parts, binding, inbound, callback)
+
+
+def _owed(delivery: BenjiSmsDelivery, parts: list[str]) -> Optional[TurnOutcome]:
+    """None if a later part of the reply is still to send; else why not: every part is
+    out (ALREADY_SENT), or the first one missing a SID may have gone out (MAYBE_SENT)."""
+    rows = {row.part: row for row in _later_part_rows(delivery)}
+    for number in range(2, len(parts) + 1):
+        row = rows.get(number)
+        if row is None:
+            return None
+        if not row.outbound_sid:
+            return _maybe_sent(row.pk)
+    return TurnOutcome.ALREADY_SENT
+
+
+def _later_part_rows(delivery: BenjiSmsDelivery) -> Any:
+    return BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER, inbound_sid=delivery.inbound_sid).only(
+        "pk", "part", "outbound_sid"
+    )
+
+
+def _send_later_parts(
+    delivery: BenjiSmsDelivery,
+    parts: list[str],
+    binding: BenjiSmsBinding,
+    inbound: InboundMessage,
+    callback: Optional[str],
+) -> TurnOutcome:
+    """Send parts 2 onward of the reply, in order, each only once Twilio has accepted the
+    one before. A part already out is skipped; one that may be out ends the reply.
+    Called under `_one_answer_at_a_time`."""
+    rows = {row.part: row for row in _later_part_rows(delivery)}
+    for number, text in enumerate(parts[1:], start=2):
+        row = rows.get(number)
+        if row is not None:
+            if row.outbound_sid:
+                continue
+            return _maybe_sent(row.pk)
+        claimed = _claim_part(delivery, binding, number)
+        if isinstance(claimed, TurnOutcome):
             return claimed
-        row, text = claimed
-        outcome = _deliver(row.pk, inbound, text, binding, callback, _drop_attempt)
-    return TurnOutcome.CONTINUED if outcome is TurnOutcome.SENT else outcome
+        outcome = _deliver(claimed.pk, inbound, text, binding, callback, _drop_attempt)
+        if outcome is not TurnOutcome.SENT:
+            return outcome
+    return TurnOutcome.SENT
 
 
-def _claim_next_part(
-    binding: BenjiSmsBinding, message_sid: str, locale: Optional[str]
-) -> Union[None, TurnOutcome, tuple[BenjiSmsDelivery, str]]:
-    """Claim the next part of the held reply for this MORE: its row, created marked, and
-    its text. None when nothing is held; a TurnOutcome when not to send. Called under
-    `_one_answer_at_a_time`.
-
-    The binding's row lock orders the claim against a new reply's mark (`_mark_attempt`
-    takes it too), so whichever commits last has the later `sent_at` and is the answer
-    the next MORE continues.
-    """
+def _claim_part(
+    delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, number: int
+) -> Union[BenjiSmsDelivery, TurnOutcome]:
+    """Create the row of part `number` of the reply already marked as possibly sent, and
+    commit. Returns why not to send instead: a binding that may no longer be answered
+    (a STOP between two parts ends the reply there)."""
     with transaction.atomic():
+        # The binding's lock before the last look, so a STOP committing now (it holds
+        # the lock) is seen rather than overtaken.
         _lock_binding(binding)
-        # Last look before anything leaves, under the lock a STOP's commit holds.
         stopped = _stopped(binding)
         if stopped is not None:
             return stopped
-        held = _held_remainder(binding)
-        if held is None:
-            return None
-        text, rest = _cap(held.remainder_text, locale)
         try:
             # Its own savepoint, so a refused insert leaves the transaction usable.
             with transaction.atomic():
-                row = BenjiSmsDelivery.objects.create(
+                return BenjiSmsDelivery.objects.create(
                     kind=BenjiSmsDeliveryKind.REMAINDER,
-                    message_id=held.message_id,
+                    message_id=delivery.message_id,
                     binding=binding,
-                    inbound_sid=message_sid,
-                    remainder_text=rest,
+                    inbound_sid=delivery.inbound_sid,
+                    part=number,
                     sent_at=timezone.now(),
                 )
         except IntegrityError:
-            # Runs on one inbound are serialized, and this one found no part out, so
-            # only a broken row gets here: re-raise unless it is the race after all.
-            if BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER, inbound_sid=message_sid).exists():
+            # Runs on one inbound are serialized and this one found no row for the part,
+            # so only a broken row gets here: re-raise unless it is the race after all.
+            if _later_part_rows(delivery).filter(part=number).exists():
                 return TurnOutcome.ALREADY_SENT
             raise
-    return row, text
 
 
 def _disclose_once(
@@ -661,13 +649,13 @@ def _deliver(
     return TurnOutcome.SENT
 
 
-def _mark_attempt(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, remainder: str) -> Optional[TurnOutcome]:
-    """Mark the row as possibly sent, with what the cap held back, and commit. Returns
-    why not to send instead, if anything: a reply already out (or possibly out), or a
-    binding that may no longer be answered."""
+def _mark_attempt(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding) -> Optional[TurnOutcome]:
+    """Mark the row as possibly sent, and commit. Returns why not to send instead, if
+    anything: a reply already out (or possibly out), or a binding that may no longer be
+    answered."""
     with transaction.atomic():
-        # The binding first, as `_claim_next_part` takes it: a MORE's claim and this mark
-        # cannot interleave, so `sent_at` order is the order answers were committed.
+        # The binding's lock before the last look, so a STOP committing now (it holds
+        # the lock) is seen rather than overtaken.
         _lock_binding(binding)
         row = BenjiSmsDelivery.objects.select_for_update().get(pk=delivery.pk)
         if row.outbound_sid:
@@ -678,7 +666,7 @@ def _mark_attempt(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, remainde
         stopped = _stopped(binding)
         if stopped is not None:
             return stopped
-        BenjiSmsDelivery.objects.filter(pk=row.pk).update(sent_at=timezone.now(), remainder_text=remainder)
+        BenjiSmsDelivery.objects.filter(pk=row.pk).update(sent_at=timezone.now())
     return None
 
 
@@ -702,7 +690,7 @@ def _clear_attempt(delivery_pk: int) -> None:
 
 
 def _drop_attempt(delivery_pk: int) -> None:
-    """Delete a row created marked (the disclosure's, a remainder's) whose text did not
+    """Delete a row created marked (the disclosure's, a later part's) whose text did not
     leave, so a retry can claim and send it afresh."""
     try:
         BenjiSmsDelivery.objects.filter(pk=delivery_pk, outbound_sid__isnull=True).delete()
@@ -719,7 +707,7 @@ def _record_sid(delivery_pk: int, outbound_sid: str) -> None:
     """Store the SID Twilio returned. The mark is already committed, so a failure here
     cannot lead to a second send; it only leaves the row without the SID the status
     callback looks it up by. `sent_at` keeps the mark's time, when the text was
-    committed to go: `_held_remainder` orders answers by it."""
+    committed to go."""
     try:
         BenjiSmsDelivery.objects.filter(pk=delivery_pk).update(outbound_sid=outbound_sid)
     except BaseException as exc:

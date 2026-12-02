@@ -1,15 +1,15 @@
-"""Where a long Benji SMS reply is cut for MORE (MFB-2646).
+"""Where a long Benji SMS reply is cut into texts (MFB-2646).
 
 What these pin: text that fits is untouched; a cut falls at a sentence end when one keeps
 at least half the limit, else at a space; it never falls inside a link, an email, a
 phone number or a navigator block, even when that means running past the limit; and
-cutting the rest again and again (chained MORE) loses nothing.
+cutting a reply into all its texts (`split_all`) loses nothing.
 """
 
 import re
 from unittest import TestCase
 
-from integrations.services.communications.benji_sms_split import OVERFLOW_LIMIT, split_reply
+from integrations.services.communications.benji_sms_split import OVERFLOW_LIMIT, split_all, split_reply
 
 LIMIT = 100
 
@@ -256,8 +256,8 @@ class NavigatorBlockTest(TestCase):
         self.assertTrue(rest)
 
 
-class ChainedMoreTest(TestCase):
-    """MORE after MORE: cutting the rest again until nothing is left."""
+class SplitAllTest(TestCase):
+    """A reply cut into every text it goes out in."""
 
     REPLY = (
         "You may qualify for SNAP, which helps pay for groceries. Apply at https://peak.colorado.gov/apply. "
@@ -269,13 +269,10 @@ class ChainedMoreTest(TestCase):
     )
 
     def parts(self, text: str, limit: int) -> list[str]:
-        parts = []
-        rest = text
-        while rest:
-            head, rest = split_reply(rest, limit)
-            parts.append(head)
-            self.assertLess(len(parts), 50, "never finishes")
-        return parts
+        return split_all(text, limit)
+
+    def test_a_reply_that_fits_is_one_text(self) -> None:
+        self.assertEqual(split_all("  Short answer.  ", LIMIT), ["Short answer."])
 
     def test_every_part_fits_and_nothing_is_lost(self) -> None:
         for limit in [100, 160, 300, 450]:

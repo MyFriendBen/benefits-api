@@ -16,8 +16,6 @@ ALL_REPLIES = [
     replies.START_REENTRY,
     replies.PICTURE,
     replies.DISCLOSURE,
-    replies.MORE_WORD,
-    replies.MORE_LINE,
 ]
 
 

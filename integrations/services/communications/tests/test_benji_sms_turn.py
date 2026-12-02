@@ -7,8 +7,8 @@ revoked or whose channel was switched off sends nothing, including when that hap
 during the model call; failures worth another attempt are retried and the rest fail at
 once; a send whose outcome is unknown is never resent; and nothing logged carries the
 number, the text, the reply or the SID. And (MFB-2646): the first reply in a conversation
-is preceded by the AI disclosure, sent once per conversation; a long reply is capped with
-a MORE line and its rest held; and MORE sends the next part, chained to the end.
+is preceded by the AI disclosure, sent once per conversation; and a long reply goes out
+whole, in several texts at the cap, each sent once, resumed on a retry, stopped by a STOP.
 
 Most tests start with the disclosure already sent (`already_disclosed`), so they are
 about the reply alone; DisclosureTest starts without it.
@@ -19,7 +19,6 @@ Celery runs eagerly (pytest.ini), so retries and dead letters happen inside the 
 """
 
 import uuid
-from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -688,11 +687,7 @@ class FailedTurnTest(TurnTestBase):
 
 
 DISCLOSURE_TEXT = replies.DISCLOSURE.default
-MORE_LINE_TEXT = "Reply MORE for the rest."
 SID_2 = "SM" + "d5" * 16
-SID_3 = "SM" + "d6" * 16
-SID_4 = "SM" + "d7" * 16
-SID_5 = "SM" + "d8" * 16
 # About 1,100 characters: three texts at the cap.
 LONG_REPLY = " ".join(
     [
@@ -833,176 +828,137 @@ class DisclosureTest(TurnTestBase):
         self.assertEqual(self.disclosures(), [])
 
 
-class CapTest(TurnTestBase):
-    """A reply over the cap goes out in part, with the MORE line, and the rest is held."""
-
-    def test_a_reply_that_fits_goes_out_whole_with_nothing_held(self) -> None:
-        self.run_turn()
-        self.assertEqual(self.bodies_sent(), [REPLY])
-        self.assertEqual(self.reply_rows()[0].remainder_text, "")
-
-    def test_a_long_reply_is_cut_at_the_cap_and_the_rest_held(self) -> None:
-        self.ai.reply = LONG_REPLY
-        with self.assertLogs(replies.logger, level="WARNING"):
-            self.assertEqual(self.run_turn().get(), "sent")
-
-        (sent,) = self.bodies_sent()
-        self.assertLessEqual(len(sent), turn.REPLY_CAP)
-        self.assertTrue(sent.endswith("\n\n" + MORE_LINE_TEXT))
-        first = sent[: -len("\n\n" + MORE_LINE_TEXT)]
-        self.assertTrue(first.endswith("."), first)
-        (row,) = self.reply_rows()
-        self.assertEqual(row.remainder_text.split(), LONG_REPLY[len(first) :].split())
-        # The message stored is the whole reply: the cap is the channel's, not the model's.
-        self.assertEqual(row.message.text, LONG_REPLY)
-
-    def test_the_more_line_is_in_the_conversations_language(self) -> None:
-        add_translation(replies.MORE_WORD.label, "MORE", es="MÁS")
-        add_translation(replies.MORE_LINE.label, "Reply {more} for the rest.", es="Responda {more} para el resto.")
-        AssistantConversation.objects.filter(pk=self.conversation.pk).update(locale="es")
-        self.ai.reply = LONG_REPLY
-
-        self.run_turn()
-
-        self.assertTrue(self.bodies_sent()[0].endswith("\n\nResponda MÁS para el resto."))
-
-    def test_a_refused_send_holds_nothing(self) -> None:
-        self.ai.reply = LONG_REPLY
-        with override_settings(TWILIO_PHONE_NUMBER=""), self.assertLogs(benji_sms.logger, level="WARNING"):
-            self.run_turn()
-        self.ai.reply = REPLY
-
-        # The first part never left, so MORE has nothing to continue: it goes to the model.
-        self.assertEqual(self.texted(SID_2, "more").get(), "sent")
-        self.assertEqual(self.bodies_sent(), [REPLY])
-        self.assertEqual(len(self.ai.calls), 2)
-
-
-class MoreTest(TurnTestBase):
-    """MORE sends the next part of the held reply, without a model call, to the end."""
+class LongReplyTest(TurnTestBase):
+    """A reply over the cap goes out whole, in several texts, without being asked for."""
 
     def setUp(self) -> None:
         super().setUp()
         self.ai.reply = LONG_REPLY
-        with self.assertLogs(replies.logger, level="WARNING"):
-            self.assertEqual(self.run_turn().get(), "sent")
-        self.reply_row = self.reply_rows()[0]
 
-    def more(self, sid: str, body: str = "MORE") -> str:
-        with self.assertLogs(replies.logger, level="WARNING"):
-            return self.texted(sid, body).get()
+    def part_rows(self) -> list[BenjiSmsDelivery]:
+        return list(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER).order_by("part"))
 
-    def test_more_sends_the_next_part_without_calling_the_model(self) -> None:
-        self.assertEqual(self.more(SID_2), "continued")
+    def test_a_reply_that_fits_is_one_text(self) -> None:
+        self.ai.reply = REPLY
+        self.run_turn()
 
-        self.assertEqual(len(self.ai.calls), 1)
-        first, second = self.bodies_sent()
-        self.assertLessEqual(len(second), turn.REPLY_CAP)
-        row = BenjiSmsDelivery.objects.get(kind=BenjiSmsDeliveryKind.REMAINDER)
-        self.assertEqual(
-            (row.message_id, row.binding_id, row.inbound_sid), (self.reply_row.message_id, self.binding.pk, SID_2)
-        )
-        self.assertEqual(row.outbound_sid, f"SM{2:032x}")
-        self.assertIsNotNone(row.sent_at)
+        self.assertEqual(self.bodies_sent(), [REPLY])
+        self.assertEqual(self.reply_rows()[0].part, 1)
+        self.assertEqual(self.part_rows(), [])
 
-    def test_chained_more_sends_the_whole_reply_and_then_goes_to_the_model(self) -> None:
-        self.assertEqual(self.more(SID_2), "continued")
-        self.assertEqual(self.more(SID_3), "continued")
-        self.assertEqual(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER).last().remainder_text, "")
+    def test_a_long_reply_goes_out_in_order_in_texts_that_fit(self) -> None:
+        self.assertEqual(self.run_turn().get(), "sent")
 
         parts = self.bodies_sent()
         self.assertEqual(len(parts), 3)
         for part in parts:
             self.assertLessEqual(len(part), turn.REPLY_CAP)
-        for part in parts[:-1]:
-            self.assertTrue(part.endswith("\n\n" + MORE_LINE_TEXT))
-        self.assertFalse(parts[-1].endswith(MORE_LINE_TEXT))
-        joined = " ".join(p.removesuffix("\n\n" + MORE_LINE_TEXT) for p in parts)
-        self.assertEqual(joined.split(), LONG_REPLY.split())
-        # The navigator arrived in one piece.
+            self.assertNotIn("MORE", part)
+        # Nothing lost, nothing repeated, in order.
+        self.assertEqual(" ".join(parts).split(), LONG_REPLY.split())
         self.assertTrue(any("Denver Human Services\n(720) 944-3666\nhelp@denvergov.org" in p for p in parts))
-
-        # Nothing is held any more: MORE is an ordinary text for the model.
-        self.ai.reply = REPLY
-        self.assertEqual(self.texted(SID_4, "more").get(), "sent")
-        self.assertEqual(len(self.ai.calls), 2)
-        self.assertEqual(self.bodies_sent()[-1], REPLY)
-
-    def test_more_is_recognized_whatever_the_case_or_punctuation(self) -> None:
-        for sid, body in [(SID_2, "more"), (SID_3, " More. ")]:
-            with self.subTest(body=body):
-                self.assertEqual(self.more(sid, body), "continued")
-
-    def test_more_in_the_conversations_language_and_in_english(self) -> None:
-        add_translation(replies.MORE_WORD.label, "MORE", es="MÁS")
-        AssistantConversation.objects.filter(pk=self.conversation.pk).update(locale="es")
-
-        self.assertEqual(self.texted(SID_2, "mas").get(), "continued")
-        self.assertEqual(self.texted(SID_3, "More").get(), "continued")
+        # One model call, one text per row, each with its own SID.
         self.assertEqual(len(self.ai.calls), 1)
+        (reply,) = self.reply_rows()
+        self.assertEqual((reply.part, reply.outbound_sid), (1, f"SM{1:032x}"))
+        rows = self.part_rows()
+        self.assertEqual([(r.part, r.outbound_sid) for r in rows], [(2, f"SM{2:032x}"), (3, f"SM{3:032x}")])
+        for row in rows:
+            self.assertEqual(
+                (row.message_id, row.binding_id, row.inbound_sid), (reply.message_id, self.binding.pk, SID)
+            )
+            self.assertIsNotNone(row.sent_at)
+            self.assertEqual(row.remainder_text, "")
 
-    def test_a_text_that_only_mentions_more_goes_to_the_model(self) -> None:
-        self.ai.reply = REPLY
-        with self.assertLogs(replies.logger, level="WARNING"):
-            self.assertEqual(self.texted(SID_2, "tell me more about wic").get(), "sent")
-        self.assertEqual(len(self.ai.calls), 2)
+    def test_a_replayed_job_sends_nothing_more(self) -> None:
+        self.run_turn()
+        self.assertEqual(self.run_turn().get(), "already_sent")
+        self.assertEqual(len(self.bodies_sent()), 3)
+        self.assertEqual(self.ai.generations, 1)
 
-    def test_a_new_question_replaces_what_was_held(self) -> None:
-        self.ai.reply = REPLY
-        with self.assertLogs(replies.logger, level="WARNING"):
-            self.texted(SID_2, "what about wic")
-        self.assertEqual(self.texted(SID_3, "more").get(), "sent")
+    def test_a_part_twilio_refused_is_sent_on_the_retry_and_the_parts_before_it_are_not(self) -> None:
+        self.create.side_effect = [
+            MagicMock(sid="SM" + "a1" * 16),
+            TwilioRestException(503, "/Messages", msg="down", code=20503),
+            MagicMock(sid="SM" + "a2" * 16),
+            MagicMock(sid="SM" + "a3" * 16),
+        ]
 
-        # MORE went to the model: the newest reply had nothing held.
-        self.assertEqual(len(self.ai.calls), 3)
-        self.assertFalse(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER).exists())
+        self.assertEqual(self.run_turn().get(), "sent")
 
-    def test_the_latest_answer_is_the_last_one_sent_not_the_last_row(self) -> None:
-        # A reply's row is claimed before it is marked (the disclosure goes out in
-        # between); a MORE answered meanwhile gets a later row. The answer marked last is
-        # the one MORE continues.
-        self.more(SID_2)
-        part = BenjiSmsDelivery.objects.get(kind=BenjiSmsDeliveryKind.REMAINDER)
-        BenjiSmsDelivery.objects.filter(pk=self.reply_row.pk).update(
-            remainder_text="The rest of the newer reply.", sent_at=part.sent_at + timedelta(seconds=1)
+        first, second, second_again, third = self.bodies_sent()
+        self.assertEqual(second, second_again)
+        self.assertEqual(" ".join([first, second, third]).split(), LONG_REPLY.split())
+        self.assertEqual(
+            [(r.part, r.outbound_sid) for r in self.part_rows()], [(2, "SM" + "a2" * 16), (3, "SM" + "a3" * 16)]
         )
 
-        held = turn._held_remainder(self.binding)
-
-        self.assertEqual(held.pk, self.reply_row.pk)
-
-    def test_a_more_waits_for_another_more_in_the_conversation_to_finish_sending(self) -> None:
-        # A double tap: another MORE's part is at Twilio (its run holds the lock from
-        # another connection). This one claims nothing until that send has ended, so it
-        # can neither repeat that part nor skip it if Twilio refuses it.
-        from django.db import connection
-
-        other = connection.get_new_connection(connection.get_connection_params())
-        self.addCleanup(other.close)
-        key = turn._lock_key(turn._ANSWER_LOCK_NAMESPACE, str(self.binding.pk))
-        with other.cursor() as cursor:
-            cursor.execute("SELECT pg_advisory_lock(%s)", [key])
-
+    def test_the_rest_goes_out_when_a_job_stopped_after_the_first_text_is_run_again(self) -> None:
+        # Something failed between texts with nothing out; the rerun sends the rest only.
+        real_claim = turn._claim_part
         with (
-            patch.object(turn, "ANSWER_LOCK_WAIT_SECONDS", 1),
+            patch.object(turn, "_claim_part", side_effect=RuntimeError("db hiccup")),
             self.assertLogs(TASKS_LOGGER, level="ERROR"),
-            self.assertLogs(replies.logger, level="WARNING"),
         ):
-            result = self.texted(SID_2, "more")
-
-        self.assertIsInstance(result.result, TransientTurnError)
+            self.assertTrue(self.run_turn().failed())
         self.assertEqual(len(self.bodies_sent()), 1)
-        self.assertFalse(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER).exists())
 
-        # Once the other MORE is done, this one sends the next part.
-        with other.cursor() as cursor:
-            cursor.execute("SELECT pg_advisory_unlock(%s)", [key])
-        BenjiSmsDeadLetter.objects.all().delete()
-        self.assertEqual(self.more(SID_2), "continued")
+        with patch.object(turn, "_claim_part", side_effect=real_claim):
+            self.assertEqual(self.run_turn().get(), "sent")
 
-    def test_a_reply_waits_for_another_answer_in_the_conversation_to_finish_sending(self) -> None:
-        # A MORE's part is at Twilio. A new question's reply is not marked until that
-        # send has ended, so no MORE can claim its second part while its first is out.
+        self.assertEqual(len(self.bodies_sent()), 3)
+        self.assertEqual(" ".join(self.bodies_sent()).split(), LONG_REPLY.split())
+        self.assertEqual(self.ai.generations, 1)
+
+    def test_a_part_whose_outcome_is_unknown_ends_the_reply_there(self) -> None:
+        self.create.side_effect = [MagicMock(sid="SM" + "a1" * 16), requests.ReadTimeout("slow")]
+        with self.assertLogs(TASKS_LOGGER, level="ERROR"):
+            result = self.run_turn()
+        self.assertIsInstance(result.result, benji_sms.BenjiSmsDeliveryUnknown)
+
+        self.create.side_effect = self._accept
+        with self.assertLogs(turn.logger, level="WARNING") as logs:
+            self.assertEqual(self.run_turn().get(), "maybe_sent")
+        self.assertEqual(self.create.call_count, 2)
+        (part,) = self.part_rows()
+        self.assertIn(f"delivery {part.pk} may have gone out", "\n".join(logs.output))
+
+    def test_a_stop_between_texts_sends_no_more(self) -> None:
+        def accept_then_stop(**kwargs: Any) -> MagicMock:
+            sent = self._accept(**kwargs)
+            self.phone.revoke()
+            return sent
+
+        self.create.side_effect = accept_then_stop
+
+        self.assertEqual(self.run_turn().get(), "ended")
+        self.assertEqual(len(self.bodies_sent()), 1)
+        self.assertEqual(self.part_rows(), [])
+
+    def test_a_reply_too_long_for_four_texts_is_cut_short(self) -> None:
+        self.ai.reply = " ".join([LONG_REPLY] * 3)
+        with self.assertLogs(turn.logger, level="WARNING") as logs:
+            self.assertEqual(self.run_turn().get(), "sent")
+
+        self.assertEqual(len(self.bodies_sent()), turn.MAX_PARTS)
+        self.assertIn(f"sending the first {turn.MAX_PARTS}", "\n".join(logs.output))
+
+    def test_one_row_per_part_is_enforced_by_the_database(self) -> None:
+        self.run_turn()
+        reply = self.reply_rows()[0]
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            BenjiSmsDelivery.objects.create(
+                kind=BenjiSmsDeliveryKind.REMAINDER,
+                message_id=reply.message_id,
+                binding=self.binding,
+                inbound_sid=SID,
+                part=2,
+            )
+
+    def test_a_reply_waits_for_another_reply_in_the_conversation_to_finish_sending(self) -> None:
+        # Another reply's texts are going out (its run holds the lock from another
+        # connection). This one is not marked until they are done, so the two never
+        # interleave.
         from django.db import connection
 
         other = connection.get_new_connection(connection.get_connection_params())
@@ -1011,85 +967,31 @@ class MoreTest(TurnTestBase):
         with other.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_lock(%s)", [key])
 
-        self.ai.reply = REPLY
         with patch.object(turn, "ANSWER_LOCK_WAIT_SECONDS", 1), self.assertLogs(TASKS_LOGGER, level="ERROR"):
-            result = self.texted(SID_2, "what about wic")
+            result = self.run_turn()
 
         self.assertIsInstance(result.result, TransientTurnError)
-        self.assertEqual(len(self.bodies_sent()), 1)
-        new_reply = BenjiSmsDelivery.objects.get(kind=BenjiSmsDeliveryKind.REPLY, inbound_sid=SID_2)
-        self.assertIsNone(new_reply.sent_at)
+        self.create.assert_not_called()
+        self.assertIsNone(self.reply_rows()[0].sent_at)
 
         with other.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_unlock(%s)", [key])
         BenjiSmsDeadLetter.objects.all().delete()
-        self.assertEqual(self.run_turn(SID_2).get(), "sent")
+        self.assertEqual(self.run_turn().get(), "sent")
+        self.assertEqual(len(self.bodies_sent()), 3)
 
-    def test_the_answer_lock_is_let_go_after_every_more(self) -> None:
-        self.more(SID_2)
+    def test_the_answer_lock_is_let_go_after_every_reply(self) -> None:
+        self.run_turn()
         from django.db import connection
 
         with connection.cursor() as cursor:
             cursor.execute("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()")
             self.assertEqual(cursor.fetchone()[0], 0)
 
-    def test_a_replayed_more_sends_nothing_more(self) -> None:
-        self.more(SID_2)
-        self.assertEqual(self.run_turn(SID_2).get(), "already_sent")
-        self.assertEqual(len(self.bodies_sent()), 2)
-
-    def test_one_part_per_more_is_enforced_by_the_database(self) -> None:
-        self.more(SID_2)
-        with self.assertRaises(IntegrityError), transaction.atomic():
-            BenjiSmsDelivery.objects.create(
-                kind=BenjiSmsDeliveryKind.REMAINDER,
-                message_id=self.reply_row.message_id,
-                binding=self.binding,
-                inbound_sid=SID_2,
-            )
-
-    def test_a_part_that_failed_to_send_is_sent_on_the_retry(self) -> None:
-        self.create.side_effect = [
-            TwilioRestException(503, "/Messages", msg="down", code=20503),
-            MagicMock(sid="SM" + "b1" * 16),
-        ]
-        self.assertEqual(self.more(SID_2), "continued")
-
-        (row,) = BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER)
-        self.assertEqual(row.outbound_sid, "SM" + "b1" * 16)
-        self.assertEqual(self.bodies_sent()[1], self.bodies_sent()[2])
-
-    def test_a_part_whose_outcome_is_unknown_is_never_resent(self) -> None:
-        self.create.side_effect = requests.ReadTimeout("slow")
-        with self.assertLogs(TASKS_LOGGER, level="ERROR"), self.assertLogs(replies.logger, level="WARNING"):
-            result = self.texted(SID_2, "more")
-        self.assertIsInstance(result.result, benji_sms.BenjiSmsDeliveryUnknown)
-
-        self.create.side_effect = self._accept
-        with self.assertLogs(turn.logger, level="WARNING"):
-            self.assertEqual(self.run_turn(SID_2).get(), "maybe_sent")
-        self.assertEqual(self.create.call_count, 2)
-
-    def test_more_after_a_stop_sends_nothing(self) -> None:
-        BenjiSmsPhone.objects.filter(pk=self.phone.pk).update(revoked_at=self.conversation.created_at)
-        self.assertEqual(self.run_turn(SID_2).get(), "revoked")
-        self.assertEqual(len(self.bodies_sent()), 1)
-
-    def test_more_after_the_flag_goes_off_while_reading_the_text_sends_nothing(self) -> None:
-        def switch_off(_sid: str) -> MagicMock:
-            WhiteLabel.objects.filter(pk=self.white_label.pk).update(feature_flags={benji_sms.FLAG: False})
-            return self.twilio.messages.return_value
-
-        self.fetch.return_value = MagicMock(direction="inbound", from_=PHONE, body="more")
-        self.twilio.messages.side_effect = switch_off
-        with self.assertLogs(replies.logger, level="WARNING"):
-            self.assertEqual(self.run_turn(SID_2).get(), "channel_off")
-        self.assertFalse(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER).exists())
-
-    def test_nothing_logged_carries_the_held_text(self) -> None:
+    def test_nothing_logged_carries_the_reply(self) -> None:
         with self.assertLogs(level="DEBUG") as logs:
-            self.texted(SID_2, "more")
+            self.run_turn()
         output = "\n".join(logs.output)
-        self.assertIn("outcome=continued", output)
-        for secret in (PHONE, SID_2, self.reply_row.remainder_text[:40]):
+        self.assertIn("outcome=sent", output)
+        for secret in (PHONE, SID, LONG_REPLY[:40], LONG_REPLY[-40:]):
             self.assertNotIn(secret, output)

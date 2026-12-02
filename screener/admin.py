@@ -310,6 +310,7 @@ class BenjiSmsDeliveryAdmin(SuperuserReadOnlyAdmin):
         "delivery_status",
         "delivery_error_code",
         "segments",
+        "part",
         "remainder_text",
         "created_at",
         "sent_at",

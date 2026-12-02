@@ -1,8 +1,8 @@
-"""Where a long Benji SMS reply is cut, and what is held back for MORE (MFB-2646).
+"""Where a long Benji SMS reply is cut into texts (MFB-2646).
 
-Design: MFB-1916 proposal v3, decision 6. Pure: text in, `(head, rest)` out, with no
-database, settings or logging. The turn (benji_sms_turn.py) picks the limit, adds the
-"reply MORE" line to the head and holds the rest on the delivery row.
+Design: MFB-1916 proposal v3, decision 6. Pure: text in, texts out, with no database,
+settings or logging. The turn (benji_sms_turn.py) picks the limit and sends every text,
+one after another.
 
 WHERE THE CUT GOES, in order of preference:
 1. Text that fits is returned whole.
@@ -37,7 +37,7 @@ lines.
 import re
 from functools import cached_property
 
-# The longest head allowed, for one link too long to fit the limit. Links in Benji's
+# The longest text allowed, for one link too long to fit the limit. Links in Benji's
 # context are at most 500 characters (screener.assistant.MAX_URL_LEN); Twilio takes 1,600.
 OVERFLOW_LIMIT = 600
 
@@ -62,6 +62,17 @@ _LINK_TRAILING = ".,;:!?)]}'\""
 _SENTENCE_END = re.compile(r"[.!?][\"')\]]*(?=\s)")
 _SPACE = re.compile(r"\s+")
 _ENDS_SENTENCE = (".", "!", "?")
+
+
+def split_all(text: str, limit: int) -> list[str]:
+    """`text` as the texts it goes out in, in order, each cut where `split_reply` says.
+    Nothing is lost but the spaces at each cut."""
+    parts = []
+    rest = text.strip()
+    while rest:
+        head, rest = split_reply(rest, limit)
+        parts.append(head)
+    return parts
 
 
 def split_reply(text: str, limit: int) -> tuple[str, str]:

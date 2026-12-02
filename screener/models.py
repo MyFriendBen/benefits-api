@@ -2049,8 +2049,9 @@ class BenjiSmsDeliveryKind(models.TextChoices):
     """What an outbound text was. Only model replies have an AssistantMessage."""
 
     REPLY = "reply", "Model reply"
-    # The held-back part of a capped reply, sent on MORE. Same message as its reply.
-    REMAINDER = "remainder", "Reply remainder (MORE)"
+    # A later text of a reply too long for one (MFB-2646), sent straight after it. Same
+    # message and inbound as its reply.
+    REMAINDER = "remainder", "Later part of a reply"
     ONRAMP = "onramp", "On-ramp text"
     DISCLOSURE = "disclosure", "AI disclosure"
     # STOP, HELP, START, stranger, shared, expired, picture, daily cap, apology.
@@ -2110,11 +2111,10 @@ class BenjiSmsDeliveryManager(models.Manager):
 class BenjiSmsDelivery(models.Model):
     """One outbound Benji text and what happened to it. No bodies, no numbers.
 
-    `remainder_text` is the exception to "no bodies": the part of a reply over the
-    450-character cap, held for MORE. It is model-generated text of the same class as
-    the reply it belongs to, under the same controls (privacy companion §2). On a reply
-    row it is what the cap held back; on a remainder row, what is still left after that
-    part. Only the latest answer's counts (benji_sms_turn.py, THE CAP).
+    A reply over the 450-character cap goes out as several texts, each with its own row:
+    the reply's row is part 1, and each later part has a remainder row with the same
+    message, inbound and binding, numbered by `part`. No text is stored here; a part is
+    re-cut from its message when it is needed (benji_sms_turn.py, LONG REPLIES).
 
     A reply stored with no `outbound_sid` is retryable. One with an `outbound_sid` and
     no `delivery_status` after a fixed interval is an alarm. A model reply's `sent_at` is
@@ -2159,7 +2159,13 @@ class BenjiSmsDelivery(models.Model):
     delivery_error_code = models.IntegerField(blank=True, null=True)
     # Twilio's NumSegments: what the text cost.
     segments = models.SmallIntegerField(blank=True, null=True)
+    # Unused since MFB-2646 sends a long reply's parts straight away instead of holding
+    # them for MORE. Always "". Kept one release because the code live before it reads
+    # the column; drop it in the next (docs/DEPLOYMENT.md, Release phase).
     remainder_text = models.TextField(blank=True, default="")
+    # Which text of its reply this is: 1 for the reply's row, 2 and on for its later
+    # parts. NULL for every other kind.
+    part = models.PositiveSmallIntegerField(blank=True, null=True)
     created_at = models.DateTimeField(default=timezone.now)
     sent_at = models.DateTimeField(blank=True, null=True)
     # When `delivery_status` last changed.
@@ -2185,18 +2191,18 @@ class BenjiSmsDelivery(models.Model):
             # An inbound text gets at most one model reply (MFB-2440). The worker's job
             # runs at least once, so two runs of one turn can race: both get the same
             # stored reply from ai-service, and this decides which row they share.
-            # Remainders sent on MORE answer the MORE, so they are not counted here.
+            # A reply's later parts have rows of their own, and are counted below.
             models.UniqueConstraint(
                 fields=["inbound_sid"],
                 condition=models.Q(kind=BenjiSmsDeliveryKind.REPLY),
                 name="benji_sms_delivery_one_reply_per_inbound",
             ),
-            # A MORE gets at most one part of the held reply (MFB-2646), for the same
+            # Each later part of a reply is sent at most once (MFB-2646), for the same
             # reason: the job can run twice.
             models.UniqueConstraint(
-                fields=["inbound_sid"],
+                fields=["inbound_sid", "part"],
                 condition=models.Q(kind=BenjiSmsDeliveryKind.REMAINDER),
-                name="benji_sms_delivery_one_remainder_per_inbound",
+                name="benji_sms_delivery_one_row_per_part",
             ),
             # The AI disclosure goes out once per conversation (MFB-2646). A conversation
             # has one binding for good, so once per binding is once per conversation, and
