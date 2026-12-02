@@ -3,18 +3,19 @@ interactions:
     body: '{"household": {"people": {"1": {"age": {"2026": 46}, "is_pregnant": {"2026":
       false}, "ssi_countable_resources": {"2026": 0}, "is_disabled": {"2026": true},
       "employment_income": {"2026": 0}, "self_employment_income": {"2026": 0}, "rental_income":
-      {"2026": 0}, "taxable_pension_income": {"2026": 16200}, "social_security": {"2026":
-      0}, "unemployment_compensation": {"2026": 0}, "long_term_capital_gains": {"2026":
-      0}, "taxable_ira_distributions": {"2026": 0}, "ssi": {"2026": null}, "receives_ssi":
-      {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false}, "meets_ssi_disability_criteria":
-      {"2026": true}, "is_blind": {"2026": true}, "medicaid": {"2026": null}, "medicaid_category":
-      {"2026": null}, "is_optional_senior_or_disabled_for_medicaid": {"2026": null}}},
-      "tax_units": {"main_tax_unit": {"members": ["1"]}}, "families": {"family": {"members":
-      ["1"]}}, "households": {"household": {"members": ["1"], "state_code": {"2026":
-      "MO"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026": null},
-      "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false},
-      "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}},
-      "marital_units": {}}, "version": "2.153.8"}'
+      {"2026": 0}, "taxable_pension_income": {"2026": 16200}, "veterans_benefits":
+      {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation": {"2026":
+      0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions": {"2026":
+      0}, "ssi": {"2026": null}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
+      {"2026": false}, "meets_ssi_disability_criteria": {"2026": true}, "is_blind":
+      {"2026": true}, "medicaid": {"2026": null}, "medicaid_category": {"2026": null},
+      "is_optional_senior_or_disabled_for_medicaid": {"2026": null}}}, "tax_units":
+      {"main_tax_unit": {"members": ["1"]}}, "families": {"family": {"members": ["1"]}},
+      "households": {"household": {"members": ["1"], "state_code": {"2026": "MO"}}},
+      "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026": null}, "receives_tanf":
+      {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap":
+      {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units":
+      {}}, "version": "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -23,7 +24,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '1215'
+      - '1249'
       Content-Type:
       - application/json
       User-Agent:
@@ -36,38 +37,38 @@ interactions:
         {"2026": 46}, "is_pregnant": {"2026": false}, "ssi_countable_resources": {"2026":
         0}, "is_disabled": {"2026": true}, "employment_income": {"2026": 0}, "self_employment_income":
         {"2026": 0}, "rental_income": {"2026": 0}, "taxable_pension_income": {"2026":
-        16200}, "social_security": {"2026": 0}, "unemployment_compensation": {"2026":
-        0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions": {"2026":
-        0}, "ssi": {"2026": 0.0}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
-        {"2026": false}, "meets_ssi_disability_criteria": {"2026": true}, "is_blind":
-        {"2026": true}, "medicaid": {"2026": 11474.309}, "medicaid_category": {"2026":
-        "ADULT"}, "is_optional_senior_or_disabled_for_medicaid": {"2026": true}}},
-        "tax_units": {"main_tax_unit": {"members": ["1"]}}, "families": {"family":
-        {"members": ["1"]}}, "households": {"household": {"members": ["1"], "state_code":
-        {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026":
-        0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
-        false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
-        false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.153.8",
-        "data_version": null, "dataset": null}}'
+        16200}, "veterans_benefits": {"2026": 0}, "social_security": {"2026": 0},
+        "unemployment_compensation": {"2026": 0}, "long_term_capital_gains": {"2026":
+        0}, "taxable_ira_distributions": {"2026": 0}, "ssi": {"2026": 0.0}, "receives_ssi":
+        {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false}, "meets_ssi_disability_criteria":
+        {"2026": true}, "is_blind": {"2026": true}, "medicaid": {"2026": 11474.309},
+        "medicaid_category": {"2026": "ADULT"}, "is_optional_senior_or_disabled_for_medicaid":
+        {"2026": true}}}, "tax_units": {"main_tax_unit": {"members": ["1"]}}, "families":
+        {"family": {"members": ["1"]}}, "households": {"household": {"members": ["1"],
+        "state_code": {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["1"],
+        "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
+        {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
+        {"2026": false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version":
+        "2.153.8", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
       Content-Length:
-      - '1321'
+      - '1355'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Mon, 30 Nov 2026 20:25:56 GMT
+      - Wed, 02 Dec 2026 20:54:02 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-93e97817f538e7c0bbefa36261b26324-818c7d532d51c5e4-00
+      - 00-943cdc0633a5986194cdb50b8642b8a6-4c22f7c1296994b0-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 93e97817f538e7c0bbefa36261b26324
+      - 943cdc0633a5986194cdb50b8642b8a6;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -75,9 +76,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - f2e10bbc-dd20-4a2a-aa87-0c18ba7976f0
+      - b3bc0e76-c4b1-416e-9ab4-56787f6c655f
       x-policyengine-route-channel:
       - frontier
+      x-ratelimit-limit:
+      - '60'
+      x-ratelimit-remaining:
+      - '58'
+      x-ratelimit-reset:
+      - '1796244883'
     status:
       code: 200
       message: OK

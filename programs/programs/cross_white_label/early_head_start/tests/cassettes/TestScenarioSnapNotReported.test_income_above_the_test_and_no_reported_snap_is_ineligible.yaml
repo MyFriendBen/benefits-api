@@ -3,26 +3,29 @@ interactions:
     body: '{"household": {"people": {"301": {"age": {"2026": 30}, "is_pregnant": {"2026":
       false}, "was_in_foster_care": {"2026": null}, "employment_income": {"2026":
       31200}, "self_employment_income": {"2026": 0}, "rental_income": {"2026": 0},
-      "taxable_pension_income": {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation":
-      {"2026": 0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions":
-      {"2026": 0}, "ssi": {"2026": null}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
-      {"2026": false}, "early_head_start": {"2026": null}}, "302": {"age": {"2026":
-      4}, "is_pregnant": {"2026": false}, "was_in_foster_care": {"2026": null}, "employment_income":
+      "taxable_pension_income": {"2026": 0}, "veterans_benefits": {"2026": 0}, "social_security":
+      {"2026": 0}, "unemployment_compensation": {"2026": 0}, "long_term_capital_gains":
+      {"2026": 0}, "taxable_ira_distributions": {"2026": 0}, "ssi": {"2026": null},
+      "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false},
+      "early_head_start": {"2026": null}}, "302": {"age": {"2026": 4}, "is_pregnant":
+      {"2026": false}, "was_in_foster_care": {"2026": null}, "employment_income":
       {"2026": 0}, "self_employment_income": {"2026": 0}, "rental_income": {"2026":
-      0}, "taxable_pension_income": {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation":
-      {"2026": 0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions":
-      {"2026": 0}, "ssi": {"2026": null}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
-      {"2026": false}, "early_head_start": {"2026": null}}, "303": {"age": {"2026":
-      1}, "is_pregnant": {"2026": false}, "was_in_foster_care": {"2026": null}, "employment_income":
+      0}, "taxable_pension_income": {"2026": 0}, "veterans_benefits": {"2026": 0},
+      "social_security": {"2026": 0}, "unemployment_compensation": {"2026": 0}, "long_term_capital_gains":
+      {"2026": 0}, "taxable_ira_distributions": {"2026": 0}, "ssi": {"2026": null},
+      "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false},
+      "early_head_start": {"2026": null}}, "303": {"age": {"2026": 1}, "is_pregnant":
+      {"2026": false}, "was_in_foster_care": {"2026": null}, "employment_income":
       {"2026": 0}, "self_employment_income": {"2026": 0}, "rental_income": {"2026":
-      0}, "taxable_pension_income": {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation":
-      {"2026": 0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions":
-      {"2026": 0}, "ssi": {"2026": null}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
-      {"2026": false}, "early_head_start": {"2026": null}}}, "tax_units": {"main_tax_unit":
-      {"members": ["301", "302", "303"]}}, "families": {"family": {"members": ["301",
-      "302", "303"]}}, "households": {"household": {"members": ["301", "302", "303"],
-      "state_code": {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["301",
-      "302", "303"], "tanf": {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
+      0}, "taxable_pension_income": {"2026": 0}, "veterans_benefits": {"2026": 0},
+      "social_security": {"2026": 0}, "unemployment_compensation": {"2026": 0}, "long_term_capital_gains":
+      {"2026": 0}, "taxable_ira_distributions": {"2026": 0}, "ssi": {"2026": null},
+      "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false},
+      "early_head_start": {"2026": null}}}, "tax_units": {"main_tax_unit": {"members":
+      ["301", "302", "303"]}}, "families": {"family": {"members": ["301", "302", "303"]}},
+      "households": {"household": {"members": ["301", "302", "303"], "state_code":
+      {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["301", "302", "303"],
+      "tanf": {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
       {"2026": false}}}, "marital_units": {}}, "version": "2.153.8"}'
     headers:
@@ -33,7 +36,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '2147'
+      - '2249'
       Content-Type:
       - application/json
       User-Agent:
@@ -45,20 +48,21 @@ interactions:
       string: '{"status": "ok", "message": null, "result": {"people": {"301": {"age":
         {"2026": 30}, "is_pregnant": {"2026": false}, "was_in_foster_care": {"2026":
         false}, "employment_income": {"2026": 31200}, "self_employment_income": {"2026":
-        0}, "rental_income": {"2026": 0}, "taxable_pension_income": {"2026": 0}, "social_security":
-        {"2026": 0}, "unemployment_compensation": {"2026": 0}, "long_term_capital_gains":
-        {"2026": 0}, "taxable_ira_distributions": {"2026": 0}, "ssi": {"2026": 0.0},
-        "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false},
-        "early_head_start": {"2026": 0.0}}, "302": {"age": {"2026": 4}, "is_pregnant":
-        {"2026": false}, "was_in_foster_care": {"2026": false}, "employment_income":
-        {"2026": 0}, "self_employment_income": {"2026": 0}, "rental_income": {"2026":
-        0}, "taxable_pension_income": {"2026": 0}, "social_security": {"2026": 0},
-        "unemployment_compensation": {"2026": 0}, "long_term_capital_gains": {"2026":
-        0}, "taxable_ira_distributions": {"2026": 0}, "ssi": {"2026": 0.0}, "receives_ssi":
-        {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false}, "early_head_start":
-        {"2026": 0.0}}, "303": {"age": {"2026": 1}, "is_pregnant": {"2026": false},
-        "was_in_foster_care": {"2026": false}, "employment_income": {"2026": 0}, "self_employment_income":
-        {"2026": 0}, "rental_income": {"2026": 0}, "taxable_pension_income": {"2026":
+        0}, "rental_income": {"2026": 0}, "taxable_pension_income": {"2026": 0}, "veterans_benefits":
+        {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation":
+        {"2026": 0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions":
+        {"2026": 0}, "ssi": {"2026": 0.0}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
+        {"2026": false}, "early_head_start": {"2026": 0.0}}, "302": {"age": {"2026":
+        4}, "is_pregnant": {"2026": false}, "was_in_foster_care": {"2026": false},
+        "employment_income": {"2026": 0}, "self_employment_income": {"2026": 0}, "rental_income":
+        {"2026": 0}, "taxable_pension_income": {"2026": 0}, "veterans_benefits": {"2026":
+        0}, "social_security": {"2026": 0}, "unemployment_compensation": {"2026":
+        0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions": {"2026":
+        0}, "ssi": {"2026": 0.0}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
+        {"2026": false}, "early_head_start": {"2026": 0.0}}, "303": {"age": {"2026":
+        1}, "is_pregnant": {"2026": false}, "was_in_foster_care": {"2026": false},
+        "employment_income": {"2026": 0}, "self_employment_income": {"2026": 0}, "rental_income":
+        {"2026": 0}, "taxable_pension_income": {"2026": 0}, "veterans_benefits": {"2026":
         0}, "social_security": {"2026": 0}, "unemployment_compensation": {"2026":
         0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions": {"2026":
         0}, "ssi": {"2026": 0.0}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
@@ -74,21 +78,21 @@ interactions:
       Alt-Svc:
       - h3=":443"; ma=2592000
       Content-Length:
-      - '2243'
+      - '2345'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Mon, 30 Nov 2026 20:24:08 GMT
+      - Wed, 02 Dec 2026 20:53:16 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-68a3ada930d645d72a20a22f4dc2f7a1-b75bef1417fac0ee-00
+      - 00-ee7d378248288e2262616860c17078d4-6accf65f701b9071-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 68a3ada930d645d72a20a22f4dc2f7a1
+      - ee7d378248288e2262616860c17078d4
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -96,9 +100,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 47061d81-0aea-4d43-99f2-56614554102f
+      - d19d5ad3-90ef-4313-9013-560e4a27782b
       x-policyengine-route-channel:
       - frontier
+      x-ratelimit-limit:
+      - '60'
+      x-ratelimit-remaining:
+      - '56'
+      x-ratelimit-reset:
+      - '1796244823'
     status:
       code: 200
       message: OK
