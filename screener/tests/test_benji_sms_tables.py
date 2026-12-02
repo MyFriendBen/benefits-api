@@ -103,7 +103,11 @@ def make_binding(white_label: WhiteLabel, phone: BenjiSmsPhone, **overrides: obj
 
 
 def make_delivery(**overrides: object) -> BenjiSmsDelivery:
-    defaults = {"kind": BenjiSmsDeliveryKind.FIXED}
+    defaults: dict[str, object] = {"kind": BenjiSmsDeliveryKind.FIXED}
+    if overrides.get("kind") == BenjiSmsDeliveryKind.REMAINDER:
+        # A later part of a reply is numbered (benji_sms_delivery_part_valid), so the
+        # tests of other constraints do not fail on this one instead.
+        defaults["part"] = 2
     return BenjiSmsDelivery.objects.create(**{**defaults, **overrides})
 
 
@@ -210,6 +214,19 @@ class TestDeliveryConstraints(TestCase):
         for kind in (BenjiSmsDeliveryKind.REPLY, BenjiSmsDeliveryKind.REMAINDER, BenjiSmsDeliveryKind.DISCLOSURE):
             with self.subTest(kind=str(kind)), self.assertRaises(IntegrityError), transaction.atomic():
                 make_delivery(kind=kind, message=self.message)
+
+    def test_a_later_part_needs_a_part_number_of_two_or_more(self) -> None:
+        for part in (None, 0, 1):
+            with self.subTest(part=part), self.assertRaises(IntegrityError), transaction.atomic():
+                make_delivery(
+                    kind=BenjiSmsDeliveryKind.REMAINDER, message=self.message, binding=self.binding, part=part
+                )
+        make_delivery(kind=BenjiSmsDeliveryKind.REMAINDER, message=self.message, binding=self.binding, part=2)
+
+    def test_a_reply_is_part_one_or_unnumbered(self) -> None:
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            make_delivery(kind=BenjiSmsDeliveryKind.REPLY, message=self.message, binding=self.binding, part=2)
+        make_delivery(kind=BenjiSmsDeliveryKind.REPLY, message=self.message, binding=self.binding, part=1)
 
     def test_a_reply_with_its_message_and_binding_is_accepted(self) -> None:
         delivery = make_delivery(kind=BenjiSmsDeliveryKind.REPLY, message=self.message, binding=self.binding)
