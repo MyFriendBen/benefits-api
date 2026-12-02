@@ -149,8 +149,11 @@ again by the job's retry, which skips the parts already out. One that may have g
 ends the reply there; the parts after it are not sent. A STOP between two parts stops
 the rest. Each part is sent once Twilio has accepted the one before; Twilio does not
 promise separate texts arrive in the order sent, but that is the most its API offers.
-Replies in one conversation are sent one at a time (a per-conversation advisory lock; a
-turn waits up to 12 s, then the job retries), so two replies' parts never interleave.
+Replies in one conversation are sent one at a time, disclosure included (a
+per-conversation advisory lock; a turn waits up to 12 s, then the job retries), so two
+replies' texts never interleave. A job that fails for good between two parts (a database
+error, or both attempts refused) leaves the later parts owed: a rerun of the job sends
+them, and MFB-2648's retry of stored-but-unsent replies has to cover them.
 The stored `AssistantMessage` is always the whole reply; no part's text is stored on its
 row. `remainder_text` is unused and always empty, kept for one release because the code
 live before this one reads it; drop it in the next.

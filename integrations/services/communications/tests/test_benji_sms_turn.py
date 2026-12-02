@@ -935,6 +935,27 @@ class LongReplyTest(TurnTestBase):
         self.assertEqual(len(self.bodies_sent()), 1)
         self.assertEqual(self.part_rows(), [])
 
+    def test_a_reply_sent_whole_before_parts_existed_is_not_continued(self) -> None:
+        # A row from before this change has no part number: its reply went out in one text.
+        self.run_turn()
+        BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER).delete()
+        BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REPLY).update(part=None)
+
+        self.assertEqual(self.run_turn().get(), "already_sent")
+        self.assertEqual(len(self.bodies_sent()), 3)
+
+    def test_a_part_another_run_claimed_is_skipped_and_the_rest_still_go(self) -> None:
+        real_claim = turn._claim_part
+
+        def lose_part_2(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, number: int) -> Any:
+            return turn.TurnOutcome.ALREADY_SENT if number == 2 else real_claim(delivery, binding, number)
+
+        with patch.object(turn, "_claim_part", side_effect=lose_part_2):
+            self.assertEqual(self.run_turn().get(), "sent")
+
+        self.assertEqual(len(self.bodies_sent()), 2)
+        self.assertEqual([r.part for r in self.part_rows()], [3])
+
     def test_a_reply_too_long_for_four_texts_is_cut_short(self) -> None:
         self.ai.reply = " ".join([LONG_REPLY] * 3)
         with self.assertLogs(turn.logger, level="WARNING") as logs:

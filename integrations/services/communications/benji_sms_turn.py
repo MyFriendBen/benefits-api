@@ -67,7 +67,9 @@ write and a worker killed mid-send all end without a second text. The reply's ro
 before its send (it ties the inbound to the message) and is marked by an update; the
 disclosure's and a later part's rows are created marked, and deleted if nothing left. A
 part whose send failed with nothing out is sent again by the job's retry, and the parts
-before it are not.
+before it are not. A reply whose job fails for good between two parts (a database error,
+both attempts refused) keeps its later parts owed: a rerun of the job sends them, and
+MFB-2648's retry of stored-but-unsent replies must cover them too.
 
 NOTHING HERE LOGS OR RAISES the number, the text, the reply or the SID. Log lines and
 errors carry the outcome, ids that resolve to nothing at Twilio, and status codes.
@@ -292,10 +294,13 @@ def _run_held(binding: BenjiSmsBinding, conversation_id: str, message_sid: str) 
         )
     # Runs on one inbound are serialized and this one found the reply unmarked, so the
     # reply is about to be sent: the disclosure cannot go out for a reply that will not.
-    not_disclosed = _disclose_once(binding, inbound, message_sid, binding.conversation.locale)
-    if not_disclosed is not None:
-        return not_disclosed
-    return _send_reply(delivery, binding, inbound)
+    # One reply's texts at a time in the conversation, disclosure included, so another
+    # reply's parts never land between these.
+    with _one_answer_at_a_time(binding):
+        not_disclosed = _disclose_once(binding, inbound, message_sid, binding.conversation.locale)
+        if not_disclosed is not None:
+            return not_disclosed
+        return _send_reply(delivery, binding, inbound)
 
 
 def _stopped(binding: BenjiSmsBinding) -> Optional[TurnOutcome]:
@@ -440,21 +445,21 @@ def _send_reply(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, inbound: I
     rule, each on its own row (`_send_later_parts`).
 
     Runs on one inbound are serialized by `_one_run_per_inbound`; the row lock in
-    `_mark_attempt` keeps the check-and-mark atomic all the same.
+    `_mark_attempt` keeps the check-and-mark atomic all the same. Called under
+    `_one_answer_at_a_time`.
     """
     # Everything but the requests themselves is worked out before the mark, so a failure
     # here leaves the reply unsent.
     parts = _parts(delivery.message.text)
     callback = status_callback_url()
 
-    with _one_answer_at_a_time(binding):
-        marked = _mark_attempt(delivery, binding)
-        if marked is not None:
-            return marked
-        outcome = _deliver(delivery.pk, inbound, parts[0], binding, callback, _clear_attempt)
-        if outcome is not TurnOutcome.SENT:
-            return outcome
-        return _send_later_parts(delivery, parts, binding, inbound, callback)
+    marked = _mark_attempt(delivery, binding)
+    if marked is not None:
+        return marked
+    outcome = _deliver(delivery.pk, inbound, parts[0], binding, callback, _clear_attempt)
+    if outcome is not TurnOutcome.SENT:
+        return outcome
+    return _send_later_parts(delivery, parts, binding, inbound, callback)
 
 
 def _finish_reply(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, message_sid: str) -> TurnOutcome:
@@ -463,6 +468,9 @@ def _finish_reply(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, message_
     reply there; the parts after it are not sent either."""
     if not delivery.outbound_sid:
         return _maybe_sent(delivery.pk)
+    if delivery.part is None:
+        # Sent before replies went out in parts (MFB-2646): the whole reply in one text.
+        return TurnOutcome.ALREADY_SENT
     parts = _parts(delivery.message.text)
     owed = _owed(delivery, parts)
     if owed is not None:
@@ -510,6 +518,8 @@ def _send_later_parts(
                 continue
             return _maybe_sent(row.pk)
         claimed = _claim_part(delivery, binding, number)
+        if claimed is TurnOutcome.ALREADY_SENT:
+            continue
         if isinstance(claimed, TurnOutcome):
             return claimed
         outcome = _deliver(claimed.pk, inbound, text, binding, callback, _drop_attempt)

@@ -82,7 +82,10 @@ AI_SERVICE_BUSY_SECONDS = 45
 # `From`, send the disclosure on a first reply, and send the reply in up to four texts
 # (benji_sms_turn.py, MAX_PARTS). Plus up to 12s waiting for another reply in the same
 # conversation to finish sending (ANSWER_LOCK_WAIT_SECONDS), plus the database: about
-# 107s at worst, though a Twilio send usually takes well under a second. The soft limit
+# 107s when each call ends at its timeout. Those timeouts bound connecting and reading
+# separately, so a call that is slow at both could take twice as long; a Twilio send
+# usually takes well under a second. A soft limit in the middle of a long reply leaves
+# its later parts unsent, never sent twice (benji_sms_turn.py, AT MOST ONCE). The soft limit
 # raises SoftTimeLimitExceeded inside the job, which fails it through on_failure and so
 # dead-letters it. MFB-2440: a soft limit that lands during or after a Twilio send is
 # BenjiSmsDeliveryUnknown, not a clean failure; the text may be out, so no resend and no
