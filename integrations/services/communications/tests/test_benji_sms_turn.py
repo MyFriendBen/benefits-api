@@ -944,6 +944,29 @@ class LongReplyTest(TurnTestBase):
         self.assertEqual(self.run_turn().get(), "already_sent")
         self.assertEqual(len(self.bodies_sent()), 3)
 
+    def test_an_unsent_reply_claimed_before_parts_existed_is_sent_in_full(self) -> None:
+        # Claimed (no part number) by the code before this change, never sent. Marking it
+        # makes it part 1, so a refused later part is still sent on the retry.
+        message = AssistantMessage.objects.create(
+            message_id=uuid.uuid4(), conversation=self.conversation, seq=40, role="assistant", text=LONG_REPLY
+        )
+        BenjiSmsDelivery.objects.create(
+            kind=BenjiSmsDeliveryKind.REPLY, message=message, binding=self.binding, inbound_sid=SID
+        )
+        self.create.side_effect = [
+            MagicMock(sid="SM" + "a1" * 16),
+            TwilioRestException(503, "/Messages", msg="down", code=20503),
+            MagicMock(sid="SM" + "a2" * 16),
+            MagicMock(sid="SM" + "a3" * 16),
+        ]
+
+        self.assertEqual(self.run_turn().get(), "sent")
+
+        self.assertEqual(self.reply_rows()[0].part, 1)
+        self.assertEqual([r.part for r in self.part_rows()], [2, 3])
+        first, second, _, third = self.bodies_sent()
+        self.assertEqual(" ".join([first, second, third]).split(), LONG_REPLY.split())
+
     def test_a_part_another_run_claimed_is_skipped_and_the_rest_still_go(self) -> None:
         real_claim = turn._claim_part
 

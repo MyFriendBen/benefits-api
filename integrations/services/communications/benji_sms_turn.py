@@ -676,7 +676,9 @@ def _mark_attempt(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding) -> Optio
         stopped = _stopped(binding)
         if stopped is not None:
             return stopped
-        BenjiSmsDelivery.objects.filter(pk=row.pk).update(sent_at=timezone.now())
+        # A reply row claimed before parts existed (MFB-2646) has no part number; marking
+        # it now makes it part 1, so a retry continues its later parts.
+        BenjiSmsDelivery.objects.filter(pk=row.pk).update(sent_at=timezone.now(), part=row.part or 1)
     return None
 
 
