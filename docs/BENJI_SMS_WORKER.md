@@ -193,8 +193,9 @@ the person is revoked. Only the confirmation takes the lock, so it does not land
 the texts of another reply, whose next part sees the revocation; if the wait runs out the
 confirmation is sent anyway. As in the
 webhook, the confirmation is best effort: it is claimed once per inbound
-(`benji_sms_delivery_one_fixed_per_inbound`), a refusal or an unknown outcome is logged at
-ERROR and not retried, and a rerun of the job finds the number revoked and stops. The
+(`benji_sms_delivery_one_fixed_per_inbound`), a refusal by Twilio or an unknown outcome is
+logged at ERROR, a refusal by a gate (kill switch, flag) at WARNING by the gate, and none is
+retried, and a rerun of the job finds the number revoked and stops. The
 revocation itself is the part that must not be lost.
 
 One thing to know. A
