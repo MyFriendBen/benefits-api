@@ -7,8 +7,11 @@ database, settings or logging. The turn (benji_sms_turn.py) picks the limit, add
 WHERE THE CUT GOES, in order of preference:
 1. Text that fits is returned whole.
 2. The last sentence end that fits: ".", "!" or "?" (with any closing quote or bracket)
-   before a space, or a line break. Taken only if it keeps at least half the limit, so
-   a short first sentence followed by a long one does not leave a nearly empty text.
+   before a space, or a line break; not a list marker ("2.") or dotted initials
+   ("U.S."). Taken only if it keeps at least half the limit, so a short first sentence
+   followed by a long one does not leave a nearly empty text. (The exception: a
+   navigator block that fits in a text but not after the sentence before it moves whole
+   to the next text, and the sentence goes alone.)
 3. Otherwise the last space that fits, so a very long sentence still fills the text.
 4. Never inside a link, an email address or a phone number, and never inside a
    navigator block (below) that fits in the limit. A block longer than the limit
@@ -166,13 +169,12 @@ class _Layout:
         return [(start, end) for start, end in self.blocks if len(self.text[start:end].strip()) <= self.limit]
 
     def _not_a_sentence_end(self, dot: int) -> bool:
-        """A list marker ("2. Apply") or an initial ("e.g.", "U.S."): a period that ends
-        no sentence."""
+        """A list marker ("2. Apply") or the end of dotted initials ("e.g.", "U.S."): a
+        period that ends no sentence. A lone capital ends one ("Medicare Part A.")."""
         line = self.text[self.text.rfind("\n", 0, dot) + 1 : dot].strip()
         if line.isdigit():
             return True
-        word = re.split(r"[\s.]", self.text[:dot])[-1]
-        return len(word) == 1 and word.isalpha()
+        return dot >= 2 and self.text[dot - 1].isalpha() and self.text[dot - 2] == "."
 
     def _has_contact(self, unit: tuple[int, int]) -> bool:
         start, end = unit

@@ -79,8 +79,9 @@ AI_SERVICE_BUSY_SECONDS = 45
 
 # Per attempt. A turn makes one ai-service call, AI_SERVICE_WORKER_TIMEOUT (35s,
 # screener/assistant.py), and up to three Twilio calls at 10s each (read the inbound's
-# `From`, send the disclosure on a first reply, send the reply), plus the database:
-# about 65s at worst. The soft limit raises SoftTimeLimitExceeded inside the job, which
+# `From`, send the disclosure on a first reply, send the reply), plus up to 12s waiting
+# for another answer in the same conversation to finish sending (benji_sms_turn.py,
+# ANSWER_LOCK_WAIT_SECONDS), plus the database: about 77s at worst. The soft limit raises SoftTimeLimitExceeded inside the job, which
 # fails it through on_failure and so dead-letters it. MFB-2440: a soft limit that lands
 # during or after a Twilio send is BenjiSmsDeliveryUnknown, not a clean failure; the
 # reply may be out, so no resend and no apology. The hard limit kills the worker child,

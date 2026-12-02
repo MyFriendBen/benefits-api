@@ -65,6 +65,12 @@ class SentenceBoundaryTest(TestCase):
         head, _ = split_reply(text, LIMIT)
         self.assertIn("$1,234.56 a year", head)
 
+    def test_a_lone_capital_ends_a_sentence(self) -> None:
+        # The only sentence end that fits: without it the cut would fall at a space.
+        first = f"{filler(50)} with Medicare Part A."
+        head, _ = split_reply(f"{first} {filler(80)}", LIMIT)
+        self.assertEqual(head, first)
+
     def test_initials_and_list_markers_end_no_sentence(self) -> None:
         text = "Bring proof you have lived in the U.S. for five years, e.g. a lease, and an ID card. " + filler(80)
         head, _ = split_reply(text, LIMIT)

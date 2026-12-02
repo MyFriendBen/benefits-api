@@ -979,12 +979,12 @@ class MoreTest(TurnTestBase):
 
         other = connection.get_new_connection(connection.get_connection_params())
         self.addCleanup(other.close)
-        key = turn._lock_key(turn._MORE_LOCK_NAMESPACE, str(self.binding.pk))
+        key = turn._lock_key(turn._ANSWER_LOCK_NAMESPACE, str(self.binding.pk))
         with other.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_lock(%s)", [key])
 
         with (
-            patch.object(turn, "MORE_LOCK_WAIT_SECONDS", 1),
+            patch.object(turn, "ANSWER_LOCK_WAIT_SECONDS", 1),
             self.assertLogs(TASKS_LOGGER, level="ERROR"),
             self.assertLogs(replies.logger, level="WARNING"),
         ):
@@ -1000,7 +1000,32 @@ class MoreTest(TurnTestBase):
         BenjiSmsDeadLetter.objects.all().delete()
         self.assertEqual(self.more(SID_2), "continued")
 
-    def test_the_more_lock_is_let_go_after_every_more(self) -> None:
+    def test_a_reply_waits_for_another_answer_in_the_conversation_to_finish_sending(self) -> None:
+        # A MORE's part is at Twilio. A new question's reply is not marked until that
+        # send has ended, so no MORE can claim its second part while its first is out.
+        from django.db import connection
+
+        other = connection.get_new_connection(connection.get_connection_params())
+        self.addCleanup(other.close)
+        key = turn._lock_key(turn._ANSWER_LOCK_NAMESPACE, str(self.binding.pk))
+        with other.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_lock(%s)", [key])
+
+        self.ai.reply = REPLY
+        with patch.object(turn, "ANSWER_LOCK_WAIT_SECONDS", 1), self.assertLogs(TASKS_LOGGER, level="ERROR"):
+            result = self.texted(SID_2, "what about wic")
+
+        self.assertIsInstance(result.result, TransientTurnError)
+        self.assertEqual(len(self.bodies_sent()), 1)
+        new_reply = BenjiSmsDelivery.objects.get(kind=BenjiSmsDeliveryKind.REPLY, inbound_sid=SID_2)
+        self.assertIsNone(new_reply.sent_at)
+
+        with other.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_unlock(%s)", [key])
+        BenjiSmsDeadLetter.objects.all().delete()
+        self.assertEqual(self.run_turn(SID_2).get(), "sent")
+
+    def test_the_answer_lock_is_let_go_after_every_more(self) -> None:
         self.more(SID_2)
         from django.db import connection
 
