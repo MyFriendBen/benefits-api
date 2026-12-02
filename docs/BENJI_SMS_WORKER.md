@@ -198,7 +198,7 @@ revocation in words (it only matters for a START still unfinished when this land
 retry of the job after the model call but before the revocation committed posts the same
 `client_message_id` again, and ai-service returns the stored exchange: the revocation is
 only honored on that retry if ai-service returns `intents` for a replayed exchange too.
-That belongs to the SMS prompt variant (MFB-2650 scope), and is a requirement of this turn.
+That belongs to the SMS prompt variant (item 13 of `docs/sms/benji-sms-plan.md` in ai-service), and is a requirement of this turn.
 
 Each turn logs one `Benji SMS turn: outcome=... conversation=...` line at INFO. Still to
 come in MFB-2440: the apology, the redaction at Twilio and the retry of a stored-but-unsent
