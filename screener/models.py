@@ -1545,7 +1545,13 @@ class BenjiSmsPhone(models.Model):
         self.refresh_from_db(fields=["revoked_at"])
         return self.revoked_at is not None
 
-    def revoke(self, now: Optional[datetime] = None, inbound_sid: Optional[str] = None) -> bool:
+    def revoke(
+        self,
+        now: Optional[datetime] = None,
+        inbound_sid: Optional[str] = None,
+        *,
+        turn_sid: Optional[str] = None,
+    ) -> bool:
         """Record a STOP: revoke the number and close its active binding and conversation.
 
         Returns True only if this call revoked the number: False if it found the number
@@ -1554,13 +1560,20 @@ class BenjiSmsPhone(models.Model):
         caller confirms only on True, so a replay never sends anything. The first
         `revoked_at` is kept.
 
+        `turn_sid` is for a revocation in words, found by the worker's turn (MFB-2647): the
+        text's receipt already says `queued`, so it is not a replay, and the receipt is
+        rewritten as `stopped` in the same transaction. `clear_revocation` orders a START
+        against STOP receipts only, so without this an older START still unfinished could
+        be replayed after the revocation and clear it. A replay of that webhook then
+        follows the receipt and sends nothing, as for a STOP.
+
         The phone row is locked for the change, so a STOP and a START from one number
         that arrive together are applied one after the other.
         """
         now = now or timezone.now()
         with transaction.atomic():
             phone = BenjiSmsPhone.objects.select_for_update().get(pk=self.pk)
-            if BenjiSmsInboundReceipt.objects.seen(inbound_sid) is not None:
+            if turn_sid is None and BenjiSmsInboundReceipt.objects.seen(inbound_sid) is not None:
                 applied = False
             else:
                 # Locked, so an expiry committed by a concurrent text is seen, not overwritten.
@@ -1576,6 +1589,12 @@ class BenjiSmsPhone(models.Model):
                         revoked_conversation_id=active[0].conversation_id if active else None,
                     )
                 BenjiSmsInboundReceipt.objects.record(phone, inbound_sid, BENJI_SMS_STOPPED, applied=applied)
+                if turn_sid is not None:
+                    receipts = BenjiSmsInboundReceipt.objects
+                    queued = receipts.filter(inbound_sid=turn_sid, outcome=BenjiSmsOutcome.QUEUED.value)
+                    if not queued.update(outcome=BENJI_SMS_STOPPED, applied=applied):
+                        # No receipt to rewrite (purged): record one, unless one stands.
+                        receipts.record(phone, turn_sid, BENJI_SMS_STOPPED, applied=applied)
         self.refresh_from_db(fields=["revoked_at", "revoked_conversation_id"])
         return applied
 

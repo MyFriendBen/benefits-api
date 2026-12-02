@@ -43,6 +43,8 @@ from screener.models import (
     BenjiSmsDeadLetter,
     BenjiSmsDelivery,
     BenjiSmsDeliveryKind,
+    BenjiSmsInboundReceipt,
+    BenjiSmsOutcome,
     BenjiSmsPhone,
     Screen,
     WhiteLabel,
@@ -540,9 +542,62 @@ class RevocationTest(TurnTestBase):
     def test_a_stop_during_the_model_call_is_not_confirmed_twice(self) -> None:
         self.ai.during_generation = lambda: self.phone.revoke()
 
-        self.assertEqual(self.run_turn().get(), "ended")
+        self.assertEqual(self.run_turn().get(), "revoked")
 
         self.create.assert_not_called()
+
+    def test_a_binding_that_ended_during_the_model_call_does_not_stop_the_revocation(self) -> None:
+        # An expiry (or a newer on-ramp) closes the binding but does not revoke the number.
+        self.ai.during_generation = lambda: self.binding.end(AssistantConversationStatus.EXPIRED)
+
+        self.assertEqual(self.run_turn().get(), "revocation")
+
+        self.phone.refresh_from_db()
+        self.assertIsNotNone(self.phone.revoked_at)
+        self.assertEqual(self.bodies_sent(), [replies.reply_text(replies.STOP, "en-us")])
+
+    def test_the_receipt_becomes_a_stop_and_a_replayed_webhook_sends_nothing(self) -> None:
+        receipt = BenjiSmsInboundReceipt.objects.arrive(self.phone, SID)
+        BenjiSmsInboundReceipt.objects.record(
+            self.phone, SID, BenjiSmsOutcome.QUEUED.value, conversation_id=self.conversation.pk
+        )
+
+        self.run_turn()
+
+        receipt.refresh_from_db()
+        self.assertEqual(receipt.outcome, BenjiSmsOutcome.STOPPED.value)
+        self.assertTrue(receipt.applied)
+
+    def test_a_start_still_unfinished_when_the_revocation_lands_cannot_undo_it(self) -> None:
+        start_sid = "SM" + "f6" * 16
+        started = BenjiSmsInboundReceipt.objects.arrive(self.phone, start_sid)
+        BenjiSmsInboundReceipt.objects.arrive(self.phone, SID)
+        BenjiSmsInboundReceipt.objects.record(
+            self.phone, SID, BenjiSmsOutcome.QUEUED.value, conversation_id=self.conversation.pk
+        )
+        self.run_turn()
+
+        # Twilio replays the START that stalled before the revocation.
+        cleared, resumed = self.phone.clear_revocation(inbound_sid=start_sid, arrival=started)
+
+        self.assertEqual((cleared, resumed), (False, False))
+        self.phone.refresh_from_db()
+        self.assertIsNotNone(self.phone.revoked_at)
+
+    def test_a_start_sent_after_the_revocation_still_clears_it(self) -> None:
+        BenjiSmsInboundReceipt.objects.arrive(self.phone, SID)
+        BenjiSmsInboundReceipt.objects.record(
+            self.phone, SID, BenjiSmsOutcome.QUEUED.value, conversation_id=self.conversation.pk
+        )
+        self.run_turn()
+        start_sid = "SM" + "f7" * 16
+        later = BenjiSmsInboundReceipt.objects.arrive(self.phone, start_sid)
+
+        cleared, _ = self.phone.clear_revocation(inbound_sid=start_sid, arrival=later)
+
+        self.assertTrue(cleared)
+        self.phone.refresh_from_db()
+        self.assertIsNone(self.phone.revoked_at)
 
     def test_a_revocation_flag_that_is_not_true_is_an_ordinary_reply(self) -> None:
         for intents in ({"revocation": False}, {"revocation": "true"}, {"revocation": 1}, {}, "yes", None):

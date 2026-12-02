@@ -177,14 +177,16 @@ block, or any other value, is an ordinary reply. The turn:
    message, but gets no delivery row and is never sent, and the disclosure is not sent
    either;
 2. revokes the number and closes its binding and conversation, as a STOP keyword does
-   (`BenjiSmsPhone.revoke`), so the person's next text is handled as from a revoked
+   (`BenjiSmsPhone.revoke`, which also rewrites the text's `queued` receipt as `stopped`,
+   so an older START still unfinished cannot be replayed over it), so the person's next text is handled as from a revoked
    number (`outcome=ended` for a queued turn, the webhook's `revoked` for a new one) and
    a START can resume the conversation;
 3. sends the fixed `benji.sms.stop` confirmation and nothing else, the one send to a
    revoked number.
 
 The revocation is never held up by the flag: if `benji_sms` was switched off during the
-model call, the number is still revoked (the confirmation is then refused by the gate and
+model call, or the binding ended in it (an expiry, a newer on-ramp), the number is still
+revoked (the confirmation is then refused by the gate and
 logged). The revocation commits before the conversation's answer lock is taken: that wait
 can run out and raise for a retry, and a retry must not be the thing that decides whether
 the person is revoked. Only the confirmation takes the lock, so it does not land between
@@ -195,9 +197,7 @@ webhook, the confirmation is best effort: it is claimed once per inbound
 ERROR and not retried, and a rerun of the job finds the number revoked and stops. The
 revocation itself is the part that must not be lost.
 
-Two things to know. The turn's receipt in `BenjiSmsInboundReceipt` stays `queued`, not
-`stopped`, so the "an older START must not undo a newer STOP" ordering check does not see a
-revocation in words (it only matters for a START still unfinished when this lands). And a
+One thing to know. A
 retry of the job after the model call but before the revocation committed posts the same
 `client_message_id` again, and ai-service returns the stored exchange: the revocation is
 only honored on that retry if ai-service returns `intents` for a replayed exchange too.

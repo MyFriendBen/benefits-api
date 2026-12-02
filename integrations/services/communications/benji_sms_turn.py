@@ -321,8 +321,9 @@ def _honor_revocation(binding: BenjiSmsBinding, inbound: InboundMessage, message
     reply, revoke the number, close the conversation and send only the fixed STOP
     confirmation, the way a STOP keyword does (`BenjiSmsPhone.revoke`).
 
-    The revocation comes first and is never held up by the flag: a person who asked to
-    stop is revoked even if the channel was switched off during the model call. The
+    The revocation comes first and is never held up by the flag or by the binding: a
+    person who asked to stop is revoked even if the channel was switched off, or the
+    binding expired, during the model call. The
     confirmation is the one send to a revoked number, best effort like the webhook's: it
     is claimed once per inbound, and if it fails it is lost, not retried (a rerun finds
     the number revoked and stops). The generated reply stays stored and is never sent.
@@ -334,14 +335,17 @@ def _honor_revocation(binding: BenjiSmsBinding, inbound: InboundMessage, message
     confirmation takes the lock, so it cannot land between the texts of another reply
     (whose next part sees the revocation); if the wait runs out it is sent anyway.
     """
-    stopped = _stopped(binding)
-    if stopped not in (None, TurnOutcome.CHANNEL_OFF):
-        # A STOP or an expiry landed first, and has done what this would.
-        return stopped
-    # No inbound SID: the webhook has already recorded this text's receipt, and
-    # `revoke` treats a SID with a receipt as a replayed STOP and changes nothing.
-    if not binding.phone.revoke():
-        return TurnOutcome.REVOCATION
+    if binding.phone.is_revoked_now():
+        # A STOP landed first, and has done what this would.
+        return TurnOutcome.REVOKED
+    # Not `_stopped`: a binding that ended during the model call (an expiry, a newer
+    # on-ramp) does not revoke the number, so the person's word still has to. `turn_sid`
+    # because the webhook has already recorded this text's receipt as `queued`: plain
+    # `revoke` would take it for a replayed STOP and change nothing.
+    if not binding.phone.revoke(turn_sid=message_sid):
+        return TurnOutcome.REVOKED
+    # The flag as it is now, so the send's gate sees a channel switched off during the call.
+    binding.white_label.refresh_from_db(fields=["feature_flags"])
     try:
         with _one_answer_at_a_time(binding):
             _send_confirmation(binding, inbound, message_sid)
