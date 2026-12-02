@@ -1,4 +1,4 @@
-"""The fixed replies the Benji SMS inbound webhook sends, and their text (MFB-2439).
+"""The fixed texts Benji SMS sends, and their wording (MFB-2439, MFB-2646).
 
 Each reply has a translation label and an in-code default. The text is the label's
 translation in the conversation's language, else in English, else the default here.
@@ -70,6 +70,21 @@ PICTURE = FixedReply(
     "benji.sms.picture",
     "Benji can't read pictures yet. Please type what the screen says.",
 )
+
+# Sent by the worker, not the webhook (MFB-2646). The disclosure is its own text before
+# Benji's first reply in a conversation: the widget's privacy notice re-cut for text
+# (MFB-1916 proposal v3, decision 6).
+DISCLOSURE = FixedReply(
+    "benji.sms.disclosure",
+    "Benji is an AI assistant from MyFriendBen. Don't text your Social Security number, account "
+    "numbers or medical details. Reply STOP to end.",
+)
+# The word a person texts for the rest of a long reply, in the conversation's language.
+# The worker recognizes it whatever the case and accents, and always accepts English too.
+MORE_WORD = FixedReply("benji.sms.more_word", "MORE")
+# Ends a reply cut at the cap. `{more}` is replaced with MORE_WORD's text, so the word
+# the line asks for is always the word recognized.
+MORE_LINE = FixedReply("benji.sms.more_line", "Reply {more} for the rest.")
 
 
 def _label_text(label: str, locale: Optional[str]) -> str:

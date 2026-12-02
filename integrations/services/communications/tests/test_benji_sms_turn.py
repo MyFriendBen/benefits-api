@@ -1,4 +1,4 @@
-"""The Benji SMS worker turn (MFB-2440, piece 1 of 4: MFB-2645).
+"""The Benji SMS worker turn (MFB-2440, pieces 1 and 2 of 4: MFB-2645, MFB-2646).
 
 What these pin: an inbound text runs through to a stored reply sent to its `From`, with
 the outbound SID on the reply's delivery row; a second run of the same text sends
@@ -6,7 +6,12 @@ nothing and pays for no second reply; a turn whose binding ended, whose phone wa
 revoked or whose channel was switched off sends nothing, including when that happens
 during the model call; failures worth another attempt are retried and the rest fail at
 once; a send whose outcome is unknown is never resent; and nothing logged carries the
-number, the text, the reply or the SID.
+number, the text, the reply or the SID. And (MFB-2646): the first reply in a conversation
+is preceded by the AI disclosure, sent once per conversation; a long reply is capped with
+a MORE line and its rest held; and MORE sends the next part, chained to the end.
+
+Most tests start with the disclosure already sent (`already_disclosed`), so they are
+about the reply alone; DisclosureTest starts without it.
 
 ai-service is faked in-process: it writes the exchange to the shared tables as the real
 service does, so the delivery row's foreign key to the reply is real. Twilio is mocked.
@@ -14,6 +19,7 @@ Celery runs eagerly (pytest.ini), so retries and dead letters happen inside the 
 """
 
 import uuid
+from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -25,8 +31,10 @@ from twilio.base.exceptions import TwilioRestException
 
 from benefits.urls import urlpatterns as project_urlpatterns
 from integrations.services.communications import benji_sms
+from integrations.services.communications import benji_sms_replies as replies
 from integrations.services.communications import benji_sms_turn as turn
 from integrations.services.communications.benji_sms_hash import phone_hash
+from integrations.services.communications.tests.test_benji_sms_replies import add_translation
 from screener.models import (
     AssistantChannel,
     AssistantConversation,
@@ -101,6 +109,8 @@ class FakeAiService:
         self.generations = 0
         self.message_statuses: list[tuple[int, Any]] = []
         self.during_generation: Any = None
+        # What the model answers with.
+        self.reply = REPLY
 
     def paths(self) -> list[str]:
         return [p for p, _, _ in self.calls]
@@ -137,7 +147,7 @@ class FakeAiService:
                 client_message_id=body["client_message_id"],
             )
             AssistantMessage.objects.create(
-                message_id=uuid.uuid4(), conversation=conversation, seq=seq + 1, role="assistant", text=REPLY
+                message_id=uuid.uuid4(), conversation=conversation, seq=seq + 1, role="assistant", text=self.reply
             )
         reply = AssistantMessage.objects.get(conversation=conversation, seq=prior.seq + 1)
         return _response(
@@ -151,6 +161,10 @@ class FakeAiService:
 
 @override_settings(**SETTINGS)
 class TurnTestBase(TestCase):
+    # A disclosure row from an earlier turn, so the conversation's next reply is all
+    # that goes out.
+    already_disclosed = True
+
     def setUp(self) -> None:
         super().setUp()
         self.ai = FakeAiService()
@@ -187,21 +201,42 @@ class TurnTestBase(TestCase):
             consented_at=self.conversation.created_at,
             consent_version="benji.sms.consent-v1",
         )
+        self.earlier = []
+        if self.already_disclosed:
+            self.earlier.append(
+                BenjiSmsDelivery.objects.create(
+                    kind=BenjiSmsDeliveryKind.DISCLOSURE,
+                    binding=self.binding,
+                    inbound_sid="SM" + "0e" * 16,
+                    outbound_sid="SM" + "0d" * 16,
+                    sent_at=self.conversation.created_at,
+                ).pk
+            )
 
     def _accept(self, **_: Any) -> MagicMock:
         self._outbound += 1
         return MagicMock(sid=f"SM{self._outbound:032x}")
 
-    def run_turn(self) -> Any:
+    def run_turn(self, sid: str = SID) -> Any:
         """Run the job as the worker would, eagerly. Returns the EagerResult."""
-        return benji_sms_turn.delay(str(self.conversation.pk), SID)
+        return benji_sms_turn.delay(str(self.conversation.pk), sid)
+
+    def texted(self, sid: str, body: str) -> Any:
+        """The person texted `body` as inbound `sid`; run its turn."""
+        self.fetch.return_value = MagicMock(direction="inbound", from_=PHONE, body=body)
+        return self.run_turn(sid)
+
+    def bodies_sent(self) -> list[str]:
+        return [c.kwargs["body"] for c in self.create.call_args_list]
 
     def reply_rows(self) -> list[BenjiSmsDelivery]:
         return list(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REPLY))
 
     def assertSentNothing(self) -> None:
         self.create.assert_not_called()
-        self.assertFalse(BenjiSmsDelivery.objects.exclude(outbound_sid__isnull=True).exists())
+        self.assertFalse(
+            BenjiSmsDelivery.objects.exclude(outbound_sid__isnull=True).exclude(pk__in=self.earlier).exists()
+        )
 
 
 class InboundToSentReplyTest(TurnTestBase):
@@ -289,7 +324,7 @@ class SecondRunTest(TurnTestBase):
                 kind=BenjiSmsDeliveryKind.REPLY, message_id=row.message_id, binding=self.binding, inbound_sid=SID
             )
         # Other kinds for the same inbound are allowed: the disclosure goes with the reply.
-        BenjiSmsDelivery.objects.create(kind=BenjiSmsDeliveryKind.DISCLOSURE, binding=self.binding, inbound_sid=SID)
+        BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.DISCLOSURE).update(inbound_sid=SID)
 
     def test_the_text_sent_is_the_claimed_rows_message(self) -> None:
         # An earlier run claimed the row for another exchange (a refused send, then a
@@ -445,7 +480,7 @@ class FailedTurnTest(TurnTestBase):
         for failure in [(503, None), requests.ReadTimeout("slow"), requests.ConnectionError("reset")]:
             with self.subTest(failure=type(failure).__name__):
                 # A fresh inbound each time: the same SID would find its reply already out.
-                BenjiSmsDelivery.objects.all().delete()
+                BenjiSmsDelivery.objects.exclude(pk__in=self.earlier).delete()
                 AssistantMessage.objects.filter(conversation=self.conversation).delete()
                 calls = {"n": 0}
                 fake = self.ai
@@ -631,7 +666,7 @@ class FailedTurnTest(TurnTestBase):
         for target, attribute in [(turn, "status_callback_url"), (turn, "send_screen_sms")]:
             with self.subTest(attribute=attribute):
                 BenjiSmsDeadLetter.objects.all().delete()
-                BenjiSmsDelivery.objects.all().delete()
+                BenjiSmsDelivery.objects.exclude(pk__in=self.earlier).delete()
                 AssistantMessage.objects.filter(conversation=self.conversation).delete()
                 with patch.object(target, attribute, side_effect=RuntimeError("before any request")):
                     self.assertDeadLettered(self.run_failing(), RuntimeError, 1)
@@ -648,3 +683,329 @@ class FailedTurnTest(TurnTestBase):
             turn._clear_attempt(1)
 
         self.assertIn("delivery 1 was not sent but stays marked as possibly sent (RuntimeError)", logs.output[0])
+
+
+DISCLOSURE_TEXT = replies.DISCLOSURE.default
+MORE_LINE_TEXT = "Reply MORE for the rest."
+SID_2 = "SM" + "d5" * 16
+SID_3 = "SM" + "d6" * 16
+SID_4 = "SM" + "d7" * 16
+SID_5 = "SM" + "d8" * 16
+# About 1,100 characters: three texts at the cap.
+LONG_REPLY = " ".join(
+    [
+        "You may qualify for SNAP, which helps pay for groceries every month.",
+        "You can apply online at https://peak.colorado.gov/apply, by phone, or in person at your county office.",
+        "You will need pay stubs from the last 30 days, a photo ID for each adult, and a bill with your address.",
+        "If anyone in your home pays for child care or medical bills, bring receipts too, because those can raise "
+        "your benefit.",
+        "Most families hear back within 30 days. If you want help applying, this organization can walk you through "
+        "it:\nDenver Human Services\n(720) 944-3666\nhelp@denvergov.org\n",
+        "You may also qualify for WIC, which helps with food for children under five and for pregnant women.",
+        "And when you file your taxes next year, the Child Tax Credit could add money back for each child.",
+        "Your results also list energy help for winter heating bills, which opens in November and closes when "
+        "the money runs out, so it is worth applying early.",
+        "If your income changes, tell the county within ten days, because it can change what you get.",
+        "Ask me about any of these, and I can tell you what to expect when you apply.",
+    ]
+)
+
+
+class DisclosureTest(TurnTestBase):
+    """The AI disclosure: its own text, before the first reply, once per conversation."""
+
+    already_disclosed = False
+
+    def disclosures(self) -> list[BenjiSmsDelivery]:
+        return list(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.DISCLOSURE))
+
+    def test_the_first_reply_is_preceded_by_the_disclosure_as_its_own_text(self) -> None:
+        with self.assertLogs(replies.logger, level="WARNING"):
+            self.assertEqual(self.run_turn().get(), "sent")
+
+        self.assertEqual(self.bodies_sent(), [DISCLOSURE_TEXT, REPLY])
+        self.assertTrue(all(c.kwargs["to"] == PHONE for c in self.create.call_args_list))
+        (row,) = self.disclosures()
+        self.assertEqual((row.binding_id, row.inbound_sid, row.message_id), (self.binding.pk, SID, None))
+        self.assertEqual(row.outbound_sid, f"SM{1:032x}")
+        self.assertEqual(self.reply_rows()[0].outbound_sid, f"SM{2:032x}")
+
+    def test_the_disclosure_goes_out_once_per_conversation(self) -> None:
+        self.run_turn()
+        self.texted(SID_2, "and wic?")
+        self.run_turn()  # a replayed job
+
+        self.assertEqual(self.bodies_sent(), [DISCLOSURE_TEXT, REPLY, REPLY])
+        self.assertEqual(len(self.disclosures()), 1)
+
+    def test_the_disclosure_is_in_the_conversations_language(self) -> None:
+        add_translation(replies.DISCLOSURE.label, "English disclosure", es="Benji es un asistente de IA.")
+        AssistantConversation.objects.filter(pk=self.conversation.pk).update(locale="es")
+
+        self.run_turn()
+
+        self.assertEqual(self.bodies_sent()[0], "Benji es un asistente de IA.")
+
+    def test_one_disclosure_per_conversation_is_enforced_by_the_database(self) -> None:
+        self.run_turn()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            BenjiSmsDelivery.objects.create(kind=BenjiSmsDeliveryKind.DISCLOSURE, binding=self.binding)
+
+    def test_a_disclosure_claimed_by_another_texts_run_is_not_sent_again(self) -> None:
+        # Two first texts answered at once: the database lets one of them send it.
+        claimed = BenjiSmsDelivery.objects.create(
+            kind=BenjiSmsDeliveryKind.DISCLOSURE, binding=self.binding, inbound_sid=SID_2
+        )
+        disclosures = BenjiSmsDelivery.objects.filter(pk=claimed.pk)
+
+        self.assertIs(
+            turn._claim_marked(self.binding, BenjiSmsDeliveryKind.DISCLOSURE, SID, disclosures),
+            turn.TurnOutcome.ALREADY_SENT,
+        )
+
+    def test_a_disclosure_that_failed_is_sent_before_the_reply_on_the_retry(self) -> None:
+        self.create.side_effect = [
+            TwilioRestException(503, "/Messages", msg="down", code=20503),
+            MagicMock(sid="SM" + "a1" * 16),
+            MagicMock(sid="SM" + "a2" * 16),
+        ]
+        with self.assertLogs(replies.logger, level="WARNING"):
+            self.assertEqual(self.run_turn().get(), "sent")
+
+        self.assertEqual(self.bodies_sent(), [DISCLOSURE_TEXT, DISCLOSURE_TEXT, REPLY])
+        (row,) = self.disclosures()
+        self.assertEqual(row.outbound_sid, "SM" + "a1" * 16)
+
+    def test_a_disclosure_whose_outcome_is_unknown_is_never_resent_and_the_reply_stays_unsent(self) -> None:
+        self.create.side_effect = requests.ReadTimeout("slow")
+        with self.assertLogs(TASKS_LOGGER, level="ERROR"):
+            result = self.run_turn()
+
+        self.assertIsInstance(result.result, benji_sms.BenjiSmsDeliveryUnknown)
+        (row,) = self.disclosures()
+        self.assertIsNotNone(row.sent_at)
+        (reply,) = self.reply_rows()
+        self.assertIsNone(reply.sent_at)
+
+        # The reply is still owed; the disclosure may be out, so it is not repeated.
+        self.create.side_effect = self._accept
+        self.assertEqual(self.run_turn().get(), "sent")
+        self.assertEqual(self.bodies_sent(), [DISCLOSURE_TEXT, REPLY])
+
+    def test_a_disclosure_the_gates_refuse_leaves_nothing_behind(self) -> None:
+        with override_settings(TWILIO_PHONE_NUMBER=""), self.assertLogs(benji_sms.logger, level="WARNING"):
+            self.assertEqual(self.run_turn().get(), "refused")
+
+        self.assertEqual(self.disclosures(), [])
+        self.assertIsNone(self.reply_rows()[0].sent_at)
+        self.create.assert_not_called()
+
+    def test_a_stop_during_the_model_call_sends_no_disclosure(self) -> None:
+        self.ai.during_generation = lambda: self.phone.revoke()
+        self.assertEqual(self.run_turn().get(), "ended")
+        self.assertSentNothing()
+        self.assertEqual(self.disclosures(), [])
+
+    def test_no_reply_no_disclosure(self) -> None:
+        self.ai.message_statuses = [(409, {"error": {"code": "conversation_closed"}})]
+        self.assertEqual(self.run_turn().get(), "ended")
+        self.assertEqual(self.disclosures(), [])
+
+
+class CapTest(TurnTestBase):
+    """A reply over the cap goes out in part, with the MORE line, and the rest is held."""
+
+    def test_a_reply_that_fits_goes_out_whole_with_nothing_held(self) -> None:
+        self.run_turn()
+        self.assertEqual(self.bodies_sent(), [REPLY])
+        self.assertEqual(self.reply_rows()[0].remainder_text, "")
+
+    def test_a_long_reply_is_cut_at_the_cap_and_the_rest_held(self) -> None:
+        self.ai.reply = LONG_REPLY
+        with self.assertLogs(replies.logger, level="WARNING"):
+            self.assertEqual(self.run_turn().get(), "sent")
+
+        (sent,) = self.bodies_sent()
+        self.assertLessEqual(len(sent), turn.REPLY_CAP)
+        self.assertTrue(sent.endswith("\n\n" + MORE_LINE_TEXT))
+        first = sent[: -len("\n\n" + MORE_LINE_TEXT)]
+        self.assertTrue(first.endswith("."), first)
+        (row,) = self.reply_rows()
+        self.assertEqual(row.remainder_text.split(), LONG_REPLY[len(first) :].split())
+        # The message stored is the whole reply: the cap is the channel's, not the model's.
+        self.assertEqual(row.message.text, LONG_REPLY)
+
+    def test_the_more_line_is_in_the_conversations_language(self) -> None:
+        add_translation(replies.MORE_WORD.label, "MORE", es="MÁS")
+        add_translation(replies.MORE_LINE.label, "Reply {more} for the rest.", es="Responda {more} para el resto.")
+        AssistantConversation.objects.filter(pk=self.conversation.pk).update(locale="es")
+        self.ai.reply = LONG_REPLY
+
+        self.run_turn()
+
+        self.assertTrue(self.bodies_sent()[0].endswith("\n\nResponda MÁS para el resto."))
+
+    def test_a_refused_send_holds_nothing(self) -> None:
+        self.ai.reply = LONG_REPLY
+        with override_settings(TWILIO_PHONE_NUMBER=""), self.assertLogs(benji_sms.logger, level="WARNING"):
+            self.run_turn()
+        self.ai.reply = REPLY
+
+        # The first part never left, so MORE has nothing to continue: it goes to the model.
+        self.assertEqual(self.texted(SID_2, "more").get(), "sent")
+        self.assertEqual(self.bodies_sent(), [REPLY])
+        self.assertEqual(len(self.ai.calls), 2)
+
+
+class MoreTest(TurnTestBase):
+    """MORE sends the next part of the held reply, without a model call, to the end."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.ai.reply = LONG_REPLY
+        with self.assertLogs(replies.logger, level="WARNING"):
+            self.assertEqual(self.run_turn().get(), "sent")
+        self.reply_row = self.reply_rows()[0]
+
+    def more(self, sid: str, body: str = "MORE") -> str:
+        with self.assertLogs(replies.logger, level="WARNING"):
+            return self.texted(sid, body).get()
+
+    def test_more_sends_the_next_part_without_calling_the_model(self) -> None:
+        self.assertEqual(self.more(SID_2), "continued")
+
+        self.assertEqual(len(self.ai.calls), 1)
+        first, second = self.bodies_sent()
+        self.assertLessEqual(len(second), turn.REPLY_CAP)
+        row = BenjiSmsDelivery.objects.get(kind=BenjiSmsDeliveryKind.REMAINDER)
+        self.assertEqual(
+            (row.message_id, row.binding_id, row.inbound_sid), (self.reply_row.message_id, self.binding.pk, SID_2)
+        )
+        self.assertEqual(row.outbound_sid, f"SM{2:032x}")
+        self.assertIsNotNone(row.sent_at)
+
+    def test_chained_more_sends_the_whole_reply_and_then_goes_to_the_model(self) -> None:
+        self.assertEqual(self.more(SID_2), "continued")
+        self.assertEqual(self.more(SID_3), "continued")
+        self.assertEqual(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER).last().remainder_text, "")
+
+        parts = self.bodies_sent()
+        self.assertEqual(len(parts), 3)
+        for part in parts:
+            self.assertLessEqual(len(part), turn.REPLY_CAP)
+        for part in parts[:-1]:
+            self.assertTrue(part.endswith("\n\n" + MORE_LINE_TEXT))
+        self.assertFalse(parts[-1].endswith(MORE_LINE_TEXT))
+        joined = " ".join(p.removesuffix("\n\n" + MORE_LINE_TEXT) for p in parts)
+        self.assertEqual(joined.split(), LONG_REPLY.split())
+        # The navigator arrived in one piece.
+        self.assertTrue(any("Denver Human Services\n(720) 944-3666\nhelp@denvergov.org" in p for p in parts))
+
+        # Nothing is held any more: MORE is an ordinary text for the model.
+        self.ai.reply = REPLY
+        self.assertEqual(self.texted(SID_4, "more").get(), "sent")
+        self.assertEqual(len(self.ai.calls), 2)
+        self.assertEqual(self.bodies_sent()[-1], REPLY)
+
+    def test_more_is_recognized_whatever_the_case_or_punctuation(self) -> None:
+        for sid, body in [(SID_2, "more"), (SID_3, " More. ")]:
+            with self.subTest(body=body):
+                self.assertEqual(self.more(sid, body), "continued")
+
+    def test_more_in_the_conversations_language_and_in_english(self) -> None:
+        add_translation(replies.MORE_WORD.label, "MORE", es="MÁS")
+        AssistantConversation.objects.filter(pk=self.conversation.pk).update(locale="es")
+
+        self.assertEqual(self.texted(SID_2, "mas").get(), "continued")
+        self.assertEqual(self.texted(SID_3, "More").get(), "continued")
+        self.assertEqual(len(self.ai.calls), 1)
+
+    def test_a_text_that_only_mentions_more_goes_to_the_model(self) -> None:
+        self.ai.reply = REPLY
+        with self.assertLogs(replies.logger, level="WARNING"):
+            self.assertEqual(self.texted(SID_2, "tell me more about wic").get(), "sent")
+        self.assertEqual(len(self.ai.calls), 2)
+
+    def test_a_new_question_replaces_what_was_held(self) -> None:
+        self.ai.reply = REPLY
+        with self.assertLogs(replies.logger, level="WARNING"):
+            self.texted(SID_2, "what about wic")
+        self.assertEqual(self.texted(SID_3, "more").get(), "sent")
+
+        # MORE went to the model: the newest reply had nothing held.
+        self.assertEqual(len(self.ai.calls), 3)
+        self.assertFalse(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER).exists())
+
+    def test_the_latest_answer_is_the_last_one_sent_not_the_last_row(self) -> None:
+        # A new question's reply row exists before its model call ends; a MORE answered
+        # meanwhile gets a later row. The reply sent after it is the one MORE continues.
+        self.more(SID_2)
+        part = BenjiSmsDelivery.objects.get(kind=BenjiSmsDeliveryKind.REMAINDER)
+        BenjiSmsDelivery.objects.filter(pk=self.reply_row.pk).update(
+            remainder_text="The rest of the newer reply.", sent_at=part.sent_at + timedelta(seconds=1)
+        )
+
+        held = turn._held_remainder(self.binding)
+
+        self.assertEqual(held.pk, self.reply_row.pk)
+
+    def test_a_replayed_more_sends_nothing_more(self) -> None:
+        self.more(SID_2)
+        self.assertEqual(self.run_turn(SID_2).get(), "already_sent")
+        self.assertEqual(len(self.bodies_sent()), 2)
+
+    def test_one_part_per_more_is_enforced_by_the_database(self) -> None:
+        self.more(SID_2)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            BenjiSmsDelivery.objects.create(
+                kind=BenjiSmsDeliveryKind.REMAINDER,
+                message_id=self.reply_row.message_id,
+                binding=self.binding,
+                inbound_sid=SID_2,
+            )
+
+    def test_a_part_that_failed_to_send_is_sent_on_the_retry(self) -> None:
+        self.create.side_effect = [
+            TwilioRestException(503, "/Messages", msg="down", code=20503),
+            MagicMock(sid="SM" + "b1" * 16),
+        ]
+        self.assertEqual(self.more(SID_2), "continued")
+
+        (row,) = BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER)
+        self.assertEqual(row.outbound_sid, "SM" + "b1" * 16)
+        self.assertEqual(self.bodies_sent()[1], self.bodies_sent()[2])
+
+    def test_a_part_whose_outcome_is_unknown_is_never_resent(self) -> None:
+        self.create.side_effect = requests.ReadTimeout("slow")
+        with self.assertLogs(TASKS_LOGGER, level="ERROR"), self.assertLogs(replies.logger, level="WARNING"):
+            result = self.texted(SID_2, "more")
+        self.assertIsInstance(result.result, benji_sms.BenjiSmsDeliveryUnknown)
+
+        self.create.side_effect = self._accept
+        with self.assertLogs(turn.logger, level="WARNING"):
+            self.assertEqual(self.run_turn(SID_2).get(), "maybe_sent")
+        self.assertEqual(self.create.call_count, 2)
+
+    def test_more_after_a_stop_sends_nothing(self) -> None:
+        BenjiSmsPhone.objects.filter(pk=self.phone.pk).update(revoked_at=self.conversation.created_at)
+        self.assertEqual(self.run_turn(SID_2).get(), "revoked")
+        self.assertEqual(len(self.bodies_sent()), 1)
+
+    def test_more_after_the_flag_goes_off_while_reading_the_text_sends_nothing(self) -> None:
+        def switch_off(_sid: str) -> MagicMock:
+            WhiteLabel.objects.filter(pk=self.white_label.pk).update(feature_flags={benji_sms.FLAG: False})
+            return self.twilio.messages.return_value
+
+        self.fetch.return_value = MagicMock(direction="inbound", from_=PHONE, body="more")
+        self.twilio.messages.side_effect = switch_off
+        with self.assertLogs(replies.logger, level="WARNING"):
+            self.assertEqual(self.run_turn(SID_2).get(), "channel_off")
+        self.assertFalse(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER).exists())
+
+    def test_nothing_logged_carries_the_held_text(self) -> None:
+        with self.assertLogs(level="DEBUG") as logs:
+            self.texted(SID_2, "more")
+        output = "\n".join(logs.output)
+        self.assertIn("outcome=continued", output)
+        for secret in (PHONE, SID_2, self.reply_row.remainder_text[:40]):
+            self.assertNotIn(secret, output)

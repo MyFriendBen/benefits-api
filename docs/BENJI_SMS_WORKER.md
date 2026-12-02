@@ -87,12 +87,18 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    that finds it taken stops (`outcome=in_progress`) before calling ai-service, so two
    runs never pay for two replies. The lock is per session, not per transaction, so
    nothing stays open across the ai-service and Twilio calls.
-2. **Skip a reply already out.** A replayed or redelivered job finds the reply row for
-   its inbound SID with an outbound SID (or a `sent_at`, below) and stops.
+2. **Skip an answer already out.** A replayed or redelivered job finds the reply (or
+   remainder) row for its inbound SID with an outbound SID (or a `sent_at`, below) and
+   stops.
 3. **Read the text and its `From` at Twilio** (`read_inbound`). The job carries only the
    SID, so neither passes through the queue or our database. A 429, a 5xx or a network
    failure is retried; any other answer, missing credentials and `DEBUG` (no real
    message exists locally) fail the job.
+   **MORE.** If the text is MORE (any case or punctuation, in the conversation's language
+   from the `benji.sms.more_word` row, or in English) and the latest answer sent in the
+   conversation has part of it held back, the turn sends the next part and stops
+   (`outcome=continued`): no model call. MORE with nothing held is an ordinary text and
+   carries on below.
 4. **Post the message**, `POST /v1/conversations/{id}/messages`, with `channel: sms`,
    `screen_uuid` and the inbound SID as `client_message_id`. A second post with the same
    SID returns the stored exchange; no second completion is paid for. A 409
@@ -103,7 +109,15 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    generating after its router has answered or the connection dropped (up to about
    41 s), and a retry that arrives first would miss the stored exchange and pay for a
    second reply.
-5. **Send** the reply to the inbound's `From` through `send_screen_sms`, with a status
+5. **The disclosure**, before the first reply in a conversation: the `benji.sms.disclosure`
+   text, as its own message. Once per conversation, enforced by the database
+   (`benji_sms_delivery_one_disclosure_per_binding`; a conversation has one binding for
+   good). Its row is created already marked (below), so it is never sent twice; a
+   disclosure that may have gone out counts as sent. It goes out only when the reply is
+   about to, and if its send fails the reply waits for the retry. Two first texts
+   answered at once can race: one sends the disclosure, and the other's reply may reach
+   the phone first.
+6. **Cap and send** the reply to the inbound's `From` through `send_screen_sms`, with a status
    callback once MFB-2441's route exists. Each inbound has one reply row
    (`benji_sms_delivery_one_reply_per_inbound`); the text sent is that row's own message,
    so the record always names what the person received. **At most once:** before the
@@ -120,6 +134,18 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    Whether the person got such a text is for MFB-2648's delivery reconciliation to
    settle.
 
+**The cap.** A reply over 450 characters (`REPLY_CAP`) goes out in part: cut at the last
+sentence end that fits and keeps at least half of it, else at a space, and never inside
+a link, an email address, a phone number or a navigator block (`benji_sms_split.py` says
+how a block is recognized; MFB-2443's SMS prompt fixes no layout). The part ends with
+the `benji.sms.more_line` text ("Reply MORE for the rest."), and the whole text, line
+included, fits the cap; protected details longer than the cap are sent whole past it.
+The rest is held on the reply's delivery row (`remainder_text`), written with the
+`sent_at` mark. Each MORE sends the next part from a `remainder` row, which holds what
+is still left, so MORE chains to the end of the reply. Only the latest answer counts: a
+new question's reply replaces whatever was held. The stored `AssistantMessage` is always
+the whole reply.
+
 **Context.** The turn does not refresh the conversation's context. ai-service answers
 from the snapshot stored when the conversation was opened, which the on-ramp builds from
 what the results page showed. A refresh from the worker could only use
@@ -131,12 +157,15 @@ on-ramp (MFB-2438). ai-service adds the screen's web turns to the prompt on ever
 itself (MFB-2432).
 
 Each turn logs one `Benji SMS turn: outcome=... conversation=...` line at INFO. Still to
-come in MFB-2440: the disclosure and the 450-character cap with MORE (MFB-2646), the
-revocation intent (MFB-2647), and the apology, the redaction at Twilio and the retry of a
-stored-but-unsent reply (MFB-2648). Until MFB-2646 and MFB-2647 are merged, keep
-`benji_sms` off for every white label, staging included: a reply would go out uncapped,
-without the AI disclosure, and a revocation in words other than a keyword ("please stop
-texting me") would get an ordinary reply.
+come in MFB-2440: the revocation intent (MFB-2647), and the apology, the redaction at
+Twilio and the retry of a stored-but-unsent reply (MFB-2648). Until MFB-2647 is merged,
+keep `benji_sms` off for every white label, staging included: a revocation in words
+other than a keyword ("please stop texting me") would get an ordinary reply.
+
+The disclosure, MORE word and MORE line are fixed strings with in-code English defaults
+(`benji_sms_replies.py`), provisional until MFB-2444 adds the reviewed copy in every
+language. Until a row exists, each use logs `Benji SMS fixed reply <label> has no
+translation; using the in-code default.` at WARNING.
 
 ## The broker is not the cache
 

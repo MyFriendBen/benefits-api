@@ -28,7 +28,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from enum import Enum
-from typing import Optional
+from typing import Iterable, Optional
 
 
 class Keyword(str, Enum):
@@ -100,6 +100,14 @@ def _normalize(body: str) -> str:
     decomposed = unicodedata.normalize("NFKD", body.casefold())
     without_accents = "".join(char for char in decomposed if not unicodedata.combining(char))
     return _NOT_A_WORD.sub(" ", without_accents).strip()
+
+
+def is_one_of(body: Optional[str], words: Iterable[str]) -> bool:
+    """Whether the whole message is one of `words`, compared as keywords are: case,
+    accents, punctuation and spacing ignored. For MORE (MFB-2646), which is not an
+    opt-out keyword and so is not `classify`'s."""
+    normalized = _normalize(body or "")
+    return bool(normalized) and normalized in {_normalize(word) for word in words}
 
 
 def classify(body: Optional[str], opt_out_type: Optional[str] = None) -> Optional[KeywordMatch]:

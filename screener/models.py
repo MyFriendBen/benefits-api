@@ -2112,7 +2112,9 @@ class BenjiSmsDelivery(models.Model):
 
     `remainder_text` is the exception to "no bodies": the part of a reply over the
     450-character cap, held for MORE. It is model-generated text of the same class as
-    the reply it belongs to, under the same controls (privacy companion §2).
+    the reply it belongs to, under the same controls (privacy companion §2). On a reply
+    row it is what the cap held back; on a remainder row, what is still left after that
+    part. Only the latest answer's counts (benji_sms_turn.py, THE CAP).
 
     A reply stored with no `outbound_sid` is retryable. One with an `outbound_sid` and
     no `delivery_status` after a fixed interval is an alarm. A model reply's `sent_at` is
@@ -2188,6 +2190,21 @@ class BenjiSmsDelivery(models.Model):
                 fields=["inbound_sid"],
                 condition=models.Q(kind=BenjiSmsDeliveryKind.REPLY),
                 name="benji_sms_delivery_one_reply_per_inbound",
+            ),
+            # A MORE gets at most one part of the held reply (MFB-2646), for the same
+            # reason: the job can run twice.
+            models.UniqueConstraint(
+                fields=["inbound_sid"],
+                condition=models.Q(kind=BenjiSmsDeliveryKind.REMAINDER),
+                name="benji_sms_delivery_one_remainder_per_inbound",
+            ),
+            # The AI disclosure goes out once per conversation (MFB-2646). A conversation
+            # has one binding for good, so once per binding is once per conversation, and
+            # two first texts answered at once cannot both send it.
+            models.UniqueConstraint(
+                fields=["binding"],
+                condition=models.Q(kind=BenjiSmsDeliveryKind.DISCLOSURE),
+                name="benji_sms_delivery_one_disclosure_per_binding",
             ),
             models.CheckConstraint(
                 check=models.Q(kind__in=BenjiSmsDeliveryKind.values),
