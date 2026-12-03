@@ -132,28 +132,29 @@ class Command(BaseCommand):
         grace = timedelta(minutes=options["status_grace_minutes"])
         # Below its threshold a row is left unmarked, so it counts again next run.
         overdue = alarms.status_overdue(now, grace)
-        if len(overdue) >= options["no_status_threshold"]:
-            overdue = alarms.claim(alarms.NO_STATUS_MARK, overdue, now)
-            if len(overdue) >= options["no_status_threshold"]:
-                logger.error(
-                    f"{ALARM_PREFIX}: %d text(s) sent with no delivery status after %d minutes. Delivery ids: %s.",
-                    len(overdue),
-                    options["status_grace_minutes"],
-                    _ids(overdue),
-                )
+        claimed = alarms.claim(alarms.NO_STATUS_MARK, overdue, now, options["no_status_threshold"])
+        if claimed is not None:
+            overdue = claimed
+            logger.error(
+                f"{ALARM_PREFIX}: %d text(s) sent with no delivery status after %d minutes. Delivery ids: %s.",
+                len(overdue),
+                options["status_grace_minutes"],
+                _ids(overdue),
+            )
 
         unsent = alarms.unsent_replies(now)
-        if len(unsent) >= options["unsent_threshold"]:
-            claimed = set(alarms.claim(alarms.UNSENT_MARK, [row.delivery_id for row in unsent], now))
-            unsent = [row for row in unsent if row.delivery_id in claimed]
-            if len(unsent) >= options["unsent_threshold"]:
-                logger.error(
-                    f"{ALARM_PREFIX}: %d reply(ies) generated but not sent, past the unsent retry. "
-                    "Delivery ids: %s. Conversations: %s.",
-                    len(unsent),
-                    _ids([row.delivery_id for row in unsent]),
-                    _ids(sorted({row.conversation_id for row in unsent})),
-                )
+        claimed = alarms.claim(
+            alarms.UNSENT_MARK, [row.delivery_id for row in unsent], now, options["unsent_threshold"]
+        )
+        if claimed is not None:
+            unsent = [row for row in unsent if row.delivery_id in set(claimed)]
+            logger.error(
+                f"{ALARM_PREFIX}: %d reply(ies) generated but not sent, past the unsent retry. "
+                "Delivery ids: %s. Conversations: %s.",
+                len(unsent),
+                _ids([row.delivery_id for row in unsent]),
+                _ids(sorted({row.conversation_id for row in unsent})),
+            )
 
         cache_ok = alarms.cache_answers()
         if not cache_ok:

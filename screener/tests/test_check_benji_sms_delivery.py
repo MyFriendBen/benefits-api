@@ -112,6 +112,16 @@ class NoStatusAlarmTest(AlarmTestBase):
             f"2 text(s) sent with no delivery status after 15 minutes. Delivery ids: {first.pk}, {second.pk}.", lines[0]
         )
 
+    def test_a_claim_short_of_the_threshold_marks_nothing(self) -> None:
+        """Rows locked elsewhere are skipped; if that leaves too few, none are marked."""
+        rows = [self.sent(20).pk, self.sent(20).pk]
+        already = self.sent(20, no_status_alarmed_at=self.now).pk
+
+        self.assertIsNone(alarms.claim(alarms.NO_STATUS_MARK, [*rows, already], self.now, threshold=3))
+
+        self.assertEqual(BenjiSmsDelivery.objects.filter(pk__in=rows, no_status_alarmed_at__isnull=True).count(), 2)
+        self.assertEqual(alarms.claim(alarms.NO_STATUS_MARK, [*rows, already], self.now, threshold=2), rows)
+
     def test_a_text_older_than_the_lookback_is_left_alone(self) -> None:
         self.sent(60 * 25)
         self.assertEqual(self.run_check()[1], [])
