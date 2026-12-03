@@ -26,7 +26,7 @@ class MoSab(ProgramCalculator):
     Residency is the white label's job and citizenship is enforced by the program record's
     ``legal_status_required``, so neither is read here.
 
-    Data gaps and deviations (the spec's section 5 and 7):
+    Data gaps and deviations from the spec:
 
     - Blindness is any self-reported visual impairment, not an examiner's certified acuity
       or field finding.
@@ -39,7 +39,7 @@ class MoSab(ProgramCalculator):
       makes available are not modelled.
     - The $949 maximum applies to everyone, not the different residential-care maximum.
     - A grant that comes to $0 because SSI is at least the maximum is reported eligible at
-      $0, as the spec's scenario 9 states. The frontend hides a $0 program.
+      $0, as the spec states. The frontend hides a $0 program.
     """
 
     program_code = "mo_sab"

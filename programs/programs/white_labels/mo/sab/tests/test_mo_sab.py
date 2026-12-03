@@ -1,9 +1,9 @@
-"""MO SAB scenarios, one per spec section 8 (program-ops ``mo_sab_spec.md``), plus the
-branches the scenarios leave open: the couple limit for a domestic partner, the grant's
-rounding and the claimant-by-claimant income test.
+"""MO SAB scenarios from the spec (program-ops ``mo_sab_spec.md``), plus the
+branches the spec scenarios leave open: the couple limit for a domestic partner, the
+grant's rounding and the claimant-by-claimant income test.
 
-Values are annual, since every program value is: the spec's $949 a month is 11,388. Section
-4's ``citizenship_or_qualified_immigrant`` has no test here; it is enforced by the program
+Values are annual, since every program value is: the spec's $949 a month is 11,388.
+Citizenship is not tested here; it is enforced by the program
 record's ``legal_status_required``, which the calculator never reads, and residency is the
 white label's.
 """
@@ -59,7 +59,7 @@ class TestRegistration(MoSabTestCase):
         self.assertEqual(MoSab.max_monthly_grant, 949)
 
     def test_value_is_paid_per_member(self) -> None:
-        """Scenario 16 pays one grant per eligible claimant, so the unit is the member."""
+        """One grant is paid per eligible claimant, so the unit is the member."""
         self.assertEqual(MoSab.payment_unit, PaymentUnit.MEMBER)
 
     def test_every_dependency_is_a_field_the_screener_reports(self) -> None:
@@ -179,14 +179,13 @@ class TestSpecScenarios(MoSabTestCase):
 
 class TestBranchesBeyondTheScenarios(MoSabTestCase):
     def test_single_blind_adult_in_a_couple_household_is_not_a_couple_without_a_spouse(self) -> None:
-        """A blind adult living with a non-spouse relative gets the individual limit
-        (scenario 18's household, one step under)."""
+        """A blind adult living with a non-spouse relative gets the individual limit."""
         screen, _ = self.blind_adult(assets="6220.49", size=2)
         self.add_member(screen, "child", age=25, visually_impaired=False)
         self.assert_eligible(self.calculate(screen))
 
     def test_domestic_partner_gets_the_couple_limit(self) -> None:
-        """The screener's married answer includes a domestic partner (gap `domestic_partner_couple_limit`)."""
+        """The screener's married answer includes a domestic partner."""
         screen, _ = self.blind_adult(assets=10_000, age=50, size=2)
         self.add_spouse(screen, blind=False, relationship="domesticPartner")
         self.assert_eligible(self.calculate(screen))
