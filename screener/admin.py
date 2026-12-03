@@ -241,10 +241,17 @@ admin.site.register(AssistantConversation, AssistantConversationAdmin)
 
 
 class BenjiSmsPhoneAdmin(SuperuserReadOnlyAdmin):
-    list_display = ("id", "revoked_at", "shared_until", "created_at")
+    list_display = ("id", "revoked_at", "shared_until", "shared_at", "created_at")
     ordering = ("-created_at",)
     # phone_hash is shown on the detail page as an opaque value, never in the list.
-    readonly_fields = ("phone_hash", "revoked_at", "revoked_conversation_id", "shared_until", "created_at")
+    readonly_fields = (
+        "phone_hash",
+        "revoked_at",
+        "revoked_conversation_id",
+        "shared_until",
+        "shared_at",
+        "created_at",
+    )
 
 
 class BenjiSmsInboundReceiptAdmin(SuperuserReadOnlyAdmin):

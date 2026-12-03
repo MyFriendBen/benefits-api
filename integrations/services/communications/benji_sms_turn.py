@@ -121,6 +121,7 @@ from .benji_sms import (
     BenjiSmsReadError,
     BenjiSmsSendError,
     InboundMessage,
+    SentText,
     channel_enabled,
     read_inbound,
     send_screen_sms,
@@ -540,7 +541,7 @@ def _send_fixed(
     if delivery is None:
         return True
     try:
-        outbound_sid = send_screen_sms(
+        sent = send_screen_sms(
             inbound.sender, body, white_label=binding.white_label, status_callback=status_callback_url()
         )
     except BenjiSmsSendError as exc:
@@ -561,11 +562,13 @@ def _send_fixed(
         # Before any request (see `_deliver`): nothing left.
         delivery.delete()
         raise
-    if outbound_sid is None:
+    if sent is None:
         # A gate refused (it logged why): nothing left.
         delivery.delete()
         return False
-    BenjiSmsDelivery.objects.filter(pk=delivery.pk).update(outbound_sid=outbound_sid, sent_at=timezone.now())
+    BenjiSmsDelivery.objects.filter(pk=delivery.pk).update(
+        outbound_sid=sent.sid, segments=sent.segments, sent_at=timezone.now()
+    )
     return True
 
 
@@ -905,7 +908,7 @@ def _deliver(
     """Send `text` for a row already marked as possibly sent, and store its SID. `undo`
     takes the mark off where nothing can have left. Returns SENT or REFUSED."""
     try:
-        outbound_sid = send_screen_sms(inbound.sender, text, white_label=binding.white_label, status_callback=callback)
+        sent = send_screen_sms(inbound.sender, text, white_label=binding.white_label, status_callback=callback)
     except BenjiSmsSendError as exc:
         # Twilio refused, or was never reached: nothing left.
         undo(delivery_pk)
@@ -923,12 +926,12 @@ def _deliver(
         # errors, so anything else came before a request: nothing left.
         undo(delivery_pk)
         raise
-    if outbound_sid is None:
+    if sent is None:
         # Refused by a gate before any request: nothing left.
         undo(delivery_pk)
         return TurnOutcome.REFUSED
 
-    _record_sid(delivery_pk, outbound_sid)
+    _record_sid(delivery_pk, sent)
     return TurnOutcome.SENT
 
 
@@ -988,13 +991,13 @@ def _drop_attempt(delivery_pk: int) -> None:
         )
 
 
-def _record_sid(delivery_pk: int, outbound_sid: str) -> None:
-    """Store the SID Twilio returned. The mark is already committed, so a failure here
-    cannot lead to a second send; it only leaves the row without the SID the status
-    callback looks it up by. `sent_at` keeps the mark's time, when the text was
-    committed to go."""
+def _record_sid(delivery_pk: int, sent: SentText) -> None:
+    """Store the SID Twilio returned, and the segments it says the text took. The mark is
+    already committed, so a failure here cannot lead to a second send; it only leaves the
+    row without the SID the status callback looks it up by. `sent_at` keeps the mark's
+    time, when the text was committed to go."""
     try:
-        BenjiSmsDelivery.objects.filter(pk=delivery_pk).update(outbound_sid=outbound_sid)
+        BenjiSmsDelivery.objects.filter(pk=delivery_pk).update(outbound_sid=sent.sid, segments=sent.segments)
     except BaseException as exc:
         # Class only: the text can quote the SID, which resolves to the number at Twilio.
         logger.error(

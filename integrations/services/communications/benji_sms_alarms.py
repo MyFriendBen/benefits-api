@@ -1,0 +1,195 @@
+"""What the Benji SMS delivery alarms count (MFB-2441; proposal v3, decisions 5 and 10).
+
+Each function answers one question about a time range, from the delivery rows, the
+phone rows, the app cache or Twilio's alert log. `manage.py check_benji_sms_delivery`
+asks them on a schedule and turns the answers into alarm lines; the thresholds live
+there.
+
+IDS, COUNTS AND ERROR CODES ONLY. Nothing here returns a message body, a phone number, a
+phone hash or a Twilio SID (a SID resolves to the number at Twilio). Delivery rows and
+conversations are named by their database ids, which trace an alarm to the admin and
+the transcript without identifying anyone.
+
+The ranges are half-open, [since, until): a check that runs every N minutes over the
+last N minutes sees each row once. A row that crosses its deadline while a Scheduler run
+is skipped is not seen; Heroku Scheduler is best-effort, which is accepted.
+"""
+
+import uuid
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+
+from django.core.cache import cache
+from django.db.models import Sum
+from django.urls import NoReverseMatch, reverse
+
+from screener.models import (
+    BENJI_SMS_FINAL_STATUSES,
+    BENJI_SMS_NOT_DELIVERED,
+    BenjiSmsDelivery,
+    BenjiSmsDeliveryKind,
+    BenjiSmsPhone,
+)
+
+from .benji_sms import webhook_error_counts
+from .benji_sms_unsent import RETRY_WINDOW, owed_replies
+
+# Twilio error codes that mean a carrier, or Twilio on a carrier's rules, blocked the
+# text rather than the phone being unreachable: 30007 carrier filtering ("flagged as
+# objectionable"), 30032 a toll-free number not verified, 30034 a 10DLC number not
+# registered to an approved campaign. Each is a sender or content problem on our side.
+CARRIER_FILTER_CODES = frozenset({30007, 30032, 30034})
+
+# The URL names of every webhook Twilio posts to for Benji SMS. Twilio's error alerts
+# for any of them count towards the webhook-error alarm.
+WEBHOOK_URL_NAMES = ("benji-sms-inbound", "benji-sms-inbound-fallback", "benji-sms-status")
+
+CACHE_PROBE_KEY = "benji_sms:alarm_cache_probe"
+
+
+def status_overdue(since: datetime, until: datetime, grace: timedelta) -> list[int]:
+    """Delivery rows whose text went out (an outbound SID) and that still have no status
+    `grace` after it was sent, among those whose grace ran out in [since, until).
+
+    Twilio posts `sent` within seconds of a send, so none at all means the callback is
+    not reaching us: a send without the callback URL, a refused signature, a route
+    that fails. Ids, oldest first.
+    """
+    return list(
+        BenjiSmsDelivery.objects.filter(
+            outbound_sid__isnull=False,
+            delivery_status__isnull=True,
+            sent_at__gte=since - grace,
+            sent_at__lt=until - grace,
+        )
+        .order_by("sent_at", "pk")
+        .values_list("pk", flat=True)
+    )
+
+
+@dataclass(frozen=True)
+class UnsentReply:
+    delivery_id: int
+    conversation_id: str
+
+
+def unsent_replies(since: datetime, until: datetime) -> list[UnsentReply]:
+    """Replies generated and stored but never sent in full, among those the unsent retry
+    stopped retrying in [since, until): claimed RETRY_WINDOW before.
+
+    The retry (benji_sms_unsent.py) keeps queueing such a reply for an hour; one still
+    owed when the hour is up never reaches the person. Same rules as the retry, so a
+    reply the retry leaves alone on purpose (a closed binding, one that got the apology,
+    one that may have gone out) is not an alarm either.
+    """
+    rows = owed_replies(created_at__gte=since - RETRY_WINDOW, created_at__lt=until - RETRY_WINDOW)
+    return [UnsentReply(delivery_id=row.pk, conversation_id=str(row.binding.conversation_id)) for row in rows]
+
+
+def cache_answers() -> bool:
+    """Whether the app cache stores and returns a value right now.
+
+    The cache swallows its own errors (IGNORE_EXCEPTIONS), so an outage reads as a miss
+    and the cache-backed throttles on Save My Results (MFB-2437) let every request
+    through. A value written and not read back is that outage.
+    """
+    token = uuid.uuid4().hex
+    try:
+        cache.set(CACHE_PROBE_KEY, token, timeout=60)
+        return cache.get(CACHE_PROBE_KEY) == token
+    except Exception:
+        return False
+
+
+@dataclass(frozen=True)
+class DeliveryOutcomes:
+    """Texts sent in a range that have an outcome, and what it was."""
+
+    # Texts with a final status: delivered, read, undelivered, failed, canceled.
+    final: int = 0
+    # Of those, undelivered or failed.
+    not_delivered: int = 0
+    # Of those, blocked by a carrier or for registration (CARRIER_FILTER_CODES).
+    filtered: int = 0
+    # Undelivered and failed texts by Twilio error code (0 when Twilio gave none).
+    by_error_code: Counter = field(default_factory=Counter)
+
+    @property
+    def not_delivered_rate(self) -> float:
+        return self.not_delivered / self.final if self.final else 0.0
+
+    @property
+    def filtered_rate(self) -> float:
+        return self.filtered / self.final if self.final else 0.0
+
+
+def delivery_outcomes(since: datetime, until: datetime) -> DeliveryOutcomes:
+    """What happened to the texts sent in [since, until), as far as Twilio has said.
+
+    Only texts with a final status count, so a text still `sent` (no carrier report yet)
+    neither helps nor hurts the rate.
+    """
+    rows = BenjiSmsDelivery.objects.filter(
+        outbound_sid__isnull=False,
+        sent_at__gte=since,
+        sent_at__lt=until,
+        delivery_status__in=BENJI_SMS_FINAL_STATUSES,
+    ).values_list("delivery_status", "delivery_error_code")
+    final = 0
+    by_error_code: Counter = Counter()
+    for status, error_code in rows:
+        final += 1
+        if status in BENJI_SMS_NOT_DELIVERED:
+            by_error_code[error_code or 0] += 1
+    filtered = sum(count for code, count in by_error_code.items() if code in CARRIER_FILTER_CODES)
+    return DeliveryOutcomes(
+        final=final,
+        not_delivered=sum(by_error_code.values()),
+        filtered=filtered,
+        by_error_code=by_error_code,
+    )
+
+
+@dataclass(frozen=True)
+class SegmentSpend:
+    # Billed segments Twilio reported for the texts sent in the range.
+    segments: int
+    # Texts sent in the range with no count from Twilio, not in `segments`.
+    uncounted: int
+
+
+def segment_spend(since: datetime, until: datetime) -> SegmentSpend:
+    """Billed segments for every Benji text sent in [since, until), all kinds."""
+    sent = BenjiSmsDelivery.objects.filter(outbound_sid__isnull=False, sent_at__gte=since, sent_at__lt=until)
+    total = sent.aggregate(total=Sum("segments"))["total"] or 0
+    return SegmentSpend(segments=int(total), uncounted=sent.filter(segments__isnull=True).count())
+
+
+def onramp_sends(since: datetime, until: datetime) -> int:
+    """On-ramp texts sent in [since, until) (MFB-2438)."""
+    return BenjiSmsDelivery.objects.filter(
+        kind=BenjiSmsDeliveryKind.ONRAMP, outbound_sid__isnull=False, sent_at__gte=since, sent_at__lt=until
+    ).count()
+
+
+def shared_marks(since: datetime, until: datetime) -> int:
+    """Phones newly marked shared in [since, until) (`BenjiSmsPhone.mark_shared`)."""
+    return BenjiSmsPhone.objects.filter(shared_at__gte=since, shared_at__lt=until).count()
+
+
+def webhook_paths() -> frozenset[str]:
+    """The paths of the Benji SMS webhooks, as Twilio's alerts give them."""
+    paths = set()
+    for name in WEBHOOK_URL_NAMES:
+        try:
+            paths.add(reverse(name))
+        except NoReverseMatch:
+            continue
+    return frozenset(paths)
+
+
+def webhook_errors(since: datetime, until: datetime) -> Counter:
+    """Twilio's error alerts for posts to our webhooks in [since, until), by error code.
+    Raises `benji_sms.BenjiSmsAlertsError` when Twilio cannot be read."""
+    return webhook_error_counts(since, until, webhook_paths())

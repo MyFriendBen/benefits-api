@@ -52,15 +52,25 @@ def unsent_inbounds(now: Optional[datetime] = None) -> list[tuple[str, str]]:
     """(conversation id, inbound SID) for each reply owed a send: stored with no text
     out, or out with later parts still to go."""
     now = now or timezone.now()
+    owed = owed_replies(created_at__gte=now - RETRY_WINDOW, created_at__lte=now - RETRY_AFTER)
+    return [(str(reply.binding.conversation_id), reply.inbound_sid) for reply in owed]
+
+
+def owed_replies(**created: datetime) -> list[BenjiSmsDelivery]:
+    """The reply rows owed a send, among those claimed in the range `created` gives
+    (`created_at__gte=...`, `created_at__lt=...` and the like): stored with no text out,
+    or out with later parts still to go; on an active binding, with no apology.
+
+    The retry asks about the window it still retries. The "generated but not sent" alarm
+    (benji_sms_alarms.py) asks about the replies that have just left it."""
     apologized = BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.FIXED, inbound_sid__isnull=False).values(
         "inbound_sid"
     )
     replies = (
         BenjiSmsDelivery.objects.filter(
             kind=BenjiSmsDeliveryKind.REPLY,
-            created_at__gte=now - RETRY_WINDOW,
-            created_at__lte=now - RETRY_AFTER,
             binding__status=AssistantConversationStatus.ACTIVE,
+            **created,
         )
         .exclude(inbound_sid__in=apologized)
         .select_related("message", "binding")
@@ -81,7 +91,7 @@ def unsent_inbounds(now: Optional[datetime] = None) -> list[tuple[str, str]]:
             reply.outbound_sid and reply.part is not None and _later_parts_owed(reply, later.get(reply.inbound_sid, {}))
         ):
             owed.append(reply)
-    return [(str(reply.binding.conversation_id), reply.inbound_sid) for reply in owed]
+    return owed
 
 
 def _later_parts_owed(reply: BenjiSmsDelivery, sids: dict[int, Optional[str]]) -> bool:
