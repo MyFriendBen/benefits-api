@@ -1,5 +1,6 @@
 """MO SAB scenarios, one per spec section 8 (program-ops ``mo_sab_spec.md``), plus the
-branches the scenarios leave open: the couple limit for a domestic partner, the grant's rounding and the claimant-by-claimant income test.
+branches the scenarios leave open: the couple limit for a domestic partner, the grant's
+rounding and the claimant-by-claimant income test.
 
 Values are annual, since every program value is: the spec's $949 a month is 11,388. Section
 4's ``citizenship_or_qualified_immigrant`` has no test here; it is enforced by the program
