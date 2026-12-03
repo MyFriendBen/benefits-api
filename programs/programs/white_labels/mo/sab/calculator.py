@@ -7,7 +7,7 @@ from screener.models import HouseholdMember
 ZERO = Decimal(0)
 
 
-def _dollars(amount: float) -> Decimal:
+def _dollars(amount: float | Decimal | str) -> Decimal:
     """A screener float as an exact Decimal, so a limit tested at the cent does not drift."""
     return Decimal(str(amount))
 
@@ -66,7 +66,7 @@ class MoSab(ProgramCalculator):
     earned_exemption = Decimal(85)
     earned_remainder_counted = Decimal("0.5")
 
-    def member_eligible(self, e: MemberEligibility):
+    def member_eligible(self, e: MemberEligibility) -> None:
         member = e.member
 
         e.condition(member.visually_impaired is True)
@@ -74,8 +74,8 @@ class MoSab(ProgramCalculator):
         e.condition(age is not None and age >= self.min_age)
         e.condition(self.countable_monthly_income(member) < self.income_standard)
 
-    def household_eligible(self, e: Eligibility):
-        assets = _dollars(self.screen.household_assets if self.screen.household_assets is not None else 0)
+    def household_eligible(self, e: Eligibility) -> None:
+        assets = _dollars(self.screen.household_assets)
         limit = self.resource_limit(e)
 
         e.condition(assets < limit, messages.assets(float(limit)))
