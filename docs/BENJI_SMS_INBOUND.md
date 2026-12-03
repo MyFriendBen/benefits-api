@@ -17,6 +17,7 @@ worker ([BENJI_SMS_WORKER.md](BENJI_SMS_WORKER.md)). It never calls the model.
 | Sends, and the gates in front of them | `integrations/services/communications/benji_sms.py` |
 | Media deletion job | `screener.benji_sms_delete_media` in `screener/tasks.py` |
 | Local testing | `manage.py fake_benji_sms_inbound` |
+| Status callback and delivery alarms (MFB-2441) | [BENJI_SMS_ALARMS.md](BENJI_SMS_ALARMS.md) |
 
 ## URLs to set on the Twilio number
 
@@ -63,6 +64,8 @@ environment. Nothing points at production until launch (MFB-2447).
   queue (any picture, any turn) is answered 503, and Twilio counts each as a webhook
   error.
 - Keep the trailing slash. Twilio signs the URL as written.
+- The status callback (`/api/assistant/sms/status/`, MFB-2441) is not set on the number:
+  every send names it ([BENJI_SMS_ALARMS.md](BENJI_SMS_ALARMS.md)).
 
 ## What happens to a text
 
@@ -220,8 +223,9 @@ MFB-2444 adds the rows in all 18 languages. Before launch, no reply should be lo
 - Nothing logs the phone number, its hash or the message. Log lines carry the outcome
   (`outcome=queued`), Twilio error codes and exception class names.
 - Sentry events from `/api/assistant/sms/` lose the request body, the query string and
-  stack locals (`benefits/sentry_scrub.py`). A refused request still produces an event,
-  which is what the signature-failure alarm (MFB-2441) will count.
+  stack locals (`benefits/sentry_scrub.py`). A request refused for its signature logs one
+  ERROR line naming the webhook and the reason, nothing from the request: the
+  signature-failure alarm (MFB-2441).
 - Media is deleted at Twilio for every text that carries any, whoever sent it.
 - Delivery rows for replies to a number with no binding are purged after a day once the
   nightly sweep (MFB-2442) runs it; until that sweep exists, they are kept.
@@ -233,9 +237,9 @@ MFB-2444 adds the rows in all 18 languages. Before launch, no reply should be lo
   the phone row in a deletion request. The phone row also keeps the id of the
   conversation its STOP closed, which is not personal data. Texts from strangers leave
   no receipt.
-- Fixed replies ask Twilio for delivery status once the status callback route exists
-  (MFB-2441, `benji_sms.status_callback_url`). Until then they are sent without one, so
-  Twilio is never told to post to a URL that does not exist.
+- Every send, fixed replies included, asks Twilio for delivery status at the status
+  callback (MFB-2441, `benji_sms.status_callback_url`). Delivery rows keep the status,
+  Twilio's error code and the billed segments; no body and no number.
 
 ## Trying it locally
 

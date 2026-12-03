@@ -1512,6 +1512,9 @@ class BenjiSmsPhone(models.Model):
     # more than one set of results" reply and no model turn, and the on-ramp opens no
     # binding. The nightly sweep clears marks past the window.
     shared_until = models.DateTimeField(blank=True, null=True)
+    # When the current shared mark was set (MFB-2441), for the "shared-phone marks per
+    # day" alarm. Written with `shared_until`, by `mark_shared` only.
+    shared_at = models.DateTimeField(blank=True, null=True)
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -1529,6 +1532,23 @@ class BenjiSmsPhone(models.Model):
     def is_shared(self, now: Optional[datetime] = None) -> bool:
         """Whether the shared-phone mark is still in force."""
         return self.shared_until is not None and self.shared_until > (now or timezone.now())
+
+    def mark_shared(self, until: datetime, now: Optional[datetime] = None) -> None:
+        """Set the shared-phone mark until `until`, and record when it was set.
+
+        The one way to set the mark (the on-ramp, MFB-2438), so the daily count of new
+        marks (`check_benji_sms_delivery --daily`) sees every one. A mark already in force
+        is extended without counting again: `shared_at` keeps when it was first set. Decided
+        on the row as stored, under its lock, not on this instance, which may be stale.
+        """
+        now = now or timezone.now()
+        with transaction.atomic():
+            stored = BenjiSmsPhone.objects.select_for_update().get(pk=self.pk)
+            fields = {"shared_until": until}
+            if not stored.is_shared(now):
+                fields["shared_at"] = now
+            BenjiSmsPhone.objects.filter(pk=self.pk).update(**fields)
+        self.refresh_from_db(fields=["shared_until", "shared_at"])
 
     def newest_binding(self) -> Optional["BenjiSmsBinding"]:
         """The most recent binding in any status, or None.
@@ -2111,7 +2131,98 @@ class BenjiSmsDeliveryStatus(models.TextChoices):
     RECEIVED = "received", "Received"
 
 
+# How far along its life each status is, for the status callback (MFB-2441). Twilio does
+# not promise its callbacks arrive in order, so a `sent` that arrives after `delivered`
+# must not overwrite it: a status is recorded only if it ranks further along than the
+# one stored. The outcomes share a rank, so whichever arrives first stands. `read` comes
+# after `delivered` on the channels that report it. A status Twilio adds later ranks
+# with `sent`: recorded over an earlier step, never over an outcome.
+_STATUS_RANK = {
+    BenjiSmsDeliveryStatus.ACCEPTED: 0,
+    BenjiSmsDeliveryStatus.SCHEDULED: 0,
+    BenjiSmsDeliveryStatus.QUEUED: 0,
+    BenjiSmsDeliveryStatus.SENDING: 1,
+    BenjiSmsDeliveryStatus.SENT: 2,
+    BenjiSmsDeliveryStatus.DELIVERED: 3,
+    BenjiSmsDeliveryStatus.PARTIALLY_DELIVERED: 3,
+    BenjiSmsDeliveryStatus.UNDELIVERED: 3,
+    BenjiSmsDeliveryStatus.FAILED: 3,
+    BenjiSmsDeliveryStatus.CANCELED: 3,
+    BenjiSmsDeliveryStatus.READ: 4,
+}
+_UNKNOWN_STATUS_RANK = 2
+# The statuses that mean the text did not reach the phone.
+BENJI_SMS_NOT_DELIVERED = (BenjiSmsDeliveryStatus.UNDELIVERED.value, BenjiSmsDeliveryStatus.FAILED.value)
+# Statuses after which nothing more is expected for an SMS.
+BENJI_SMS_FINAL_STATUSES = (
+    BenjiSmsDeliveryStatus.DELIVERED.value,
+    BenjiSmsDeliveryStatus.PARTIALLY_DELIVERED.value,
+    BenjiSmsDeliveryStatus.READ.value,
+    BenjiSmsDeliveryStatus.CANCELED.value,
+    *BENJI_SMS_NOT_DELIVERED,
+)
+
+
+def _status_rank(status: Optional[str]) -> int:
+    if status is None:
+        return -1
+    return _STATUS_RANK.get(status, _UNKNOWN_STATUS_RANK)
+
+
+class BenjiSmsStatusUpdate(models.TextChoices):
+    """What the status callback did with one post (MFB-2441)."""
+
+    RECORDED = "recorded", "Recorded"
+    # The stored status again (Twilio repeating a callback): nothing changed, and the
+    # time it was first recorded stands.
+    DUPLICATE = "duplicate", "Same as the stored status"
+    # An earlier step than the one stored, arriving late: nothing changed.
+    STALE = "stale", "Older than the stored status"
+    # No delivery row has this SID: a text that is not Benji's, or whose row was deleted
+    # (a deletion request, the nightly purge of rows with no binding) or never got its
+    # SID written.
+    UNKNOWN = "unknown", "No delivery row"
+
+
 class BenjiSmsDeliveryManager(models.Manager):
+    def record_status(
+        self,
+        outbound_sid: str,
+        status: str,
+        error_code: Optional[int] = None,
+        segments: Optional[int] = None,
+        now: Optional[datetime] = None,
+    ) -> tuple["BenjiSmsStatusUpdate", Optional[int]]:
+        """Record one status callback on the delivery row it is about. Returns what was
+        done, and the row's id (None when no row has this SID).
+
+        Writes `delivery_status`, `delivery_error_code` and `status_at` only for a status
+        further along than the stored one (callbacks can arrive out of order, and of two
+        outcomes the first stands); the error code goes with its status, so a later
+        `delivered` never keeps an earlier step's error. `segments`, when Twilio sends it,
+        is recorded either way: it is the same fact whichever callback carries it. The row is locked from the read to the write,
+        so two callbacks for one text cannot interleave.
+        """
+        now = now or timezone.now()
+        with transaction.atomic():
+            row = self.select_for_update().filter(outbound_sid=outbound_sid).first()
+            if row is None:
+                return BenjiSmsStatusUpdate.UNKNOWN, None
+            fields: dict[str, object] = {}
+            if segments:
+                fields["segments"] = segments
+            # The same status again (Twilio repeating a callback) is not a change, so it
+            # keeps the time it was first recorded.
+            repeat = status == row.delivery_status
+            newer = _status_rank(status) > _status_rank(row.delivery_status)
+            if newer:
+                fields.update(delivery_status=status, delivery_error_code=error_code, status_at=now)
+            if fields:
+                self.filter(pk=row.pk).update(**fields)
+        if newer:
+            return BenjiSmsStatusUpdate.RECORDED, row.pk
+        return (BenjiSmsStatusUpdate.DUPLICATE if repeat else BenjiSmsStatusUpdate.STALE), row.pk
+
     def claim_fixed(
         self, inbound_sid: str, binding: Optional["BenjiSmsBinding"] = None
     ) -> Optional["BenjiSmsDelivery"]:
@@ -2193,6 +2304,11 @@ class BenjiSmsDelivery(models.Model):
     sent_at = models.DateTimeField(blank=True, null=True)
     # When `delivery_status` last changed.
     status_at = models.DateTimeField(blank=True, null=True)
+    # When `check_benji_sms_delivery` alarmed on this row (MFB-2441), so each overdue row
+    # alarms once, however late or often the Scheduler runs: no status after the grace,
+    # and a reply still unsent past the retry.
+    no_status_alarmed_at = models.DateTimeField(blank=True, null=True)
+    unsent_alarmed_at = models.DateTimeField(blank=True, null=True)
 
     objects = BenjiSmsDeliveryManager()
 
