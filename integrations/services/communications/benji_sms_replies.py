@@ -12,7 +12,8 @@ sign-offs in MFB-2431.
 The stranger reply is bilingual in one text, because nothing is known about a
 stranger's language. It is looked up in English only; its row holds both languages.
 
-`{link}` in a reply is replaced with the MyFriendBen address.
+`{link}` in a reply is replaced with the MyFriendBen address, and `{results_link}` with
+the conversation's results page, which only a caller that knows the screen can give.
 """
 
 import logging
@@ -26,6 +27,7 @@ from translations.models import Translation
 logger = logging.getLogger(__name__)
 
 LINK_PLACEHOLDER = "{link}"
+RESULTS_PLACEHOLDER = "{results_link}"
 
 
 @dataclass(frozen=True)
@@ -81,6 +83,16 @@ DISCLOSURE = FixedReply(
 )
 
 
+# Sent by the worker when a turn fails every attempt and none of its reply went out
+# (MFB-2648; MFB-1916 proposal v3, decision 5): silence is never the last thing the person
+# sees, and the results page is the next step that works without Benji.
+APOLOGY = FixedReply(
+    "benji.sms.apology",
+    "Sorry, Benji couldn't answer that just now. Your results are at {results_link}. You can "
+    "text your question again any time. Reply STOP to end.",
+)
+
+
 def _label_text(label: str, locale: Optional[str]) -> str:
     """The label's text in `locale`, else in English, else "".
 
@@ -97,11 +109,15 @@ def _label_text(label: str, locale: Optional[str]) -> str:
     return _translated(translation, str(locale or "").lower() or None, max_len=None, flatten=False)
 
 
-def reply_text(reply: FixedReply, locale: Optional[str] = None) -> str:
-    """The text to send for a fixed reply, in `locale` when a translation exists."""
+def reply_text(reply: FixedReply, locale: Optional[str] = None, results_link: Optional[str] = None) -> str:
+    """The text to send for a fixed reply, in `locale` when a translation exists.
+
+    `results_link` fills `{results_link}`; a reply that has the placeholder needs it, and
+    without it the MyFriendBen address stands in, so a link always goes out."""
     text = _label_text(reply.label, locale)
     if not text:
         # The label only: no number, body or hash is in reach here.
         logger.warning("Benji SMS fixed reply %s has no translation; using the in-code default.", reply.label)
         text = reply.default
-    return text.replace(LINK_PLACEHOLDER, str(settings.FRONTEND_DOMAIN).rstrip("/"))
+    site = str(settings.FRONTEND_DOMAIN).rstrip("/")
+    return text.replace(RESULTS_PLACEHOLDER, results_link or site).replace(LINK_PLACEHOLDER, site)

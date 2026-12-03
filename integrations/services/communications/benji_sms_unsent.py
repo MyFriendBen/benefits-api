@@ -1,0 +1,118 @@
+"""The retry of stored-but-unsent Benji SMS replies (MFB-2648).
+
+MFB-1916 proposal v3, decision 5: "a reply stored with no outbound SID is a retryable
+state". The turn's own two attempts cover most failures; this covers what they leave:
+
+- a reply the gates refused (the flag or the kill switch off for a moment);
+- a job lost before it sent anything (a worker killed, a broker restart, a hard time
+  limit, a dead letter that could not be written);
+- a long reply whose later parts are still owed after a job failed between two parts.
+
+`retry_unsent` queues the turn of each such inbound again, and the rerun picks up where
+the stored rows say: it replays the stored exchange from ai-service by
+`client_message_id` (no second completion) and sends what is owed, under the turn's
+at-most-once rules. Run by Heroku Scheduler (`manage.py retry_benji_sms_unsent`).
+
+What it leaves alone:
+- an inbound that got the apology: a turn that failed for good was answered by it, and
+  "sorry" followed by the answer is worse than either (benji_sms_turn.py, FAILURE AND
+  REDACTION);
+- any text that may have gone out (marked, no SID): never resent;
+- replies claimed less than RETRY_AFTER ago, whose job may still be running or retrying,
+  and more than RETRY_WINDOW ago, which would arrive too late to read as an answer.
+  Inside the window an inbound is queued again on every run until it is out, ends or
+  gets its apology; the turn's locks and marks make each rerun safe.
+- bindings no longer active. The turn checks the rest (a revoked phone, the flag).
+"""
+
+import logging
+from datetime import datetime, timedelta
+from typing import Optional
+
+from django.utils import timezone
+
+from screener.models import AssistantConversationStatus, BenjiSmsDelivery, BenjiSmsDeliveryKind
+from screener.tasks import enqueue_turn
+
+from .benji_sms_turn import _parts
+
+logger = logging.getLogger(__name__)
+
+# Past the longest a turn's job is likely still at work on its reply (screener/tasks.py):
+# two attempts of up to 125 s and the retry's wait (up to 45 s), a redelivery after the
+# broker's 300 s visibility timeout, and the redelivered run with a wait for a free child,
+# about 680 s in all. A rerun queued sooner is still safe (the per-inbound lock and the
+# send marks absorb it); this keeps it from being routine.
+RETRY_AFTER = timedelta(minutes=12)
+# An answer that arrives more than an hour after the question no longer reads as one.
+RETRY_WINDOW = timedelta(hours=1)
+
+
+def unsent_inbounds(now: Optional[datetime] = None) -> list[tuple[str, str]]:
+    """(conversation id, inbound SID) for each reply owed a send: stored with no text
+    out, or out with later parts still to go."""
+    now = now or timezone.now()
+    apologized = BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.FIXED, inbound_sid__isnull=False).values(
+        "inbound_sid"
+    )
+    replies = (
+        BenjiSmsDelivery.objects.filter(
+            kind=BenjiSmsDeliveryKind.REPLY,
+            created_at__gte=now - RETRY_WINDOW,
+            created_at__lte=now - RETRY_AFTER,
+            binding__status=AssistantConversationStatus.ACTIVE,
+        )
+        .exclude(inbound_sid__in=apologized)
+        .select_related("message", "binding")
+        .order_by("created_at")
+    )
+    replies = list(replies)
+    # Every later part of every reply in the window, in one query.
+    later: dict[str, dict[int, Optional[str]]] = {}
+    for inbound_sid, part, outbound_sid in BenjiSmsDelivery.objects.filter(
+        kind=BenjiSmsDeliveryKind.REMAINDER, inbound_sid__in=[reply.inbound_sid for reply in replies]
+    ).values_list("inbound_sid", "part", "outbound_sid"):
+        later.setdefault(inbound_sid, {})[part] = outbound_sid
+    owed = []
+    for reply in replies:
+        if reply.outbound_sid is None and reply.sent_at is None:
+            owed.append(reply)
+        elif (
+            reply.outbound_sid and reply.part is not None and _later_parts_owed(reply, later.get(reply.inbound_sid, {}))
+        ):
+            owed.append(reply)
+    return [(str(reply.binding.conversation_id), reply.inbound_sid) for reply in owed]
+
+
+def _later_parts_owed(reply: BenjiSmsDelivery, sids: dict[int, Optional[str]]) -> bool:
+    """Whether a reply whose first text is out still has a later part to send, given its
+    later parts' SIDs by part number. A part that may have gone out (marked, no SID) ends
+    the reply there, as in the turn."""
+    for number in range(2, len(_parts(reply.message.text)) + 1):
+        if number not in sids:
+            return True
+        if not sids[number]:
+            return False
+    return False
+
+
+def retry_unsent(now: Optional[datetime] = None) -> int:
+    """Queue the turn of every inbound whose reply is owed a send. Returns how many were
+    queued. A failure to queue one is logged and the rest still go."""
+    queued = 0
+    failed = 0
+    for conversation_id, inbound_sid in unsent_inbounds(now):
+        try:
+            enqueue_turn(conversation_id, inbound_sid)
+        except Exception as exc:
+            failed += 1
+            # Class and ids only: the SID resolves to the number at Twilio.
+            logger.error(
+                "Benji SMS unsent retry: could not queue conversation %s (%s).", conversation_id, type(exc).__name__
+            )
+            continue
+        queued += 1
+    if queued or failed:
+        # WARNING: each one is a reply that something stopped, worth seeing in the logs.
+        logger.warning("Benji SMS unsent retry: queued %d stored replies again (%d failed to queue).", queued, failed)
+    return queued

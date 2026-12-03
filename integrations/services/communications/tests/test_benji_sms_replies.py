@@ -16,6 +16,7 @@ ALL_REPLIES = [
     replies.START_REENTRY,
     replies.PICTURE,
     replies.DISCLOSURE,
+    replies.APOLOGY,
 ]
 
 
@@ -78,6 +79,26 @@ class ReplyTextTest(TestCase):
 
         add_translation(replies.HELP.label, "Go to {link} now")
         self.assertEqual(replies.reply_text(replies.HELP), "Go to https://screener.example.test now")
+
+    def test_the_results_link_is_filled_in_and_falls_back_to_the_site(self) -> None:
+        link = "https://screener.example.test/co/abc/results/benefits"
+        add_translation(replies.APOLOGY.label, "Sorry. See {results_link} or {link}.")
+
+        self.assertEqual(
+            replies.reply_text(replies.APOLOGY, results_link=link),
+            f"Sorry. See {link} or https://screener.example.test.",
+        )
+        # A link always goes out, even from a caller that has no screen.
+        self.assertEqual(
+            replies.reply_text(replies.APOLOGY),
+            "Sorry. See https://screener.example.test or https://screener.example.test.",
+        )
+
+    def test_the_apology_default_has_the_results_link(self) -> None:
+        with self.assertLogs(LOGGER, level="WARNING"):
+            text = replies.reply_text(replies.APOLOGY, results_link="https://x.test/r")
+        self.assertIn("Your results are at https://x.test/r.", text)
+        self.assertIn("Reply STOP", text)
 
     def test_the_stranger_default_is_bilingual_with_the_link_in_both_halves(self) -> None:
         with self.assertLogs(LOGGER, level="WARNING"):
