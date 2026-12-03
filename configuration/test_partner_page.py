@@ -46,12 +46,14 @@ HELP_ITEM_TYPES = {"phone", "text", "chat", "form"}
 # A phone item whose value is this placeholder dials the referrer's footerPhone, and partner text can
 # say {phone} to show it, so each partner number is written down once.
 PHONE_PLACEHOLDER = "{phone}"
-# The only react-intl syntax the screener can fill in partner information text: the {phone}
-# placeholder, and <b> for bold (not in image descriptions, which are plain alt text). Any other
-# argument or tag has no value, so react-intl would fail the message and show its raw ID instead.
-MESSAGE_ARGUMENT = re.compile(r"\{\s*(\w+)\s*[,}]")
-MESSAGE_TAG = re.compile(r"<\s*/?\s*([^\s/>]+)")
-USES_PHONE = re.compile(r"\{\s*phone\s*\}")
+# The only react-intl syntax the screener can fill in partner information text: a plain {phone}
+# placeholder, and <b>...</b> for bold (not in image descriptions, which are plain alt text). Any
+# other argument, a formatted {phone, ...}, or another tag has no value, so react-intl would show
+# the message wrong or as written.
+MESSAGE_ARGUMENT = re.compile(r"\{\s*(\w+)\s*([,}])")
+# react-intl reads "<" as a tag only when a letter follows it directly, so "< 200%" is plain text.
+MESSAGE_TAG = re.compile(r"<(/?)([A-Za-z][\w-]*)\s*(/?)>")
+USES_PHONE = re.compile(r"\{\s*phone\s*[,}]")
 BLOCK_FIELDS = {
     "text": {"type", "text"},
     "link": {"type", "text", "url"},
@@ -73,12 +75,21 @@ def _partner_text_errors(value: Any, where: str, allow_bold: bool = True) -> lis
         return errors
 
     message = value["defaultMessage"]
-    for argument in sorted(set(MESSAGE_ARGUMENT.findall(message)) - {"phone"}):
-        errors.append(f"{where} uses {{{argument}}}, but partner text can only use {PHONE_PLACEHOLDER}.")
+    arguments = MESSAGE_ARGUMENT.findall(message)
+    for argument in sorted({name for name, end in arguments if name != "phone" or end == ","}):
+        errors.append(f"{where} uses {{{argument}...}}, but partner text can only use a plain {PHONE_PLACEHOLDER}.")
+
+    tags = MESSAGE_TAG.findall(message)
     allowed_tags = {"b"} if allow_bold else set()
-    for tag in sorted(set(MESSAGE_TAG.findall(message)) - allowed_tags):
+    for tag in sorted({name for _, name, _ in tags} - allowed_tags):
         allowed = "<b>" if allow_bold else "no tags"
         errors.append(f"{where} uses <{tag}>, but this text allows {allowed}.")
+    bold = [(closing, self_closing) for closing, name, self_closing in tags if name == "b"]
+    if allow_bold and bold:
+        opened = sum(1 for closing, self_closing in bold if not closing and not self_closing)
+        closed = sum(1 for closing, _ in bold if closing)
+        if opened != closed or any(self_closing for _, self_closing in bold):
+            errors.append(f"{where} needs each <b> closed by a </b>, or react-intl shows the tags as text.")
     return errors
 
 
@@ -419,14 +430,32 @@ class TestPartnerPageValidation(SimpleTestCase):
         bad_messages = (
             "Call {number}.",
             "{count, plural, one {# office} other {# offices}}",
+            "Call {phone, number} today.",
             "<i>Note</i>",
             "<a>Privacy</a>",
+            "Text <b>ZIP CODE to 898-211",
+            "Text <b/> to 898-211",
         )
         for message in bad_messages:
             with self.subTest(message=message):
+                data = {name: dict(values) for name, values in self.VALID.items()}
+                data["footerPhone"] = {"default": "", "partner": "(866) 760-6489"}
                 block = {"type": "text", "text": {"id": "partner.note", "defaultMessage": message}}
-                info = {"helpPanel": None, "blocks": [block]}
-                self.assertEqual(len(self._errors_with("partnerInfo", "partner", info)), 1)
+                data["partnerInfo"]["partner"] = {"helpPanel": None, "blocks": [block]}
+                self.assertEqual(len(partner_page_errors(data, self.LANGUAGES)), 1)
+
+    def test_accepts_a_less_than_sign_in_text(self) -> None:
+        for message in ("Households earning < 200% FPL qualify.", "Ages <18 and up."):
+            with self.subTest(message=message):
+                block = {"type": "text", "text": {"id": "partner.note", "defaultMessage": message}}
+                self.assertEqual(
+                    self._errors_with("partnerInfo", "partner", {"helpPanel": None, "blocks": [block]}), []
+                )
+
+    def test_counts_a_formatted_phone_as_using_the_footer_phone(self) -> None:
+        block = {"type": "text", "text": {"id": "partner.call", "defaultMessage": "Call {phone, number}."}}
+        errors = self._errors_with("partnerInfo", "partner", {"helpPanel": None, "blocks": [block]})
+        self.assertIn('partnerInfo["partner"] uses {phone}, but "partner" has no footerPhone.', errors)
 
     def test_rejects_bold_in_an_image_description(self) -> None:
         block = {

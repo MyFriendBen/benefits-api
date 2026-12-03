@@ -329,6 +329,10 @@ class {{code_capitalize}}ConfigurationData(ConfigurationData):
     #   - Example: "Colorado", "Texas", "Illinois"
     #   - Used in the header and other UI elements to identify the state
     #
+    # footerPhone: A partner's own phone number, formatted for display ("(866) 760-6489")
+    #   - A full US number: 10 digits, or 11 starting with 1
+    #   - partnerInfo shows it through "{phone}"; empty hides anything that dials it
+    #
     # Standard partner page layout (headerStyle, logoSize, headerLinks, partnerInfo):
     #   Every co-branded page is built from the same layout plus these settings, together with
     #   logoSource/logoAlt (header logo), logoFooterSource/logoFooterAlt (footer logo) and
@@ -405,6 +409,7 @@ class {{code_capitalize}}ConfigurationData(ConfigurationData):
         },
         "defaultLanguage": {"default": "en-us"},
         "stateName": {"default": ""},
+        "footerPhone": {"default": ""},
         "headerStyle": {"default": "dark"},
         "logoSize": {"default": None},
         "headerLinks": {"default": []},
