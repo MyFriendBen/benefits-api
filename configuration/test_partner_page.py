@@ -551,7 +551,7 @@ class TestPartnerPageValidation(SimpleTestCase):
         data = {name: dict(values) for name, values in self.VALID.items()}
         data["footerPhone"] = {"default": "", "partner": "(866) 760-6489"}
         item = self._item("phone", "<tel>Dial 2-1-1</tel> or <tel>{phone}</tel> toll free")
-        block = {"type": "text", "text": {"id": "partner.call", "defaultMessage": "Call <b>2-1-1</b> or {phone}."}}
+        block = {"type": "text", "text": {"id": "partner.call", "defaultMessage": "Call <b>2-1-1</b> or { phone }."}}
         data["partnerInfo"]["partner"] = self._panel(item) | {"blocks": [block]}
         self.assertEqual(partner_page_errors(data, self.LANGUAGES), [])
 
@@ -603,6 +603,9 @@ class TestPartnerPageValidation(SimpleTestCase):
             "Households under <FPL limits qualify.",
             "Call {ph-one}.",
             "Call '{phone}' today.",
+            "Call 2-1-1 }",
+            "Free</b> legal help",
+            "Call <tel\n>2-1-1",
         )
         for message in bad_messages:
             with self.subTest(message=message):
