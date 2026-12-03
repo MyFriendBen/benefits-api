@@ -331,7 +331,7 @@ class {{code_capitalize}}ConfigurationData(ConfigurationData):
     #
     # footerPhone: A partner's own phone number, formatted for display ("(866) 760-6489")
     #   - A full US number: 10 digits, or 11 starting with 1
-    #   - partnerInfo shows it through "{phone}"; empty hides anything that dials it
+    #   - partnerInfo shows it through "{phone}"; empty hides the help panel items that use it
     #
     # Standard partner page layout (headerStyle, logoSize, headerLinks, partnerInfo):
     #   Every co-branded page is built from the same layout plus these settings, together with
@@ -360,20 +360,21 @@ class {{code_capitalize}}ConfigurationData(ConfigurationData):
     #
     # partnerInfo: The partner information section between the screener and the footer
     #   - "helpPanel": None, or {"heading": text, "items": [...]}. Each item is
-    #     {"type": ..., "label": text, "value": ...} plus an optional "note": text.
-    #     * "phone": value is the number to dial, formatted for display ("2-1-1", "(866) 760-6489"),
-    #       or "{phone}" for the referrer's footerPhone. Use "{phone}" for any partner number
-    #       footerPhone already holds, so it is written down once. Each number is its own item.
-    #     * "text": value is the number to text, formatted for display ("898-211")
-    #     * "chat" and "form": value is a link, and the label is the link text
-    #     Phone and text items show the label above the number, so word it to lead into the number.
+    #     {"type": ..., "label": text, "text": text} plus an optional "url": link and "note": text.
+    #     The type picks the icon; the label is the small heading above the item's text.
+    #     * "phone": text wraps each number to call in <tel>...</tel>: "<tel>Dial 2-1-1</tel> or
+    #       <tel>{phone}</tel> toll free". The call link uses the digits it wraps.
+    #     * "text": text wraps the number to text in <sms>...</sms>: "Text <b>ZIP CODE</b> to
+    #       <sms>898-211*</sms>"
+    #     * "chat" and "form": text wraps the link text in <link>...</link>, which opens "url"
     #   - "blocks": shown below the panel, in order. Each is one of
     #     * {"type": "text", "text": text}
     #     * {"type": "link", "text": text, "url": link}
     #     * {"type": "image", "source": "<registered image name>", "alt": text}, where the name is a
     #       key of logoMap in the screener's src/Components/Referrer/referrerDataInfo.tsx
-    #   - Text here can say {phone} to show the referrer's footerPhone, and <b>...</b> for bold
-    #     (except image "alt", which is plain). No other placeholders or tags.
+    #   - Text here can say {phone} to show the referrer's footerPhone, and use <b>...</b> for bold
+    #     and <i>...</i> for italics. Item text, notes and text blocks can also hold <tel>/<sms>
+    #     numbers; only item text takes <link>. Image "alt" is plain. No other placeholders or tags.
     # ==========================================================================================
 
     # TODO: Configure branding, step flow, and features
