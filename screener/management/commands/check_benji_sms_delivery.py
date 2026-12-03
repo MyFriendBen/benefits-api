@@ -2,7 +2,8 @@
 
 Two Heroku Scheduler jobs run this command:
 
-Every 10 minutes, `check_benji_sms_delivery`, over the last 10 minutes:
+Every 10 minutes, `check_benji_sms_delivery`; each overdue row alarms once, whenever the
+runs happen (benji_sms_alarms.py, PER-ROW ALARMS):
 - no status: a text that went out has had no status callback for STATUS_GRACE;
 - generated but not sent: a stored reply still owed after the unsent retry's hour and
   the time its last turn may take;
@@ -51,7 +52,6 @@ ALARM_PREFIX = "Benji SMS delivery alarm (check_benji_sms_delivery)"
 # How long a text may go without any status callback. Twilio posts `sent` within
 # seconds, so this is generous; it only has to be shorter than anyone would wait.
 STATUS_GRACE = timedelta(minutes=15)
-FREQUENT_WINDOW = timedelta(minutes=10)
 DAILY_WINDOW = timedelta(hours=24)
 
 # Working figures (proposal v3, decision 10: "figures decided in the operations sub-issue").
@@ -100,7 +100,7 @@ class Command(BaseCommand):
             "--window-minutes",
             type=int,
             default=None,
-            help="How far back to look (default 10, or 1440 with --daily). Match the Scheduler interval.",
+            help="With --daily, how far back to count (default 1440, a day). Match the Scheduler interval.",
         )
         # Every-10-minutes thresholds.
         parser.add_argument("--status-grace-minutes", type=int, default=int(STATUS_GRACE.total_seconds() // 60))
@@ -121,35 +121,39 @@ class Command(BaseCommand):
         parser.add_argument("--webhook-error-threshold", type=int, default=DEFAULT_WEBHOOK_ERRORS)
 
     def handle(self, *args: Any, **options: Any) -> None:
-        until = timezone.now()
-        default = DAILY_WINDOW if options["daily"] else FREQUENT_WINDOW
+        now = timezone.now()
+        if not options["daily"]:
+            self._frequent(now, options)
+            return
         minutes = options["window_minutes"]
-        since = until - (timedelta(minutes=minutes) if minutes is not None else default)
-        if options["daily"]:
-            self._daily(since, until, options)
-        else:
-            self._frequent(since, until, options)
+        self._daily(now - (timedelta(minutes=minutes) if minutes is not None else DAILY_WINDOW), now, options)
 
-    def _frequent(self, since: datetime, until: datetime, options: dict) -> None:
+    def _frequent(self, now: datetime, options: dict) -> None:
         grace = timedelta(minutes=options["status_grace_minutes"])
-        overdue = alarms.status_overdue(since, until, grace)
+        # Below its threshold a row is left unmarked, so it counts again next run.
+        overdue = alarms.status_overdue(now, grace)
         if len(overdue) >= options["no_status_threshold"]:
-            logger.error(
-                f"{ALARM_PREFIX}: %d text(s) sent with no delivery status after %d minutes. Delivery ids: %s.",
-                len(overdue),
-                options["status_grace_minutes"],
-                _ids(overdue),
-            )
+            overdue = alarms.claim(alarms.NO_STATUS_MARK, overdue, now)
+            if len(overdue) >= options["no_status_threshold"]:
+                logger.error(
+                    f"{ALARM_PREFIX}: %d text(s) sent with no delivery status after %d minutes. Delivery ids: %s.",
+                    len(overdue),
+                    options["status_grace_minutes"],
+                    _ids(overdue),
+                )
 
-        unsent = alarms.unsent_replies(since, until)
+        unsent = alarms.unsent_replies(now)
         if len(unsent) >= options["unsent_threshold"]:
-            logger.error(
-                f"{ALARM_PREFIX}: %d reply(ies) generated but not sent, past the unsent retry. "
-                "Delivery ids: %s. Conversations: %s.",
-                len(unsent),
-                _ids([row.delivery_id for row in unsent]),
-                _ids(sorted({row.conversation_id for row in unsent})),
-            )
+            claimed = set(alarms.claim(alarms.UNSENT_MARK, [row.delivery_id for row in unsent], now))
+            unsent = [row for row in unsent if row.delivery_id in claimed]
+            if len(unsent) >= options["unsent_threshold"]:
+                logger.error(
+                    f"{ALARM_PREFIX}: %d reply(ies) generated but not sent, past the unsent retry. "
+                    "Delivery ids: %s. Conversations: %s.",
+                    len(unsent),
+                    _ids([row.delivery_id for row in unsent]),
+                    _ids(sorted({row.conversation_id for row in unsent})),
+                )
 
         cache_ok = alarms.cache_answers()
         if not cache_ok:
@@ -160,7 +164,7 @@ class Command(BaseCommand):
 
         self.stdout.write(
             f"Benji SMS delivery: {len(overdue)} with no status, {len(unsent)} unsent past the retry, "
-            f"cache {'ok' if cache_ok else 'NOT ANSWERING'} ({since:%Y-%m-%d %H:%M} to {until:%H:%M} UTC)."
+            f"cache {'ok' if cache_ok else 'NOT ANSWERING'} ({now:%Y-%m-%d %H:%M} UTC)."
         )
 
     def _daily(self, since: datetime, until: datetime, options: dict) -> None:

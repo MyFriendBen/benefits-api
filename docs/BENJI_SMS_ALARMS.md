@@ -62,8 +62,11 @@ operations ticket settles them against real traffic.
 
 ### Every 10 minutes: `check_benji_sms_delivery`
 
-Looks at what crossed a deadline in the last 10 minutes (`--window-minutes`), so each row
-alarms once.
+Each overdue row alarms once. A run looks back 24 hours for rows past their deadline
+that have not alarmed yet, and marks the ones it alarms on (`no_status_alarmed_at`,
+`unsent_alarmed_at` on the delivery row). A run that starts late, or a skipped one,
+leaves nothing uncovered. Below its threshold a row is not marked, so it counts again
+on the next run.
 
 | Alarm | Fires when | Default | Line starts |
 | --- | --- | --- | --- |

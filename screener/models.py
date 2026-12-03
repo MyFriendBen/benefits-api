@@ -2299,6 +2299,11 @@ class BenjiSmsDelivery(models.Model):
     sent_at = models.DateTimeField(blank=True, null=True)
     # When `delivery_status` last changed.
     status_at = models.DateTimeField(blank=True, null=True)
+    # When `check_benji_sms_delivery` alarmed on this row (MFB-2441), so each overdue row
+    # alarms once, however late or often the Scheduler runs: no status after the grace,
+    # and a reply still unsent past the retry.
+    no_status_alarmed_at = models.DateTimeField(blank=True, null=True)
+    unsent_alarmed_at = models.DateTimeField(blank=True, null=True)
 
     objects = BenjiSmsDeliveryManager()
 

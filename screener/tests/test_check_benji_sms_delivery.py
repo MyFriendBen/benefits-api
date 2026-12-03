@@ -81,16 +81,40 @@ class AlarmTestBase(TestCase):
 
 class NoStatusAlarmTest(AlarmTestBase):
     def test_a_text_with_no_status_past_the_grace_alarms_once(self) -> None:
-        row = self.sent(20)  # past the 15-minute grace, inside this run's 10 minutes
+        row = self.sent(20)  # past the 15-minute grace
 
         _, lines, _ = self.run_check()
         self.assertEqual(len(lines), 1)
         self.assertIn("1 text(s) sent with no delivery status after 15 minutes", lines[0])
         self.assertIn(f"Delivery ids: {row.pk}.", lines[0])
 
-        # The next run, ten minutes on, has moved past it.
+        # Marked: the next run does not alarm on it again.
         _, lines, _ = self.run_check(now=self.now + timedelta(minutes=10))
         self.assertEqual(lines, [])
+        row.refresh_from_db()
+        self.assertEqual(row.no_status_alarmed_at, self.now)
+
+    def test_a_run_that_starts_late_still_alarms_on_what_it_missed(self) -> None:
+        """CodeRabbit on #1983: a run that starts late must leave no gap."""
+        row = self.sent(16)
+        # The run that would have seen it at 15 minutes never happened; this one, at 3 h.
+        _, lines, _ = self.run_check(now=self.now + timedelta(hours=3))
+        self.assertIn(f"Delivery ids: {row.pk}.", lines[0])
+
+    def test_below_the_threshold_nothing_is_marked_and_it_counts_next_run(self) -> None:
+        first = self.sent(20)
+        self.assertEqual(self.run_check("--no-status-threshold", "2")[1], [])
+        second = self.sent(18)
+
+        _, lines, _ = self.run_check("--no-status-threshold", "2")
+
+        self.assertIn(
+            f"2 text(s) sent with no delivery status after 15 minutes. Delivery ids: {first.pk}, {second.pk}.", lines[0]
+        )
+
+    def test_a_text_older_than_the_lookback_is_left_alone(self) -> None:
+        self.sent(60 * 25)
+        self.assertEqual(self.run_check()[1], [])
 
     def test_a_text_with_a_status_or_still_inside_the_grace_does_not(self) -> None:
         self.sent(20, delivery_status="sent")
@@ -131,8 +155,16 @@ class UnsentAlarmTest(AlarmTestBase):
     def test_a_reply_the_retry_still_covers_or_one_already_alarmed_does_not(self) -> None:
         self.reply(30)
         self.reply(69)  # the retry's last turn may still be at work
-        self.reply(90)  # alarmed by an earlier run
+        self.reply(90, unsent_alarmed_at=self.now - timedelta(minutes=10))  # alarmed already
         self.assertEqual(self.run_check()[1], [])
+
+    def test_each_reply_alarms_once_however_late_the_runs(self) -> None:
+        row = self.reply(77)
+        later = self.now + timedelta(hours=2)
+        self.assertEqual(len(self.run_check(now=later)[1]), 1)
+        self.assertEqual(self.run_check(now=later + timedelta(minutes=10))[1], [])
+        row.refresh_from_db()
+        self.assertEqual(row.unsent_alarmed_at, later)
 
     def test_a_reply_that_went_out_or_whose_binding_ended_does_not(self) -> None:
         self.reply(77, outbound_sid=sid(1), sent_at=self.now, part=1)

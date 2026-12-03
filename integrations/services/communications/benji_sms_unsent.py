@@ -56,9 +56,9 @@ def unsent_inbounds(now: Optional[datetime] = None) -> list[tuple[str, str]]:
     return [(str(reply.binding.conversation_id), reply.inbound_sid) for reply in owed]
 
 
-def owed_replies(**created: datetime) -> list[BenjiSmsDelivery]:
-    """The reply rows owed a send, among those claimed in the range `created` gives
-    (`created_at__gte=...`, `created_at__lt=...` and the like): stored with no text out,
+def owed_replies(**filters: object) -> list[BenjiSmsDelivery]:
+    """The reply rows owed a send, among those `filters` select (a `created_at` range, and
+    the like): stored with no text out,
     or out with later parts still to go; on an active binding, with no apology.
 
     The retry asks about the window it still retries. The "generated but not sent" alarm
@@ -70,7 +70,7 @@ def owed_replies(**created: datetime) -> list[BenjiSmsDelivery]:
         BenjiSmsDelivery.objects.filter(
             kind=BenjiSmsDeliveryKind.REPLY,
             binding__status=AssistantConversationStatus.ACTIVE,
-            **created,
+            **filters,
         )
         .exclude(inbound_sid__in=apologized)
         .select_related("message", "binding")

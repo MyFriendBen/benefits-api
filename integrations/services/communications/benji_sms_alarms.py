@@ -10,9 +10,13 @@ phone hash or a Twilio SID (a SID resolves to the number at Twilio). Delivery ro
 conversations are named by their database ids, which trace an alarm to the admin and
 the transcript without identifying anyone.
 
-The ranges are half-open, [since, until): a check that runs every N minutes over the
-last N minutes sees each row once. A row that crosses its deadline while a Scheduler run
-is skipped is not seen; Heroku Scheduler is best-effort, which is accepted.
+PER-ROW ALARMS ARE MARKED, NOT WINDOWED. A text with no status and a reply left unsent
+alarm once each: a run looks back ALARM_LOOKBACK for rows past their deadline that have
+not alarmed yet, and marks the ones it alarms on (`claim`). Heroku Scheduler is
+best-effort, so a run that starts late or not at all leaves nothing uncovered, and two
+runs never alarm on the same row.
+
+The daily counts are over ranges, half-open [since, until).
 """
 
 import uuid
@@ -21,7 +25,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from django.core.cache import cache
-from django.db.models import Sum
+from django.db import transaction
+from django.db.models import Count, Q, Sum
 from django.urls import NoReverseMatch, reverse
 
 from screener.models import (
@@ -47,10 +52,18 @@ WEBHOOK_URL_NAMES = ("benji-sms-inbound", "benji-sms-inbound-fallback", "benji-s
 
 CACHE_PROBE_KEY = "benji_sms:alarm_cache_probe"
 
+# How far back the per-row alarms look for rows that have not alarmed yet. A row older
+# than this is left alone: an outage of the Scheduler that long is its own problem, and
+# rows with no binding are purged after a day anyway.
+ALARM_LOOKBACK = timedelta(hours=24)
 
-def status_overdue(since: datetime, until: datetime, grace: timedelta) -> list[int]:
+NO_STATUS_MARK = "no_status_alarmed_at"
+UNSENT_MARK = "unsent_alarmed_at"
+
+
+def status_overdue(now: datetime, grace: timedelta) -> list[int]:
     """Delivery rows whose text went out (an outbound SID) and that still have no status
-    `grace` after it was sent, among those whose grace ran out in [since, until).
+    `grace` after it was sent, and have not alarmed for it (NO_STATUS_MARK).
 
     Twilio posts `sent` within seconds of a send, so none at all means the callback is
     not reaching us: a send without the callback URL, a refused signature, a route
@@ -60,12 +73,27 @@ def status_overdue(since: datetime, until: datetime, grace: timedelta) -> list[i
         BenjiSmsDelivery.objects.filter(
             outbound_sid__isnull=False,
             delivery_status__isnull=True,
-            sent_at__gte=since - grace,
-            sent_at__lt=until - grace,
+            no_status_alarmed_at__isnull=True,
+            sent_at__gte=now - grace - ALARM_LOOKBACK,
+            sent_at__lt=now - grace,
         )
         .order_by("sent_at", "pk")
         .values_list("pk", flat=True)
     )
+
+
+def claim(mark: str, delivery_ids: list[int], now: datetime) -> list[int]:
+    """Mark these rows as alarmed on, and return the ones this call marked: not those
+    another run marked first. Rows another run holds are skipped, not waited for."""
+    with transaction.atomic():
+        claimed = list(
+            BenjiSmsDelivery.objects.select_for_update(skip_locked=True)
+            .filter(pk__in=delivery_ids, **{f"{mark}__isnull": True})
+            .order_by("pk")
+            .values_list("pk", flat=True)
+        )
+        BenjiSmsDelivery.objects.filter(pk__in=claimed).update(**{mark: now})
+    return claimed
 
 
 @dataclass(frozen=True)
@@ -79,9 +107,9 @@ class UnsentReply:
 UNSENT_DEADLINE = RETRY_WINDOW + RETRY_AFTER
 
 
-def unsent_replies(since: datetime, until: datetime) -> list[UnsentReply]:
-    """Replies generated and stored but never sent in full, among those that reached
-    UNSENT_DEADLINE in [since, until).
+def unsent_replies(now: datetime) -> list[UnsentReply]:
+    """Replies generated and stored but never sent in full, older than UNSENT_DEADLINE,
+    that have not alarmed for it (UNSENT_MARK).
 
     The retry (benji_sms_unsent.py) keeps queueing such a reply for an hour, and the
     last turn it queues can take up to RETRY_AFTER to finish; a reply still owed after
@@ -89,7 +117,11 @@ def unsent_replies(since: datetime, until: datetime) -> list[UnsentReply]:
     alone on purpose (a closed binding, one that got the apology, one that may have gone
     out) is not an alarm either.
     """
-    rows = owed_replies(created_at__gte=since - UNSENT_DEADLINE, created_at__lt=until - UNSENT_DEADLINE)
+    rows = owed_replies(
+        created_at__gte=now - UNSENT_DEADLINE - ALARM_LOOKBACK,
+        created_at__lt=now - UNSENT_DEADLINE,
+        unsent_alarmed_at__isnull=True,
+    )
     return [UnsentReply(delivery_id=row.pk, conversation_id=str(row.binding.conversation_id)) for row in rows]
 
 
@@ -169,9 +201,12 @@ class SegmentSpend:
 
 def segment_spend(since: datetime, until: datetime) -> SegmentSpend:
     """Billed segments for every Benji text sent in [since, until), all kinds."""
-    sent = BenjiSmsDelivery.objects.filter(outbound_sid__isnull=False, sent_at__gte=since, sent_at__lt=until)
-    total = sent.aggregate(total=Sum("segments"))["total"] or 0
-    return SegmentSpend(segments=int(total), uncounted=sent.filter(segments__isnull=True).count())
+    # One statement, so a callback recording a count mid-check cannot drop a text from
+    # both figures.
+    figures = BenjiSmsDelivery.objects.filter(
+        outbound_sid__isnull=False, sent_at__gte=since, sent_at__lt=until
+    ).aggregate(total=Sum("segments"), uncounted=Count("pk", filter=Q(segments__isnull=True)))
+    return SegmentSpend(segments=int(figures["total"] or 0), uncounted=figures["uncounted"])
 
 
 def onramp_sends(since: datetime, until: datetime) -> int:
