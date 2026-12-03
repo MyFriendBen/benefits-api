@@ -51,14 +51,16 @@ PHONE_PLACEHOLDER = "{phone}"
 # The react-intl syntax the screener can fill in partner information text: a plain {phone}, and
 # these tags. <b> and <i> style text; <tel> and <sms> turn the number they wrap into a call or text
 # link; <link> wraps the text that links to the item's url. Each text allows a subset (an image
-# description allows none). Any other argument, a formatted {phone, ...}, another tag or an
-# unclosed one has no value, so react-intl would show the message wrong or as written.
+# description allows none). Anything else react-intl can't fill or parse, so it would show the
+# message wrong or as written.
 STYLE_TAGS = {"b", "i"}
 NUMBER_TAGS = {"tel", "sms"}
-MESSAGE_ARGUMENT = re.compile(r"\{\s*(\w+)\s*([,}])")
-# react-intl reads "<" as a tag only when a letter follows it directly, so "< 200%" is plain text.
-MESSAGE_TAG = re.compile(r"<(/?)([A-Za-z][\w-]*)\s*(/?)>")
-NUMBER_LINK = re.compile(r"<(tel|sms)>(.*?)</\1>")
+LINK_TAGS = NUMBER_TAGS | {"link"}
+PLACEHOLDER = re.compile(r"\{\s*phone\s*\}")
+# react-intl reads "<" as a tag only when a letter follows it (after an optional "/"), so "< 200%"
+# and "<18" are plain text. A tag must then be exactly <name> or </name>.
+TAG_START = re.compile(r"</?[A-Za-z]")
+TAG = re.compile(r"<(/?)([A-Za-z][\w-]*)>")
 USES_PHONE = re.compile(r"\{\s*phone\s*[,}]")
 # 2-1-1 and other three-digit service numbers or a full US number to call; SMS short codes are five
 # or six digits.
@@ -78,32 +80,105 @@ def _message_errors(value: Any, where: str) -> list[str]:
     return []
 
 
-def _partner_text_errors(value: Any, where: str, allowed_tags: set[str]) -> list[str]:
+def _parse_partner_text(message: str, where: str, allowed_tags: set[str], phone: str) -> tuple[list[str], set[str]]:
+    """
+    Read partner text the way react-intl does, returning its problems and the tags it uses.
+
+    Tags must be allowed here, closed, and closed in the order they opened, and no link may sit
+    inside another. The text a <tel> or <sms> wraps, with {phone} filled in from the referrer's
+    footerPhone, must be a number that can be called or texted, since the screener builds the link
+    from those digits.
+    """
+    errors: list[str] = []
+    used: set[str] = set()
+    # Each open tag, with the text it wraps so far and whether that text uses {phone}.
+    open_tags: list[tuple[str, list[str], list[bool]]] = []
+    index = 0
+    while index < len(message):
+        char = message[index]
+        piece = char
+        uses_phone = False
+
+        if char == "'" and message[index + 1 : index + 2] in ("{", "}", "<"):
+            errors.append(f"{where} has a ' right before {message[index + 1]}, which react-intl reads as quoting.")
+            index += 1
+            continue
+        if char == "{":
+            match = PLACEHOLDER.match(message, index)
+            if match is None:
+                end = _closing_brace(message, index)
+                errors.append(
+                    f"{where} uses {message[index : end + 1 if end != -1 else None]!r}; only a plain {PHONE_PLACEHOLDER} works."
+                )
+                index = len(message) if end == -1 else end + 1
+                continue
+            piece, uses_phone = phone, True
+            index = match.end()
+        elif char == "}":
+            errors.append(f"{where} has a }} with no {{ before it.")
+            index += 1
+            continue
+        elif TAG_START.match(message, index):
+            match = TAG.match(message, index)
+            if match is None:
+                errors.append(
+                    f"{where} has an incomplete tag at {message[index : index + 12]!r}; write <tag> or </tag>."
+                )
+                index += 1
+                continue
+            closing, name = match.groups()
+            used.add(name)
+            # Each tag is judged once, at its opening; a close is only checked against what it closes.
+            if not closing and name not in allowed_tags:
+                allowed = ", ".join(f"<{tag}>" for tag in sorted(allowed_tags)) or "no tags"
+                errors.append(f"{where} uses <{name}>, but this text allows {allowed}.")
+            if not closing:
+                if name in LINK_TAGS and any(tag in LINK_TAGS for tag, _, _ in open_tags):
+                    errors.append(f"{where} puts <{name}> inside another link, which can't hold a link.")
+                open_tags.append((name, [], []))
+            elif not open_tags or open_tags[-1][0] != name:
+                errors.append(f"{where} closes </{name}> before the tags inside it, or without opening it.")
+            else:
+                tag, pieces, phone_uses = open_tags.pop()
+                # A missing footerPhone is reported once for the whole partner, not per number.
+                if tag in NUMBER_TAGS & allowed_tags and not (any(phone_uses) and not phone):
+                    errors += _number_errors("".join(pieces), f"{where} <{tag}>", NUMBER_DIGITS[tag])
+            index = match.end()
+            continue
+        else:
+            index += 1
+
+        for _, pieces, phone_uses in open_tags:
+            pieces.append(piece)
+            phone_uses.append(uses_phone)
+
+    for tag, _, _ in open_tags:
+        errors.append(f"{where} needs <{tag}> closed by a </{tag}>, or react-intl shows the tags as text.")
+    return errors, used
+
+
+def _closing_brace(message: str, start: int) -> int:
+    """The index of the } that closes the { at start, counting nested braces; -1 if it never closes."""
+    depth = 0
+    for index in range(start, len(message)):
+        if message[index] == "{":
+            depth += 1
+        elif message[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return index
+    return -1
+
+
+def _partner_text(value: Any, where: str, allowed_tags: set[str], phone: str) -> tuple[list[str], set[str]]:
     errors = _message_errors(value, where)
     if errors:
-        return errors
+        return errors, set()
+    return _parse_partner_text(value["defaultMessage"], where, allowed_tags, phone)
 
-    message = value["defaultMessage"]
-    arguments = MESSAGE_ARGUMENT.findall(message)
-    for argument in sorted({name for name, end in arguments if name != "phone" or end == ","}):
-        errors.append(f"{where} uses {{{argument}...}}, but partner text can only use a plain {PHONE_PLACEHOLDER}.")
 
-    tags = MESSAGE_TAG.findall(message)
-    for tag in sorted({name for _, name, _ in tags} - allowed_tags):
-        allowed = ", ".join(f"<{name}>" for name in sorted(allowed_tags)) or "no tags"
-        errors.append(f"{where} uses <{tag}>, but this text allows {allowed}.")
-    for tag in sorted({name for _, name, _ in tags} & allowed_tags):
-        uses = [(closing, self_closing) for closing, name, self_closing in tags if name == tag]
-        opened = sum(1 for closing, self_closing in uses if not closing and not self_closing)
-        closed = sum(1 for closing, _ in uses if closing)
-        if opened != closed or any(self_closing for _, self_closing in uses):
-            errors.append(f"{where} needs each <{tag}> closed by a </{tag}>, or react-intl shows the tags as text.")
-
-    # The screener builds each call or text link from the digits it wraps, so they must be dialable.
-    for tag, number in NUMBER_LINK.findall(message):
-        if tag in allowed_tags and number.strip() != PHONE_PLACEHOLDER:
-            errors += _number_errors(number, f"{where} <{tag}>", NUMBER_DIGITS[tag])
-    return errors
+def _partner_text_errors(value: Any, where: str, allowed_tags: set[str], phone: str) -> list[str]:
+    return _partner_text(value, where, allowed_tags, phone)[0]
 
 
 def _uses_phone(value: Any) -> bool:
@@ -175,7 +250,7 @@ def _header_links_errors(value: Any, where: str, languages: set[str]) -> list[st
     return errors
 
 
-def _help_item_errors(item: Any, where: str, languages: set[str]) -> list[str]:
+def _help_item_errors(item: Any, where: str, languages: set[str], phone: str) -> list[str]:
     if not isinstance(item, dict) or not {"type", "label", "text"} <= set(item) <= {
         "type",
         "label",
@@ -187,25 +262,25 @@ def _help_item_errors(item: Any, where: str, languages: set[str]) -> list[str]:
     if not isinstance(item["type"], str) or item["type"] not in HELP_ITEM_TYPES:
         return [f"{where}.type must be one of {sorted(HELP_ITEM_TYPES)}, got {item['type']!r}."]
 
-    errors = _partner_text_errors(item["label"], f"{where}.label", STYLE_TAGS)
-    errors += _partner_text_errors(item["text"], f"{where}.text", STYLE_TAGS | NUMBER_TAGS | {"link"})
+    errors = _partner_text_errors(item["label"], f"{where}.label", STYLE_TAGS, phone)
+    text_errors, used = _partner_text(item["text"], f"{where}.text", STYLE_TAGS | LINK_TAGS, phone)
+    errors += text_errors
     if "note" in item:
-        errors += _partner_text_errors(item["note"], f"{where}.note", STYLE_TAGS | NUMBER_TAGS)
+        errors += _partner_text_errors(item["note"], f"{where}.note", STYLE_TAGS | NUMBER_TAGS, phone)
     if errors:
         return errors
 
-    text = item["text"]["defaultMessage"]
     link_tag = ITEM_LINK_TAG[item["type"]]
-    if f"<{link_tag}>" not in text:
+    if link_tag not in used:
         errors.append(f'{where}.text needs a <{link_tag}>...</{link_tag}> for its {item["type"]} link.')
-    if ("<link>" in text) != ("url" in item):
+    if ("link" in used) != ("url" in item):
         errors.append(f'{where} needs a "url" exactly when its text has a <link>.')
     elif "url" in item:
         errors += _url_errors(item["url"], f"{where}.url", languages)
     return errors
 
 
-def _block_errors(block: Any, where: str, languages: set[str]) -> list[str]:
+def _block_errors(block: Any, where: str, languages: set[str], phone: str) -> list[str]:
     block_type = block.get("type") if isinstance(block, dict) else None
     if not isinstance(block_type, str) or block_type not in BLOCK_FIELDS:
         return [f"{where}.type must be one of {sorted(BLOCK_FIELDS)}, got {block!r}."]
@@ -213,20 +288,20 @@ def _block_errors(block: Any, where: str, languages: set[str]) -> list[str]:
         return [f"{where} must have exactly {sorted(BLOCK_FIELDS[block_type])}, got {sorted(block)}."]
 
     if block_type == "image":
-        errors = _partner_text_errors(block["alt"], f"{where}.alt", set())
+        errors = _partner_text_errors(block["alt"], f"{where}.alt", set(), phone)
         if not isinstance(block["source"], str) or not block["source"].strip():
             errors.append(f"{where}.source must name a registered image, got {block['source']!r}.")
         return errors
 
     # A link block is already a link, so its text can't hold call or text links of its own.
     allowed_tags = STYLE_TAGS if block_type == "link" else STYLE_TAGS | NUMBER_TAGS
-    errors = _partner_text_errors(block["text"], f"{where}.text", allowed_tags)
+    errors = _partner_text_errors(block["text"], f"{where}.text", allowed_tags, phone)
     if block_type == "link":
         errors += _url_errors(block["url"], f"{where}.url", languages)
     return errors
 
 
-def _partner_info_errors(value: Any, where: str, languages: set[str]) -> list[str]:
+def _partner_info_errors(value: Any, where: str, languages: set[str], phone: str) -> list[str]:
     if not isinstance(value, dict) or set(value) != {"helpPanel", "blocks"}:
         return [f'{where} must be {{"helpPanel": ..., "blocks": [...]}}, got {value!r}.']
 
@@ -236,18 +311,18 @@ def _partner_info_errors(value: Any, where: str, languages: set[str]) -> list[st
         if not isinstance(panel, dict) or set(panel) != {"heading", "items"}:
             errors.append(f'{where}.helpPanel must be None or {{"heading": ..., "items": [...]}}, got {panel!r}.')
         else:
-            errors += _partner_text_errors(panel["heading"], f"{where}.helpPanel.heading", STYLE_TAGS)
+            errors += _partner_text_errors(panel["heading"], f"{where}.helpPanel.heading", STYLE_TAGS, phone)
             if not isinstance(panel["items"], list) or not panel["items"]:
                 errors.append(f"{where}.helpPanel.items must be a non-empty list; use None for no panel.")
             else:
                 for index, item in enumerate(panel["items"]):
-                    errors += _help_item_errors(item, f"{where}.helpPanel.items[{index}]", languages)
+                    errors += _help_item_errors(item, f"{where}.helpPanel.items[{index}]", languages, phone)
 
     if not isinstance(value["blocks"], list):
         errors.append(f"{where}.blocks must be a list, got {value['blocks']!r}.")
     else:
         for index, block in enumerate(value["blocks"]):
-            errors += _block_errors(block, f"{where}.blocks[{index}]", languages)
+            errors += _block_errors(block, f"{where}.blocks[{index}]", languages, phone)
     return errors
 
 
@@ -272,8 +347,9 @@ def partner_page_errors(referrer_data: dict[str, Any], languages: set[str]) -> l
         errors += _header_links_errors(links, f'headerLinks["{referrer}"]', languages)
     footer_phones = referrer_data.get("footerPhone", {"default": ""})
     for referrer, info in referrer_data["partnerInfo"].items():
-        errors += _partner_info_errors(info, f'partnerInfo["{referrer}"]', languages)
-        if _uses_phone(info) and not resolve(footer_phones, referrer):
+        phone = resolve(footer_phones, referrer)
+        errors += _partner_info_errors(info, f'partnerInfo["{referrer}"]', languages, phone)
+        if _uses_phone(info) and not phone:
             errors.append(f'partnerInfo["{referrer}"] uses {PHONE_PLACEHOLDER}, but "{referrer}" has no footerPhone.')
 
     # A partner named in a page setting either has branding of its own or a non-default header
@@ -524,6 +600,9 @@ class TestPartnerPageValidation(SimpleTestCase):
             "Text <b/> to 898-211",
             "<i>Disclaimer",
             "Call <tel>2-1-1",
+            "Households under <FPL limits qualify.",
+            "Call {ph-one}.",
+            "Call '{phone}' today.",
         )
         for message in bad_messages:
             with self.subTest(message=message):
@@ -532,6 +611,35 @@ class TestPartnerPageValidation(SimpleTestCase):
                 block = {"type": "text", "text": {"id": "partner.note", "defaultMessage": message}}
                 data["partnerInfo"]["partner"] = {"helpPanel": None, "blocks": [block]}
                 self.assertEqual(len(partner_page_errors(data, self.LANGUAGES)), 1)
+
+    def test_rejects_tags_react_intl_would_not_read(self) -> None:
+        for message in ("<b><i>Free</b></i>", "Call <tel >2-1-1</tel>", "Call <tel>2-1-1</tel"):
+            with self.subTest(message=message):
+                block = {"type": "text", "text": {"id": "partner.note", "defaultMessage": message}}
+                self.assertNotEqual(
+                    self._errors_with("partnerInfo", "partner", {"helpPanel": None, "blocks": [block]}), []
+                )
+
+    def test_rejects_a_link_inside_another_link(self) -> None:
+        item = self._item("chat", "<link>Chat, or call <tel>2-1-1</tel></link>", url="https://example.org")
+        errors = self._errors_with("partnerInfo", "partner", self._panel(item))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("inside another link", errors[0])
+
+    def test_checks_the_number_a_tag_wraps_with_the_footer_phone_filled_in(self) -> None:
+        cases = (
+            ("<tel>Call {phone}</tel>", []),
+            ("<tel>Dial 2-1-1 or {phone}</tel> toll free", ["is not a number that can be dialed or texted"]),
+        )
+        for text, expected in cases:
+            with self.subTest(text=text):
+                data = {name: dict(values) for name, values in self.VALID.items()}
+                data["footerPhone"] = {"default": "", "partner": "(866) 760-6489"}
+                data["partnerInfo"]["partner"] = self._panel(self._item("phone", text))
+                errors = partner_page_errors(data, self.LANGUAGES)
+                self.assertEqual(len(errors), len(expected), errors)
+                for error, fragment in zip(errors, expected):
+                    self.assertIn(fragment, error)
 
     def test_accepts_a_less_than_sign_in_text(self) -> None:
         for message in ("Households earning < 200% FPL qualify.", "Ages <18 and up."):

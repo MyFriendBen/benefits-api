@@ -331,7 +331,7 @@ class {{code_capitalize}}ConfigurationData(ConfigurationData):
     #
     # footerPhone: A partner's own phone number, formatted for display ("(866) 760-6489")
     #   - A full US number: 10 digits, or 11 starting with 1
-    #   - partnerInfo shows it through "{phone}"; empty hides the help panel items that use it
+    #   - partnerInfo shows it through "{phone}"; text that says {phone} needs one, or the config check fails
     #
     # Standard partner page layout (headerStyle, logoSize, headerLinks, partnerInfo):
     #   Every co-branded page is built from the same layout plus these settings, together with
