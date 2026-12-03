@@ -453,8 +453,8 @@ PROGRAM_VINTAGE: dict[tuple[str, str], Vintage] = {
         edition="2026",
         basis=Basis.COVERAGE_YEAR,
         status=Status.CONFIRMED,
-        rule="current benefit year; Missouri's MAGI income maximums in force run April 2026 to "
-        "March 2027, and the spec is written and validated at policy year 2026",
+        rule="current benefit year; the Appendix A income maximums the spec uses are in force "
+        "July 2026 to March 2027, and the spec is written and validated at policy year 2026",
         source="cross_white_label/medicaid/specs/mo.md (policy year 2026); MO DSS MAGI Appendix A",
     ),
     ("mo", "mo_chip"): Vintage(
@@ -496,8 +496,10 @@ PROGRAM_VINTAGE: dict[tuple[str, str], Vintage] = {
         status=Status.CONFIRMED,
         rule="current year: income is tested against the current poverty guideline, and the "
         "per-child value is PolicyEngine's state spending uprated to the request period",
-        source="45 CFR 1302.12; cross_white_label/head_start/specs/tx.md; policyengine-us "
-        "gov/hhs/head_start/spending.yaml (uprated by gov.hhs.uprating)",
+        # The TX spec's scenarios are still worked against the 2025 guideline; it predates
+        # this move and needs re-basing, so it is not cited as support here.
+        source="45 CFR 1302.12; policyengine-us gov/hhs/head_start/spending.yaml (uprated by "
+        "gov.hhs.uprating), observed at PolicyEngine 2.153.8 on 2026-12-03",
     ),
     ("nc", "nc_tanf"): Vintage(
         edition="2026",
@@ -506,18 +508,8 @@ PROGRAM_VINTAGE: dict[tuple[str, str], Vintage] = {
         # There is no NC Work First spec yet, so this rests on the parameters, not a spec.
         rule="current benefit year; the need standard has not changed since 1997, so the year "
         "only selects which of PolicyEngine's dated Work First rules apply",
-        source="policyengine-us gov/states/nc/ncdhhs/tanf/need_standard/main.yaml; "
-        "WF-114 Income and Budgeting (January 2024)",
-    ),
-    ("nj", "nj_emergency_medicaid"): Vintage(
-        edition="2026",
-        basis=Basis.COVERAGE_YEAR,
-        status=Status.CONFIRMED,
-        # Reads NJ Medicaid's per-member result (gates_on), so the two must share a year or
-        # the screener would test income at one period and status at another.
-        rule="follows nj_medicaid, whose result it reads: coverage year 2026",
-        source="program-ops cross_white_label/medicaid/emergency/nj/emergency_nj_spec.md; "
-        "nj_emergency_medicaid_program_record.json (year 2026)",
+        source="policyengine-us gov/states/nc/ncdhhs/tanf/need_standard/main.yaml, read on "
+        "2026-12-03 when PolicyEngine current was 2.153.8; WF-114 Income and Budgeting (January 2024)",
     ),
     # --- DEFERRED ----------------------------------------------------------------------
     ("cesn", "cesn_care"): Vintage(

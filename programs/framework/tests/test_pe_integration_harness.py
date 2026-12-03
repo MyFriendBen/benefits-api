@@ -11,6 +11,11 @@ One caveat when it *does* fail: the subject is a real calculator, ``TxHeadStart`
 inherits its inputs from the federal ``HeadStart``. Adding an input there changes the request
 body and so breaks this test with a body mismatch — that is a signal about the calculator
 change, not about the harness. Re-record after reviewing the new body.
+
+The same goes for two changes outside the harness. The test builds ``tx_head_start`` at the year
+``programs/vintage.py`` records, so moving that entry fails the year guard until the test moves
+with it. And the asserted value is PolicyEngine's uprated spending at that year, so a cassette
+refresh shows a new value when PolicyEngine revises its uprating index.
 """
 
 import sys
@@ -47,8 +52,8 @@ from programs.programs.cross_white_label.head_start.tx import TxHeadStart
 
 @pytest.mark.integration
 class TestPeIntegrationHarness(PeIntegrationTestCase):
-    # The asserted value is PolicyEngine's 2026 Texas per-child figure: FY2023 spending per slot,
-    # uprated to the request year. It moves with the year, not only with the PE version.
+    # The asserted value is PolicyEngine's 2026 Texas per-child figure: its latest state spending
+    # per slot (the 2023-09-01 entry), uprated to the request year.
 
     def test_replays_a_member_level_program_from_a_cassette(self) -> None:
         """One household, one POST, one cassette: a 3-year-old under the income limit.
