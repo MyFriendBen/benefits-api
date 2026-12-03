@@ -81,8 +81,8 @@ class BenjiSmsStatusView(views.APIView):
             capture_exception(exc)
             return HttpResponse(status=503)
 
-        # A text that did not reach the phone is worth seeing in the log as it happens;
-        # the daily check (check_benji_sms_delivery --daily) is the alarm on the rate.
+        # A text that did not reach the phone is worth seeing in the log as it happens,
+        # once (a repeated callback is DUPLICATE and logs at INFO); the daily check (check_benji_sms_delivery --daily) is the alarm on the rate.
         failed = update == BenjiSmsStatusUpdate.RECORDED and status in BENJI_SMS_NOT_DELIVERED
         log = logger.warning if failed else logger.info
         log(

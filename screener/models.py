@@ -2173,6 +2173,9 @@ class BenjiSmsStatusUpdate(models.TextChoices):
     """What the status callback did with one post (MFB-2441)."""
 
     RECORDED = "recorded", "Recorded"
+    # The stored status again (Twilio repeating a callback): nothing changed, and the
+    # time it was first recorded stands.
+    DUPLICATE = "duplicate", "Same as the stored status"
     # An earlier step than the one stored, arriving late: nothing changed.
     STALE = "stale", "Older than the stored status"
     # No delivery row has this SID: a text that is not Benji's, or whose row was deleted
@@ -2196,8 +2199,8 @@ class BenjiSmsDeliveryManager(models.Manager):
         Writes `delivery_status`, `delivery_error_code` and `status_at` only for a status
         further along than the stored one (callbacks can arrive out of order, and of two
         outcomes the first stands); the error code goes with its status, so a later
-        `delivered` never keeps an earlier step's error. `segments`, when Twilio sends it, is recorded either way: it is the same
-        fact whichever callback carries it. The row is locked from the read to the write,
+        `delivered` never keeps an earlier step's error. `segments`, when Twilio sends it,
+        is recorded either way: it is the same fact whichever callback carries it. The row is locked from the read to the write,
         so two callbacks for one text cannot interleave.
         """
         now = now or timezone.now()
@@ -2216,7 +2219,9 @@ class BenjiSmsDeliveryManager(models.Manager):
                 fields.update(delivery_status=status, delivery_error_code=error_code, status_at=now)
             if fields:
                 self.filter(pk=row.pk).update(**fields)
-        return (BenjiSmsStatusUpdate.RECORDED if newer or repeat else BenjiSmsStatusUpdate.STALE), row.pk
+        if newer:
+            return BenjiSmsStatusUpdate.RECORDED, row.pk
+        return (BenjiSmsStatusUpdate.DUPLICATE if repeat else BenjiSmsStatusUpdate.STALE), row.pk
 
     def claim_fixed(
         self, inbound_sid: str, binding: Optional["BenjiSmsBinding"] = None

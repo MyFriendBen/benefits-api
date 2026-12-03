@@ -95,6 +95,14 @@ class StatusCallbackTest(TestCase):
         self.assertEqual((self.row.delivery_status, self.row.delivery_error_code), ("undelivered", 30007))
         self.assertIn(f"delivery={self.row.pk} status=undelivered error_code=30007", logs.output[0])
 
+    def test_a_repeated_undelivered_warns_once(self) -> None:
+        with self.assertLogs(LOGGER, level="INFO") as logs:
+            self.post(callback_params(OUTBOUND_SID, "undelivered", 30007))
+            self.post(callback_params(OUTBOUND_SID, "undelivered", 30007))
+
+        self.assertEqual([record.levelname for record in logs.records], ["WARNING", "INFO"])
+        self.assertIn("outcome=duplicate", logs.output[1])
+
     def test_a_late_sent_does_not_undo_delivered(self) -> None:
         self.callback("delivered")
         self.row.refresh_from_db()
@@ -202,14 +210,14 @@ class StatusCallbackTest(TestCase):
 
 
 class RecordStatusTest(TestCase):
-    def test_a_repeat_keeps_the_time_it_was_first_recorded(self) -> None:
+    def test_a_repeat_is_a_duplicate_and_keeps_the_time_it_was_first_recorded(self) -> None:
         row = BenjiSmsDelivery.objects.create(kind=BenjiSmsDeliveryKind.FIXED, outbound_sid=OUTBOUND_SID)
         first = timezone.now() - timedelta(minutes=5)
         BenjiSmsDelivery.objects.record_status(OUTBOUND_SID, "delivered", now=first)
 
         update, delivery_id = BenjiSmsDelivery.objects.record_status(OUTBOUND_SID, "delivered")
 
-        self.assertEqual((update, delivery_id), (BenjiSmsStatusUpdate.RECORDED, row.pk))
+        self.assertEqual((update, delivery_id), (BenjiSmsStatusUpdate.DUPLICATE, row.pk))
         row.refresh_from_db()
         self.assertEqual(row.status_at, first)
 

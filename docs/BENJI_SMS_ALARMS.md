@@ -29,7 +29,8 @@ with `undelivered` and `failed`) and `status_at`.
 - **Out of order is normal.** Twilio does not promise its callbacks arrive in order. A
   status is written only if it is further along than the stored one (`queued` < `sending`
   < `sent` < an outcome < `read`), so a late `sent` never undoes `delivered`. Of two
-  outcomes, the first stands. A status Twilio adds later is recorded over an earlier step,
+  outcomes, the first stands. The same status again keeps the time it was first recorded
+  (`duplicate`). A status Twilio adds later is recorded over an earlier step,
   never over an outcome.
 - **A SID with no row** (a deleted conversation, a purged stranger row, a send whose SID
   write failed) is answered 200 and changes nothing: there is nothing for Twilio to retry.
@@ -40,7 +41,7 @@ with `undelivered` and `failed`) and `status_at`.
   callback, which does not document them; a callback that does carry `NumSegments` is
   used too. A Messaging Service send reports 0 until a sender is assigned, which is stored
   as unknown.
-- Each post logs one line, `Benji SMS status: outcome=<recorded|stale|unknown>
+- Each post logs one line, `Benji SMS status: outcome=<recorded|duplicate|stale|unknown>
   delivery=<id> status=<status> error_code=<code>`, at WARNING for a text that did not
   reach the phone and INFO otherwise. No SID, no number.
 

@@ -23,7 +23,7 @@ import uuid
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Optional
+from typing import Callable, Optional
 
 from django.core.cache import cache
 from django.db import transaction
@@ -83,12 +83,18 @@ def status_overdue(now: datetime, grace: timedelta) -> list[int]:
     )
 
 
-def claim(mark: str, delivery_ids: list[int], now: datetime, threshold: int) -> Optional[list[int]]:
-    """Mark these rows as alarmed on, if at least `threshold` of them can be: those not
-    marked already and not locked by someone else (another run, a status callback, a
-    turn), which are skipped rather than waited for. Returns the rows marked, which the
-    caller must alarm on, or None, marking nothing, when too few could be claimed: they
-    stay open for the next run."""
+def claim(
+    mark: str, delivery_ids: list[int], now: datetime, threshold: int, alarm: Callable[[list[int]], None]
+) -> Optional[list[int]]:
+    """Alarm on these rows and mark them, if at least `threshold` of them can be claimed:
+    those not marked already and not locked by someone else (another run, a status
+    callback, a turn), which are skipped rather than waited for. Returns the rows marked,
+    or None, marking nothing, when too few could be claimed: they stay open for the next
+    run.
+
+    `alarm` is called with the claimed ids inside the transaction, before the marks
+    commit, so a row is never marked without its alarm line. If the commit then fails,
+    the next run alarms on it again: at least once, never zero times."""
     with transaction.atomic():
         claimed = list(
             BenjiSmsDelivery.objects.select_for_update(skip_locked=True)
@@ -99,6 +105,7 @@ def claim(mark: str, delivery_ids: list[int], now: datetime, threshold: int) -> 
         if len(claimed) < threshold:
             return None
         BenjiSmsDelivery.objects.filter(pk__in=claimed).update(**{mark: now})
+        alarm(claimed)
     return claimed
 
 

@@ -132,29 +132,36 @@ class Command(BaseCommand):
         grace = timedelta(minutes=options["status_grace_minutes"])
         # Below its threshold a row is left unmarked, so it counts again next run.
         overdue = alarms.status_overdue(now, grace)
-        claimed = alarms.claim(alarms.NO_STATUS_MARK, overdue, now, options["no_status_threshold"])
-        if claimed is not None:
-            overdue = claimed
+
+        def alarm_no_status(claimed: list[int]) -> None:
             logger.error(
                 f"{ALARM_PREFIX}: %d text(s) sent with no delivery status after %d minutes. Delivery ids: %s.",
-                len(overdue),
+                len(claimed),
                 options["status_grace_minutes"],
-                _ids(overdue),
+                _ids(claimed),
             )
 
-        unsent = alarms.unsent_replies(now)
-        claimed = alarms.claim(
-            alarms.UNSENT_MARK, [row.delivery_id for row in unsent], now, options["unsent_threshold"]
-        )
+        claimed = alarms.claim(alarms.NO_STATUS_MARK, overdue, now, options["no_status_threshold"], alarm_no_status)
         if claimed is not None:
-            unsent = [row for row in unsent if row.delivery_id in set(claimed)]
+            overdue = claimed
+
+        unsent = alarms.unsent_replies(now)
+
+        def alarm_unsent(claimed: list[int]) -> None:
+            rows = [row for row in unsent if row.delivery_id in set(claimed)]
             logger.error(
                 f"{ALARM_PREFIX}: %d reply(ies) generated but not sent, past the unsent retry. "
                 "Delivery ids: %s. Conversations: %s.",
-                len(unsent),
-                _ids([row.delivery_id for row in unsent]),
-                _ids(sorted({row.conversation_id for row in unsent})),
+                len(rows),
+                _ids([row.delivery_id for row in rows]),
+                _ids(sorted({row.conversation_id for row in rows})),
             )
+
+        claimed = alarms.claim(
+            alarms.UNSENT_MARK, [row.delivery_id for row in unsent], now, options["unsent_threshold"], alarm_unsent
+        )
+        if claimed is not None:
+            unsent = [row for row in unsent if row.delivery_id in set(claimed)]
 
         cache_ok = alarms.cache_answers()
         if not cache_ok:

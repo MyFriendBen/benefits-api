@@ -117,10 +117,26 @@ class NoStatusAlarmTest(AlarmTestBase):
         rows = [self.sent(20).pk, self.sent(20).pk]
         already = self.sent(20, no_status_alarmed_at=self.now).pk
 
-        self.assertIsNone(alarms.claim(alarms.NO_STATUS_MARK, [*rows, already], self.now, threshold=3))
+        alarmed: list[list[int]] = []
 
+        self.assertIsNone(alarms.claim(alarms.NO_STATUS_MARK, [*rows, already], self.now, 3, alarmed.append))
+
+        self.assertEqual(alarmed, [])
         self.assertEqual(BenjiSmsDelivery.objects.filter(pk__in=rows, no_status_alarmed_at__isnull=True).count(), 2)
-        self.assertEqual(alarms.claim(alarms.NO_STATUS_MARK, [*rows, already], self.now, threshold=2), rows)
+        self.assertEqual(alarms.claim(alarms.NO_STATUS_MARK, [*rows, already], self.now, 2, alarmed.append), rows)
+        self.assertEqual(alarmed, [rows])
+
+    def test_a_claim_whose_alarm_fails_marks_nothing(self) -> None:
+        """The alarm runs before the marks commit, so a row is never marked without it."""
+        row = self.sent(20).pk
+
+        def broken_alarm(claimed: list[int]) -> None:
+            raise RuntimeError("logging failed")
+
+        with self.assertRaises(RuntimeError):
+            alarms.claim(alarms.NO_STATUS_MARK, [row], self.now, 1, broken_alarm)
+
+        self.assertIsNone(BenjiSmsDelivery.objects.get(pk=row).no_status_alarmed_at)
 
     def test_a_text_older_than_the_lookback_is_left_alone(self) -> None:
         self.sent(60 * 25)
