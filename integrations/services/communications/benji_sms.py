@@ -17,12 +17,14 @@ expired, shared). Same gates minus the flag.
 Nothing else should send Benji texts or call ``twilio_client()``. The Save My Results
 text in ``message.py`` is a separate path with its own client and is not gated here.
 
-Two calls here send nothing. ``delete_inbound_media`` deletes the pictures of an
+Three calls here send nothing. ``delete_inbound_media`` deletes the pictures of an
 inbound MMS at Twilio (MFB-2439; proposal v3, decision 7). It is not behind the kill
 switch or the flag, because turning Benji off must not leave people's pictures at
 Twilio. ``read_inbound`` reads one inbound text back from Twilio for the worker's turn
 (MFB-2440): the job carries only the MessageSid, so the text and the number to answer
 are read where Twilio keeps them, never from our database or the queue.
+``redact_inbound`` blanks an inbound text's body at Twilio once its turn is over
+(MFB-2648), and like the media deletion is not behind the switch or the flag.
 
 Failures raise one of two errors, both ``BenjiSmsError``, so a caller can tell
 whether retrying is safe:
@@ -136,6 +138,12 @@ class BenjiSmsReadError(BenjiSmsTwilioCallError):
     """An inbound message could not be read back from Twilio."""
 
     what = "Benji SMS inbound not read"
+
+
+class BenjiSmsRedactError(BenjiSmsTwilioCallError):
+    """An inbound message's body could not be redacted at Twilio."""
+
+    what = "Benji SMS inbound not redacted"
 
 
 class BenjiSmsDeliveryUnknown(BenjiSmsError):
@@ -386,6 +394,46 @@ def read_inbound(message_sid: str) -> InboundMessage:
     if message.direction != "inbound" or not message.from_:
         raise BenjiSmsReadError(None, None, READ_NOT_INBOUND)
     return InboundMessage(sender=str(message.from_), body=str(message.body or ""))
+
+
+def redact_inbound(message_sid: str) -> bool:
+    """Blank one inbound text's body at Twilio. Returns whether a message was redacted.
+
+    Once the worker's turn has finished with a text, Twilio has no reason to keep what
+    the person wrote (privacy companion v3, item 6). Redaction keeps the envelope, so a
+    later rerun still reads `From`; ai-service replays the stored exchange by MessageSid,
+    so the empty body is never answered. Like media deletion it is not behind the kill
+    switch or the flag: turning Benji off must not leave people's texts at Twilio.
+
+    Safe to repeat: a body already blank is blanked again, and a message Twilio no longer
+    holds (404) counts as done and returns False. Does nothing in DEBUG, where no real
+    message exists. Raises `BenjiSmsRedactError`, which never carries the SID, when
+    Twilio is not configured or refuses.
+    """
+    if settings.DEBUG:
+        logger.warning("Benji SMS inbound redaction skipped: reason=debug")
+        return False
+    if not (settings.TWILIO_SID and settings.TWILIO_TOKEN):
+        raise BenjiSmsRedactError(None, None, MEDIA_NOT_CONFIGURED)
+    try:
+        twilio_client().messages(message_sid).update(body="")
+    except TwilioRestException as e:
+        if e.status == 404:
+            return False
+        # Twilio's message can quote the request URL, which holds the SID.
+        raise BenjiSmsRedactError(e.status, e.code) from None
+    except TwilioException as e:
+        status = _response_status(e)
+        if status == 404:
+            return False
+        raise BenjiSmsRedactError(status, None, type(e).__name__) from None
+    except requests.RequestException as e:
+        raise BenjiSmsRedactError(None, None, type(e).__name__) from None
+    except ValueError as e:
+        # A 200 whose body does not decode: the update may well have landed, and doing it
+        # again is harmless.
+        raise BenjiSmsRedactError(None, None, type(e).__name__) from None
+    return True
 
 
 def _response_status(exc: TwilioException) -> Optional[int]:
