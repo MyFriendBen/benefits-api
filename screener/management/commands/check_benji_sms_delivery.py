@@ -148,7 +148,8 @@ class Command(BaseCommand):
         unsent = alarms.unsent_replies(now)
 
         def alarm_unsent(claimed: list[int]) -> None:
-            rows = [row for row in unsent if row.delivery_id in set(claimed)]
+            claimed_ids = set(claimed)
+            rows = [row for row in unsent if row.delivery_id in claimed_ids]
             logger.error(
                 f"{ALARM_PREFIX}: %d reply(ies) generated but not sent, past the unsent retry. "
                 "Delivery ids: %s. Conversations: %s.",
@@ -161,7 +162,8 @@ class Command(BaseCommand):
             alarms.UNSENT_MARK, [row.delivery_id for row in unsent], now, options["unsent_threshold"], alarm_unsent
         )
         if claimed is not None:
-            unsent = [row for row in unsent if row.delivery_id in set(claimed)]
+            claimed_ids = set(claimed)
+            unsent = [row for row in unsent if row.delivery_id in claimed_ids]
 
         cache_ok = alarms.cache_answers()
         if not cache_ok:

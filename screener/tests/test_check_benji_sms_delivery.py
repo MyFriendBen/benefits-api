@@ -138,6 +138,17 @@ class NoStatusAlarmTest(AlarmTestBase):
 
         self.assertIsNone(BenjiSmsDelivery.objects.get(pk=row).no_status_alarmed_at)
 
+    def test_a_status_that_lands_before_the_claim_does_not_alarm(self) -> None:
+        row = self.sent(20)
+        overdue = alarms.status_overdue(self.now, timedelta(minutes=15))
+        BenjiSmsDelivery.objects.filter(pk=row.pk).update(delivery_status="sent", status_at=self.now)
+        alarmed: list[list[int]] = []
+
+        self.assertIsNone(alarms.claim(alarms.NO_STATUS_MARK, overdue, self.now, 1, alarmed.append))
+
+        self.assertEqual(alarmed, [])
+        self.assertIsNone(BenjiSmsDelivery.objects.get(pk=row.pk).no_status_alarmed_at)
+
     def test_a_text_older_than_the_lookback_is_left_alone(self) -> None:
         self.sent(60 * 25)
         self.assertEqual(self.run_check()[1], [])
@@ -166,6 +177,16 @@ class UnsentAlarmTest(AlarmTestBase):
         row = BenjiSmsDelivery.objects.create(**{**defaults, **fields})
         BenjiSmsDelivery.objects.filter(pk=row.pk).update(created_at=self.now - timedelta(minutes=minutes_ago))
         return row
+
+    def test_a_reply_sent_before_the_claim_does_not_alarm(self) -> None:
+        row = self.reply(77)
+        unsent = [reply.delivery_id for reply in alarms.unsent_replies(self.now)]
+        BenjiSmsDelivery.objects.filter(pk=row.pk).update(outbound_sid=sid(9001), sent_at=self.now)
+        alarmed: list[list[int]] = []
+
+        self.assertIsNone(alarms.claim(alarms.UNSENT_MARK, unsent, self.now, 1, alarmed.append))
+
+        self.assertEqual(alarmed, [])
 
     def test_a_reply_still_unsent_when_the_retry_gives_up_alarms(self) -> None:
         # Past the retry's hour and the 12 minutes its last turn may take, in the last ten.

@@ -92,21 +92,45 @@ def claim(
     or None, marking nothing, when too few could be claimed: they stay open for the next
     run.
 
+    Once the rows are locked, each is checked again against its alarm's condition
+    (`_STILL_DUE`), so a status callback or a send that committed after the caller's
+    query does not alarm.
+
     `alarm` is called with the claimed ids inside the transaction, before the marks
     commit, so a row is never marked without its alarm line. If the commit then fails,
     the next run alarms on it again: at least once, never zero times."""
     with transaction.atomic():
-        claimed = list(
+        locked = list(
             BenjiSmsDelivery.objects.select_for_update(skip_locked=True)
             .filter(pk__in=delivery_ids, **{f"{mark}__isnull": True})
             .order_by("pk")
             .values_list("pk", flat=True)
         )
+        claimed = _STILL_DUE[mark](locked)
         if len(claimed) < threshold:
             return None
         BenjiSmsDelivery.objects.filter(pk__in=claimed).update(**{mark: now})
         alarm(claimed)
     return claimed
+
+
+def _still_without_status(delivery_ids: list[int]) -> list[int]:
+    return list(
+        BenjiSmsDelivery.objects.filter(pk__in=delivery_ids, delivery_status__isnull=True)
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+
+
+def _still_unsent(delivery_ids: list[int]) -> list[int]:
+    owed = {row.pk for row in owed_replies(pk__in=delivery_ids)}
+    return [pk for pk in delivery_ids if pk in owed]
+
+
+_STILL_DUE: dict[str, Callable[[list[int]], list[int]]] = {
+    NO_STATUS_MARK: _still_without_status,
+    UNSENT_MARK: _still_unsent,
+}
 
 
 @dataclass(frozen=True)
