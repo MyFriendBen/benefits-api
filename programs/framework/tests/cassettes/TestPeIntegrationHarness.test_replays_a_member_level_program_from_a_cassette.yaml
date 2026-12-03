@@ -1,23 +1,23 @@
 interactions:
 - request:
-    body: '{"household": {"people": {"1": {"age": {"2025": 34}, "was_in_foster_care":
-      {"2025": null}, "employment_income": {"2025": 17952}, "self_employment_income":
-      {"2025": 0}, "rental_income": {"2025": 0}, "taxable_pension_income": {"2025":
-      0}, "social_security": {"2025": 0}, "unemployment_compensation": {"2025": 0},
-      "long_term_capital_gains": {"2025": 0}, "taxable_ira_distributions": {"2025":
-      0}, "ssi": {"2025": null}, "receives_ssi": {"2025": false}, "takes_up_ssi_if_eligible":
-      {"2025": false}, "head_start": {"2025": null}}, "2": {"age": {"2025": 3}, "was_in_foster_care":
-      {"2025": null}, "employment_income": {"2025": 0}, "self_employment_income":
-      {"2025": 0}, "rental_income": {"2025": 0}, "taxable_pension_income": {"2025":
-      0}, "social_security": {"2025": 0}, "unemployment_compensation": {"2025": 0},
-      "long_term_capital_gains": {"2025": 0}, "taxable_ira_distributions": {"2025":
-      0}, "ssi": {"2025": null}, "receives_ssi": {"2025": false}, "takes_up_ssi_if_eligible":
-      {"2025": false}, "head_start": {"2025": null}}}, "tax_units": {"main_tax_unit":
+    body: '{"household": {"people": {"1": {"age": {"2026": 34}, "was_in_foster_care":
+      {"2026": null}, "employment_income": {"2026": 17952}, "self_employment_income":
+      {"2026": 0}, "rental_income": {"2026": 0}, "taxable_pension_income": {"2026":
+      0}, "social_security": {"2026": 0}, "unemployment_compensation": {"2026": 0},
+      "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions": {"2026":
+      0}, "ssi": {"2026": null}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
+      {"2026": false}, "head_start": {"2026": null}}, "2": {"age": {"2026": 3}, "was_in_foster_care":
+      {"2026": null}, "employment_income": {"2026": 0}, "self_employment_income":
+      {"2026": 0}, "rental_income": {"2026": 0}, "taxable_pension_income": {"2026":
+      0}, "social_security": {"2026": 0}, "unemployment_compensation": {"2026": 0},
+      "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions": {"2026":
+      0}, "ssi": {"2026": null}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
+      {"2026": false}, "head_start": {"2026": null}}}, "tax_units": {"main_tax_unit":
       {"members": ["1", "2"]}}, "families": {"family": {"members": ["1", "2"]}}, "households":
-      {"household": {"members": ["1", "2"], "state_code": {"2025": "TX"}}}, "spm_units":
-      {"spm_unit": {"members": ["1", "2"], "tanf": {"2025": null}, "receives_tanf":
-      {"2025": false}, "takes_up_tanf_if_eligible": {"2025": false}, "receives_snap":
-      {"2025": false}, "takes_up_snap_if_eligible": {"2025": false}}}, "marital_units":
+      {"household": {"members": ["1", "2"], "state_code": {"2026": "TX"}}}, "spm_units":
+      {"spm_unit": {"members": ["1", "2"], "tanf": {"2026": null}, "receives_tanf":
+      {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap":
+      {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units":
       {}}, "version": "2.153.8"}'
     headers:
       Accept:
@@ -37,24 +37,24 @@ interactions:
   response:
     body:
       string: '{"status": "ok", "message": null, "result": {"people": {"1": {"age":
-        {"2025": 34}, "was_in_foster_care": {"2025": false}, "employment_income":
-        {"2025": 17952}, "self_employment_income": {"2025": 0}, "rental_income": {"2025":
-        0}, "taxable_pension_income": {"2025": 0}, "social_security": {"2025": 0},
-        "unemployment_compensation": {"2025": 0}, "long_term_capital_gains": {"2025":
-        0}, "taxable_ira_distributions": {"2025": 0}, "ssi": {"2025": 0.0}, "receives_ssi":
-        {"2025": false}, "takes_up_ssi_if_eligible": {"2025": false}, "head_start":
-        {"2025": 0.0}}, "2": {"age": {"2025": 3}, "was_in_foster_care": {"2025": false},
-        "employment_income": {"2025": 0}, "self_employment_income": {"2025": 0}, "rental_income":
-        {"2025": 0}, "taxable_pension_income": {"2025": 0}, "social_security": {"2025":
-        0}, "unemployment_compensation": {"2025": 0}, "long_term_capital_gains": {"2025":
-        0}, "taxable_ira_distributions": {"2025": 0}, "ssi": {"2025": 0.0}, "receives_ssi":
-        {"2025": false}, "takes_up_ssi_if_eligible": {"2025": false}, "head_start":
-        {"2025": 12076.413}}}, "tax_units": {"main_tax_unit": {"members": ["1", "2"]}},
+        {"2026": 34}, "was_in_foster_care": {"2026": false}, "employment_income":
+        {"2026": 17952}, "self_employment_income": {"2026": 0}, "rental_income": {"2026":
+        0}, "taxable_pension_income": {"2026": 0}, "social_security": {"2026": 0},
+        "unemployment_compensation": {"2026": 0}, "long_term_capital_gains": {"2026":
+        0}, "taxable_ira_distributions": {"2026": 0}, "ssi": {"2026": 0.0}, "receives_ssi":
+        {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false}, "head_start":
+        {"2026": 0.0}}, "2": {"age": {"2026": 3}, "was_in_foster_care": {"2026": false},
+        "employment_income": {"2026": 0}, "self_employment_income": {"2026": 0}, "rental_income":
+        {"2026": 0}, "taxable_pension_income": {"2026": 0}, "social_security": {"2026":
+        0}, "unemployment_compensation": {"2026": 0}, "long_term_capital_gains": {"2026":
+        0}, "taxable_ira_distributions": {"2026": 0}, "ssi": {"2026": 0.0}, "receives_ssi":
+        {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false}, "head_start":
+        {"2026": 12320.268}}}, "tax_units": {"main_tax_unit": {"members": ["1", "2"]}},
         "families": {"family": {"members": ["1", "2"]}}, "households": {"household":
-        {"members": ["1", "2"], "state_code": {"2025": "TX"}}}, "spm_units": {"spm_unit":
-        {"members": ["1", "2"], "tanf": {"2025": 0.0}, "receives_tanf": {"2025": false},
-        "takes_up_tanf_if_eligible": {"2025": false}, "receives_snap": {"2025": false},
-        "takes_up_snap_if_eligible": {"2025": false}}}, "marital_units": {}}, "policyengine_bundle":
+        {"members": ["1", "2"], "state_code": {"2026": "TX"}}}, "spm_units": {"spm_unit":
+        {"members": ["1", "2"], "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false},
+        "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap": {"2026": false},
+        "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units": {}}, "policyengine_bundle":
         {"model_version": "2.153.8", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
@@ -66,15 +66,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Mon, 30 Nov 2026 20:22:30 GMT
+      - Thu, 03 Dec 2026 17:06:29 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-0b00b839d2b31b9a5a1eb2f69eb5afeb-bc94644ecee8a67a-01
+      - 00-b7f1e6685293d61fca8a133b92816ef0-f86f1b4a1b8a7cc9-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 0b00b839d2b31b9a5a1eb2f69eb5afeb;o=1
+      - b7f1e6685293d61fca8a133b92816ef0;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -82,9 +82,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 5848c738-582a-4654-950b-5a5cc02a6ee5
+      - ba1cf94c-6fdb-4ea2-83a9-44b20f5ae151
       x-policyengine-route-channel:
-      - frontier
+      - current
+      x-ratelimit-limit:
+      - '60'
+      x-ratelimit-remaining:
+      - '58'
+      x-ratelimit-reset:
+      - '1796317643'
     status:
       code: 200
       message: OK
