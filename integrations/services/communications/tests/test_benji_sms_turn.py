@@ -266,6 +266,21 @@ class InboundToSentReplyTest(TurnTestBase):
         self.assertIsNotNone(row.sent_at)
         self.assertFalse(BenjiSmsDeadLetter.objects.exists())
 
+    def test_every_text_out_stores_the_segments_twilio_reports(self) -> None:
+        accept = self._accept
+
+        def with_segments(**kwargs: Any) -> MagicMock:
+            message = accept(**kwargs)
+            message.num_segments = "3"
+            return message
+
+        self.create.side_effect = with_segments
+        self.assertEqual(self.run_turn().get(), "sent")
+
+        rows = BenjiSmsDelivery.objects.filter(outbound_sid__isnull=False).exclude(outbound_sid="SM" + "0d" * 16)
+        self.assertTrue(rows)
+        self.assertEqual({row.segments for row in rows}, {3})
+
     def test_ai_service_gets_the_text_on_the_sms_channel_and_no_context_refresh(self) -> None:
         stored = dict(self.conversation.context)
 

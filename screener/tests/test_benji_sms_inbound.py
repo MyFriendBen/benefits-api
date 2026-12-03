@@ -197,11 +197,13 @@ class SignatureTest(InboundMixin, TestCase):
         )
         self.assert_rejected(response)
 
-    def test_a_json_body_is_not_twilio(self) -> None:
-        response = self.client.post(
-            INBOUND_PATH, data={"From": PHONE}, content_type="application/json", HTTP_X_TWILIO_SIGNATURE="x"
-        )
-        self.assertIn(response.status_code, (403, 415))
+    def test_a_json_body_is_not_twilio_and_alarms(self) -> None:
+        with self.assertLogs("integrations.services.communications.twilio_signature", level="ERROR") as logs:
+            response = self.client.post(
+                INBOUND_PATH, data={"From": PHONE}, content_type="application/json", HTTP_X_TWILIO_SIGNATURE="x"
+            )
+        self.assertEqual(response.status_code, 403)
+        self.assertIn("reason=not_a_form", logs.output[0])
         self.assert_nothing_sent_or_queued()
 
     def test_a_signed_request_without_a_message_sid_is_a_400(self) -> None:

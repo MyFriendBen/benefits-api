@@ -4,16 +4,18 @@ Two Heroku Scheduler jobs run this command:
 
 Every 10 minutes, `check_benji_sms_delivery`, over the last 10 minutes:
 - no status: a text that went out has had no status callback for STATUS_GRACE;
-- generated but not sent: a stored reply the unsent retry stopped retrying, still owed;
+- generated but not sent: a stored reply still owed after the unsent retry's hour and
+  the time its last turn may take;
 - cache: the app cache does not answer, so the cache-backed throttles (Save My Results,
   MFB-2437) are failing open.
 
 Once a day, `check_benji_sms_delivery --daily`, over the last 24 hours:
-- undelivered rate, and the carrier-filtered rate, of texts with an outcome;
+- undelivered rate, and the carrier-filtered rate, of the outcomes Twilio reported;
 - billed segments;
 - on-ramp sends (MFB-2438);
 - phones newly marked shared;
-- Twilio's error alerts for posts to our webhooks (the webhook-error count).
+- Twilio's error alerts for posts to our webhooks (the webhook-error count), and an
+  alarm if the read of them reached its limit.
 
 Webhook signature failures are alarmed as they happen, one line each
 (integrations/services/communications/twilio_signature.py).
@@ -238,7 +240,14 @@ class Command(BaseCommand):
                 exc.cause,
             )
             return "not read"
-        total = sum(errors.values())
+        if errors.truncated:
+            logger.error(
+                f"{ALARM_PREFIX}: read the limit of %d Twilio error alerts in the last %s; "
+                "the webhook-error count is a floor. Check Twilio's Monitor log.",
+                errors.alerts_read,
+                _span(since, until),
+            )
+        total = sum(errors.by_code.values())
         if total >= options["webhook_error_threshold"]:
             logger.error(
                 f"{ALARM_PREFIX}: Twilio reported %d webhook error(s) in the last %s, threshold %d. "
@@ -246,6 +255,6 @@ class Command(BaseCommand):
                 total,
                 _span(since, until),
                 options["webhook_error_threshold"],
-                _codes(errors),
+                _codes(errors.by_code),
             )
-        return f"{total} ({_codes(errors)})"
+        return f"{total} ({_codes(errors.by_code)})" + (" (read limit reached)" if errors.truncated else "")

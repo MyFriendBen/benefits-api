@@ -78,8 +78,8 @@ READ_NOT_CONFIGURED = MEDIA_NOT_CONFIGURED
 READ_DEBUG = "debug"
 READ_NOT_INBOUND = "not_inbound"
 _SETUP_FAULTS = frozenset({MEDIA_NOT_CONFIGURED, READ_DEBUG, READ_NOT_INBOUND})
-# The most alerts one daily check reads (`webhook_error_counts`). A day with more is an
-# alarm whatever the split, and the counts it reports are then a floor.
+# The most alerts one daily check reads (`webhook_error_counts`). Reaching it is an alarm
+# of its own: Twilio lists the newest first, so the oldest of the day go uncounted.
 ALERT_READ_LIMIT = 1000
 _TRUE_VALUES = frozenset({"true", "1", "yes", "on"})
 # Twilio's error for a send to a number that opted out with a carrier keyword. Expected
@@ -475,14 +475,29 @@ def redact_inbound(message_sid: str) -> bool:
     return True
 
 
-def webhook_error_counts(since: datetime, until: datetime, paths: frozenset[str]) -> Counter[int]:
+@dataclass(frozen=True)
+class WebhookErrors:
+    """Twilio's error alerts for our webhooks in a range, by error code."""
+
+    by_code: Counter
+    # Every alert read, ours or not. At ALERT_READ_LIMIT the read stopped short, and
+    # `by_code` is a floor.
+    alerts_read: int
+
+    @property
+    def truncated(self) -> bool:
+        return self.alerts_read >= ALERT_READ_LIMIT
+
+
+def webhook_error_counts(since: datetime, until: datetime, paths: frozenset[str]) -> WebhookErrors:
     """How many error alerts Twilio raised for posts to our webhooks, by error code.
 
     Twilio raises an alert each time a post to a webhook fails (11200 for an HTTP error
     or timeout, 11205 for a connection failure, 11237 for a certificate problem, and so
     on) and keeps them in its Monitor log; this is the "Twilio webhook-error count" alarm
     (proposal v3, decisions 5 and 10). Only alerts whose request URL has one of `paths`
-    count: the account's other webhooks are not Benji's. Reads at most ALERT_READ_LIMIT.
+    count: the account's other webhooks are not Benji's. Reads at most ALERT_READ_LIMIT,
+    of any kind; `WebhookErrors.truncated` says when that cut the read short.
 
     Each alert also carries the request Twilio sent, numbers and text included. Only the
     URL's path and the error code are read here, and neither leaves this function in any
@@ -496,11 +511,13 @@ def webhook_error_counts(since: datetime, until: datetime, paths: frozenset[str]
     if not (settings.TWILIO_SID and settings.TWILIO_TOKEN):
         raise BenjiSmsAlertsError(None, None, MEDIA_NOT_CONFIGURED)
     counts: Counter[int] = Counter()
+    read = 0
     try:
         alerts = twilio_client().monitor.v1.alerts.stream(
             log_level="error", start_date=since, end_date=until, limit=ALERT_READ_LIMIT
         )
         for alert in alerts:
+            read += 1
             if urlparse(str(alert.request_url or "")).path in paths:
                 counts[_error_code(alert.error_code)] += 1
     except TwilioRestException as e:
@@ -511,7 +528,7 @@ def webhook_error_counts(since: datetime, until: datetime, paths: frozenset[str]
         raise BenjiSmsAlertsError(None, None, type(e).__name__) from None
     except ValueError as e:
         raise BenjiSmsAlertsError(None, None, type(e).__name__) from None
-    return counts
+    return WebhookErrors(by_code=counts, alerts_read=read)
 
 
 def _error_code(value: Any) -> int:

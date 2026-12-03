@@ -118,7 +118,8 @@ class UnsentAlarmTest(AlarmTestBase):
         return row
 
     def test_a_reply_still_unsent_when_the_retry_gives_up_alarms(self) -> None:
-        row = self.reply(65)  # left the retry's hour in the last ten minutes
+        # Past the retry's hour and the 12 minutes its last turn may take, in the last ten.
+        row = self.reply(77)
 
         _, lines, _ = self.run_check()
 
@@ -129,14 +130,15 @@ class UnsentAlarmTest(AlarmTestBase):
 
     def test_a_reply_the_retry_still_covers_or_one_already_alarmed_does_not(self) -> None:
         self.reply(30)
-        self.reply(75)
+        self.reply(69)  # the retry's last turn may still be at work
+        self.reply(90)  # alarmed by an earlier run
         self.assertEqual(self.run_check()[1], [])
 
     def test_a_reply_that_went_out_or_whose_binding_ended_does_not(self) -> None:
-        self.reply(65, outbound_sid=sid(1), sent_at=self.now, part=1)
+        self.reply(77, outbound_sid=sid(1), sent_at=self.now, part=1)
         ended = self.make_binding(phone=BenjiSmsPhone.objects.create(phone_hash="e" * 64))
         ended.end(AssistantConversationStatus.CLOSED)
-        self.reply(65, binding=ended)
+        self.reply(77, binding=ended)
         self.assertEqual(self.run_check()[1], [])
 
 
@@ -170,11 +172,12 @@ class DailyAlarmTest(AlarmTestBase):
         self.alerts.return_value = []
 
     def outcomes(self, delivered: int, undelivered: dict[int, int]) -> None:
+        reported = self.now - timedelta(minutes=30)
         for _ in range(delivered):
-            self.sent(60, delivery_status="delivered", segments=1)
+            self.sent(60, delivery_status="delivered", status_at=reported, segments=1)
         for code, count in undelivered.items():
             for _ in range(count):
-                self.sent(60, delivery_status="undelivered", delivery_error_code=code, segments=1)
+                self.sent(60, delivery_status="undelivered", delivery_error_code=code, status_at=reported, segments=1)
 
     def test_a_quiet_day_raises_nothing(self) -> None:
         self.outcomes(delivered=30, undelivered={30003: 1})
@@ -200,6 +203,22 @@ class DailyAlarmTest(AlarmTestBase):
         (line,) = lines
         self.assertIn("4.0% of texts blocked by carrier filtering or registration (2 of 50)", line)
         self.assertIn("30007×1, 30034×1", line)
+
+    def test_outcomes_count_by_when_they_arrived_not_when_the_text_went_out(self) -> None:
+        self.outcomes(delivered=18, undelivered={})
+        # Sent before the range, reported inside it: counted.
+        self.sent(
+            60 * 30, delivery_status="undelivered", delivery_error_code=30003, status_at=self.now - timedelta(minutes=1)
+        )
+        self.sent(
+            60 * 30, delivery_status="failed", delivery_error_code=30005, status_at=self.now - timedelta(minutes=1)
+        )
+        # Sent inside the range, reported before it began (an earlier run counted it).
+        self.sent(60, delivery_status="undelivered", status_at=self.now - timedelta(hours=25))
+
+        output, _, _ = self.run_check("--daily")
+
+        self.assertIn("2 of 20 not delivered", output)
 
     def test_too_few_texts_for_a_rate(self) -> None:
         self.outcomes(delivered=1, undelivered={30007: 5})
@@ -255,6 +274,14 @@ class DailyAlarmTest(AlarmTestBase):
         self.assertEqual(kwargs["log_level"], "error")
         self.assertEqual(kwargs["end_date"] - kwargs["start_date"], timedelta(hours=24))
 
+    def test_reaching_the_read_limit_alarms(self) -> None:
+        self.alerts.return_value = [MagicMock(request_url=None, error_code="30007")] * 3
+        with patch.object(benji_sms, "ALERT_READ_LIMIT", 3):
+            output, lines, _ = self.run_check("--daily")
+        (line,) = lines
+        self.assertIn("read the limit of 3 Twilio error alerts in the last 24 h", line)
+        self.assertIn("(read limit reached)", output)
+
     def test_twilio_alerts_that_cannot_be_read_alarm(self) -> None:
         self.alerts.side_effect = TwilioRestException(401, "/Alerts", msg="nope", code=20003)
         _, lines, _ = self.run_check("--daily")
@@ -303,7 +330,9 @@ class FireOnPurposeTest(AlarmTestBase):
 
     def test_no_alarm_line_carries_a_sid_or_a_hash(self) -> None:
         self.sent(20)
-        self.sent(60, delivery_status="undelivered", delivery_error_code=30007)
+        self.sent(
+            60, delivery_status="undelivered", delivery_error_code=30007, status_at=self.now - timedelta(minutes=1)
+        )
         with patch.object(benji_sms, "twilio_client") as client:
             client.return_value.monitor.v1.alerts.stream.return_value = []
             _, frequent, _ = self.run_check()
@@ -343,7 +372,7 @@ class WebhookErrorCountsTest(TestCase):
             client.return_value.monitor.v1.alerts.stream.return_value = [
                 MagicMock(request_url="https://x.test/api/assistant/sms/inbound/", error_code=None)
             ]
-            self.assertEqual(self.counts(), Counter({0: 1}))
+            self.assertEqual(self.counts().by_code, Counter({0: 1}))
 
     @override_settings(DEBUG=False, **TWILIO)
     def test_the_error_never_carries_an_alerts_contents(self) -> None:

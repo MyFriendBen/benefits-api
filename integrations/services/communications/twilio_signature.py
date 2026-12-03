@@ -31,6 +31,7 @@ from typing import Optional
 from django.conf import settings
 from django.http import QueryDict
 from rest_framework import permissions
+from rest_framework.exceptions import ParseError, UnsupportedMediaType
 from rest_framework.request import Request
 from rest_framework.views import APIView
 from twilio.request_validator import RequestValidator
@@ -55,9 +56,14 @@ def refusal_reason(request: Request) -> Optional[str]:
     signature = request.headers.get(SIGNATURE_HEADER, "")
     if not signature:
         return "no_signature"
-    data = request.data
-    # Twilio posts a form. Anything else (a JSON body parses to a plain dict) is not
-    # Twilio's, whatever its signature header says.
+    try:
+        data = request.data
+    except (ParseError, UnsupportedMediaType):
+        # A body the view's form parser refuses (JSON, multipart): not Twilio's. Refused
+        # here rather than left to raise, so it is a 403 with its alarm line, not a 415
+        # with none.
+        return "not_a_form"
+    # Twilio posts a form. Anything else is not Twilio's, whatever its signature header says.
     if not isinstance(data, QueryDict):
         return "not_a_form"
     if not RequestValidator(token).validate(public_url(request), data.dict(), signature):

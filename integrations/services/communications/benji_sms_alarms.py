@@ -32,8 +32,8 @@ from screener.models import (
     BenjiSmsPhone,
 )
 
-from .benji_sms import webhook_error_counts
-from .benji_sms_unsent import RETRY_WINDOW, owed_replies
+from .benji_sms import WebhookErrors, webhook_error_counts
+from .benji_sms_unsent import RETRY_AFTER, RETRY_WINDOW, owed_replies
 
 # Twilio error codes that mean a carrier, or Twilio on a carrier's rules, blocked the
 # text rather than the phone being unreachable: 30007 carrier filtering ("flagged as
@@ -74,16 +74,22 @@ class UnsentReply:
     conversation_id: str
 
 
-def unsent_replies(since: datetime, until: datetime) -> list[UnsentReply]:
-    """Replies generated and stored but never sent in full, among those the unsent retry
-    stopped retrying in [since, until): claimed RETRY_WINDOW before.
+# How old a reply is when it becomes the "generated but not sent" alarm: past the unsent
+# retry's window, plus the time the turn the retry last queued may still be at work.
+UNSENT_DEADLINE = RETRY_WINDOW + RETRY_AFTER
 
-    The retry (benji_sms_unsent.py) keeps queueing such a reply for an hour; one still
-    owed when the hour is up never reaches the person. Same rules as the retry, so a
-    reply the retry leaves alone on purpose (a closed binding, one that got the apology,
-    one that may have gone out) is not an alarm either.
+
+def unsent_replies(since: datetime, until: datetime) -> list[UnsentReply]:
+    """Replies generated and stored but never sent in full, among those that reached
+    UNSENT_DEADLINE in [since, until).
+
+    The retry (benji_sms_unsent.py) keeps queueing such a reply for an hour, and the
+    last turn it queues can take up to RETRY_AFTER to finish; a reply still owed after
+    that never reaches the person. Same rules as the retry, so a reply the retry leaves
+    alone on purpose (a closed binding, one that got the apology, one that may have gone
+    out) is not an alarm either.
     """
-    rows = owed_replies(created_at__gte=since - RETRY_WINDOW, created_at__lt=until - RETRY_WINDOW)
+    rows = owed_replies(created_at__gte=since - UNSENT_DEADLINE, created_at__lt=until - UNSENT_DEADLINE)
     return [UnsentReply(delivery_id=row.pk, conversation_id=str(row.binding.conversation_id)) for row in rows]
 
 
@@ -125,15 +131,17 @@ class DeliveryOutcomes:
 
 
 def delivery_outcomes(since: datetime, until: datetime) -> DeliveryOutcomes:
-    """What happened to the texts sent in [since, until), as far as Twilio has said.
+    """The outcomes Twilio reported in [since, until), whenever the texts were sent.
 
-    Only texts with a final status count, so a text still `sent` (no carrier report yet)
-    neither helps nor hurts the rate.
+    Chosen by when the outcome arrived (`status_at`), not when the text went out, so
+    each outcome is counted once, by the run whose range it arrived in: a text sent just
+    before one run whose `undelivered` comes in after it counts in the next. A text
+    still `sent` (no carrier report yet) neither helps nor hurts the rate.
     """
     rows = BenjiSmsDelivery.objects.filter(
         outbound_sid__isnull=False,
-        sent_at__gte=since,
-        sent_at__lt=until,
+        status_at__gte=since,
+        status_at__lt=until,
         delivery_status__in=BENJI_SMS_FINAL_STATUSES,
     ).values_list("delivery_status", "delivery_error_code")
     final = 0
@@ -189,7 +197,7 @@ def webhook_paths() -> frozenset[str]:
     return frozenset(paths)
 
 
-def webhook_errors(since: datetime, until: datetime) -> Counter:
+def webhook_errors(since: datetime, until: datetime) -> WebhookErrors:
     """Twilio's error alerts for posts to our webhooks in [since, until), by error code.
     Raises `benji_sms.BenjiSmsAlertsError` when Twilio cannot be read."""
     return webhook_error_counts(since, until, webhook_paths())

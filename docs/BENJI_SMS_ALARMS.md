@@ -23,8 +23,8 @@ Every send passes `status_callback=<BACKEND_DOMAIN>/api/assistant/sms/status/`
 (`benji_sms.status_callback_url`), so nothing is set on the Twilio number for it. Twilio
 posts each step of the text's life there, signed like the inbound webhook. The view
 checks the signature before any lookup, finds the delivery row by its outbound SID, and
-writes `delivery_status`, `delivery_error_code` (on `undelivered` and `failed`) and
-`status_at`.
+writes `delivery_status`, `delivery_error_code` (Twilio's `ErrorCode`, which it sends
+with `undelivered` and `failed`) and `status_at`.
 
 - **Out of order is normal.** Twilio does not promise its callbacks arrive in order. A
   status is written only if it is further along than the stored one (`queued` < `sending`
@@ -33,6 +33,9 @@ writes `delivery_status`, `delivery_error_code` (on `undelivered` and `failed`) 
   never over an outcome.
 - **A SID with no row** (a deleted conversation, a purged stranger row, a send whose SID
   write failed) is answered 200 and changes nothing: there is nothing for Twilio to retry.
+  A callback that beats the SID write by milliseconds (the send's answer and Twilio's
+  first callback racing) lands here too, and its text then shows in the no-status alarm.
+  Rare enough to accept.
 - **Segments** come from Twilio's answer to the send (`num_segments`), not from the
   callback, which does not document them; a callback that does carry `NumSegments` is
   used too. A Messaging Service send reports 0 until a sender is assigned, which is stored
@@ -65,7 +68,7 @@ alarms once.
 | Alarm | Fires when | Default | Line starts |
 | --- | --- | --- | --- |
 | No delivery status | A text with an outbound SID has had no status callback for 15 min (`--status-grace-minutes`) | 1 text (`--no-status-threshold`) | `... text(s) sent with no delivery status` |
-| Generated but not sent | A stored reply is still owed a send when the unsent retry stops retrying it, an hour after it was claimed | 1 reply (`--unsent-threshold`) | `... reply(ies) generated but not sent` |
+| Generated but not sent | A stored reply is still owed a send 72 minutes after it was claimed: the unsent retry's hour, plus the 12 minutes the last turn it queued may take | 1 reply (`--unsent-threshold`) | `... reply(ies) generated but not sent` |
 | App cache unreachable | A value written to the app cache does not read back | always | `the app cache did not answer` |
 
 - **No delivery status** means the callback is not reaching us: Twilio posts `sent`
@@ -85,14 +88,17 @@ Looks at the last 24 hours.
 
 | Alarm | Fires when | Default |
 | --- | --- | --- |
-| Not delivered | `undelivered` + `failed` share of texts with an outcome, with the split by error code | 10%, once 20 texts have an outcome (`--not-delivered-rate`, `--min-sample`) |
+| Not delivered | `undelivered` + `failed` share of the outcomes Twilio reported, with the split by error code | 10%, once 20 outcomes are in (`--not-delivered-rate`, `--min-sample`) |
 | Carrier filtered | Share blocked by a carrier or for registration: 30007 (carrier filtering), 30032 (toll-free not verified), 30034 (10DLC not registered) | 2%, same sample (`--filtered-rate`) |
 | Segment spend | Billed segments of every Benji text | 3000, about $25 (`--segment-threshold`) |
 | On-ramp sends | On-ramp texts sent (MFB-2438) | 300 (`--onramp-threshold`) |
 | Shared-phone marks | Phones newly marked shared (`BenjiSmsPhone.mark_shared`) | 10 (`--shared-threshold`) |
 | Twilio webhook errors | Twilio's error alerts for posts to `/api/assistant/sms/inbound/`, `.../inbound/fallback/` or `.../status/`, by error code (11200 HTTP error, 11205 connection failure, ...) | 1 (`--webhook-error-threshold`) |
+| Alert read limit | The read of Twilio's alerts (any kind) stopped at 1000, so the webhook-error count is a floor | always |
 
-- Rates count only texts with a final status, so texts still `sent` do not move them.
+- Rates count outcomes by when Twilio reported them (`status_at`), not when the text
+  went out, so a slow `undelivered` for a text sent just before one run counts in the
+  next. Texts still `sent` do not move them.
 - **No per-carrier split.** Twilio's callback carries no carrier, and getting one means a
   paid Lookup per number. For the carrier view, use Twilio's console: Monitor → Insights →
   Messaging, filtered to the Benji number.

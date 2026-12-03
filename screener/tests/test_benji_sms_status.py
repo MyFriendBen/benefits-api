@@ -247,6 +247,17 @@ class MarkSharedTest(TestCase):
         phone.refresh_from_db()
         self.assertEqual(phone.shared_at, first)
 
+    def test_a_stale_instance_does_not_count_a_mark_in_force_again(self) -> None:
+        phone = BenjiSmsPhone.objects.create(phone_hash="a" * 64)
+        stale = BenjiSmsPhone.objects.get(pk=phone.pk)
+        first = timezone.now() - timedelta(days=2)
+        phone.mark_shared(first + timedelta(days=30), now=first)
+
+        stale.mark_shared(timezone.now() + timedelta(days=30))
+
+        stale.refresh_from_db()
+        self.assertEqual(stale.shared_at, first)
+
     def test_a_lapsed_mark_set_again_counts_again(self) -> None:
         phone = BenjiSmsPhone.objects.create(phone_hash="a" * 64)
         old = timezone.now() - timedelta(days=60)

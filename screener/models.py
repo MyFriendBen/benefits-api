@@ -1538,15 +1538,17 @@ class BenjiSmsPhone(models.Model):
 
         The one way to set the mark (the on-ramp, MFB-2438), so the daily count of new
         marks (`check_benji_sms_delivery --daily`) sees every one. A mark already in force
-        is extended without counting again: `shared_at` keeps when it was first set.
+        is extended without counting again: `shared_at` keeps when it was first set. Decided
+        on the row as stored, under its lock, not on this instance, which may be stale.
         """
         now = now or timezone.now()
-        fields = {"shared_until": until}
-        if not self.is_shared(now):
-            fields["shared_at"] = now
-        BenjiSmsPhone.objects.filter(pk=self.pk).update(**fields)
-        for name, value in fields.items():
-            setattr(self, name, value)
+        with transaction.atomic():
+            stored = BenjiSmsPhone.objects.select_for_update().get(pk=self.pk)
+            fields = {"shared_until": until}
+            if not stored.is_shared(now):
+                fields["shared_at"] = now
+            BenjiSmsPhone.objects.filter(pk=self.pk).update(**fields)
+        self.refresh_from_db(fields=["shared_until", "shared_at"])
 
     def newest_binding(self) -> Optional["BenjiSmsBinding"]:
         """The most recent binding in any status, or None.
