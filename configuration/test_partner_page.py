@@ -43,6 +43,15 @@ CSS_SIZE = re.compile(r"(\d{1,3}(?:\.\d+)?)(%|vw)")
 # The one language every white label offers, so a per-language link map must cover it.
 BASE_LANGUAGE = "en-us"
 HELP_ITEM_TYPES = {"phone", "text", "chat", "form"}
+# A phone item whose value is this placeholder dials the referrer's footerPhone, and partner text can
+# say {phone} to show it, so each partner number is written down once.
+PHONE_PLACEHOLDER = "{phone}"
+# The only react-intl syntax the screener can fill in partner information text: the {phone}
+# placeholder, and <b> for bold (not in image descriptions, which are plain alt text). Any other
+# argument or tag has no value, so react-intl would fail the message and show its raw ID instead.
+MESSAGE_ARGUMENT = re.compile(r"\{\s*(\w+)\s*[,}]")
+MESSAGE_TAG = re.compile(r"<\s*/?\s*([^\s/>]+)")
+USES_PHONE = re.compile(r"\{\s*phone\s*\}")
 BLOCK_FIELDS = {
     "text": {"type", "text"},
     "link": {"type", "text", "url"},
@@ -56,6 +65,31 @@ def _message_errors(value: Any, where: str) -> list[str]:
     if not all(isinstance(part, str) and part.strip() for part in value.values()):
         return [f"{where} needs a non-empty id and defaultMessage, got {value!r}."]
     return []
+
+
+def _partner_text_errors(value: Any, where: str, allow_bold: bool = True) -> list[str]:
+    errors = _message_errors(value, where)
+    if errors:
+        return errors
+
+    message = value["defaultMessage"]
+    for argument in sorted(set(MESSAGE_ARGUMENT.findall(message)) - {"phone"}):
+        errors.append(f"{where} uses {{{argument}}}, but partner text can only use {PHONE_PLACEHOLDER}.")
+    allowed_tags = {"b"} if allow_bold else set()
+    for tag in sorted(set(MESSAGE_TAG.findall(message)) - allowed_tags):
+        allowed = "<b>" if allow_bold else "no tags"
+        errors.append(f"{where} uses <{tag}>, but this text allows {allowed}.")
+    return errors
+
+
+def _uses_phone(value: Any) -> bool:
+    if isinstance(value, str):
+        return bool(USES_PHONE.search(value))
+    if isinstance(value, dict):
+        return any(_uses_phone(part) for part in value.values())
+    if isinstance(value, list):
+        return any(_uses_phone(part) for part in value)
+    return False
 
 
 def _https_url_errors(value: Any, where: str) -> list[str]:
@@ -123,13 +157,14 @@ def _help_item_errors(item: Any, where: str, languages: set[str]) -> list[str]:
     if not isinstance(item["type"], str) or item["type"] not in HELP_ITEM_TYPES:
         return [f"{where}.type must be one of {sorted(HELP_ITEM_TYPES)}, got {item['type']!r}."]
 
-    errors = _message_errors(item["label"], f"{where}.label")
+    errors = _partner_text_errors(item["label"], f"{where}.label")
     if "note" in item:
-        errors += _message_errors(item["note"], f"{where}.note")
+        errors += _partner_text_errors(item["note"], f"{where}.note")
 
     if item["type"] == "phone":
-        # 2-1-1 and other three-digit service numbers, or a full US number.
-        errors += _number_errors(item["value"], f"{where}.value", {3, 10, 11})
+        # 2-1-1 and other three-digit service numbers, a full US number, or the referrer's footerPhone.
+        if item["value"] != PHONE_PLACEHOLDER:
+            errors += _number_errors(item["value"], f"{where}.value", {3, 10, 11})
     elif item["type"] == "text":
         # SMS short codes are five or six digits.
         errors += _number_errors(item["value"], f"{where}.value", {5, 6, 10, 11})
@@ -146,12 +181,12 @@ def _block_errors(block: Any, where: str, languages: set[str]) -> list[str]:
         return [f"{where} must have exactly {sorted(BLOCK_FIELDS[block_type])}, got {sorted(block)}."]
 
     if block_type == "image":
-        errors = _message_errors(block["alt"], f"{where}.alt")
+        errors = _partner_text_errors(block["alt"], f"{where}.alt", allow_bold=False)
         if not isinstance(block["source"], str) or not block["source"].strip():
             errors.append(f"{where}.source must name a registered image, got {block['source']!r}.")
         return errors
 
-    errors = _message_errors(block["text"], f"{where}.text")
+    errors = _partner_text_errors(block["text"], f"{where}.text")
     if block_type == "link":
         errors += _url_errors(block["url"], f"{where}.url", languages)
     return errors
@@ -167,7 +202,7 @@ def _partner_info_errors(value: Any, where: str, languages: set[str]) -> list[st
         if not isinstance(panel, dict) or set(panel) != {"heading", "items"}:
             errors.append(f'{where}.helpPanel must be None or {{"heading": ..., "items": [...]}}, got {panel!r}.')
         else:
-            errors += _message_errors(panel["heading"], f"{where}.helpPanel.heading")
+            errors += _partner_text_errors(panel["heading"], f"{where}.helpPanel.heading")
             if not isinstance(panel["items"], list) or not panel["items"]:
                 errors.append(f"{where}.helpPanel.items must be a non-empty list; use None for no panel.")
             else:
@@ -201,8 +236,11 @@ def partner_page_errors(referrer_data: dict[str, Any], languages: set[str]) -> l
         errors += _logo_size_errors(size, f'logoSize["{referrer}"]')
     for referrer, links in referrer_data["headerLinks"].items():
         errors += _header_links_errors(links, f'headerLinks["{referrer}"]', languages)
+    footer_phones = referrer_data.get("footerPhone", {"default": ""})
     for referrer, info in referrer_data["partnerInfo"].items():
         errors += _partner_info_errors(info, f'partnerInfo["{referrer}"]', languages)
+        if _uses_phone(info) and not resolve(footer_phones, referrer):
+            errors.append(f'partnerInfo["{referrer}"] uses {PHONE_PLACEHOLDER}, but "{referrer}" has no footerPhone.')
 
     # A partner named in a page setting either has branding of its own or a non-default header
     # style. A code that has neither is almost certainly misspelled, and would be silently ignored.
@@ -350,6 +388,54 @@ class TestPartnerPageValidation(SimpleTestCase):
             "items": [{"type": "phone", "label": {"id": "partner.dial", "defaultMessage": "Dial"}, "value": "555-01"}],
         }
         self.assertEqual(len(self._errors_with("partnerInfo", "partner", {"helpPanel": panel, "blocks": []})), 1)
+
+    def test_accepts_the_footer_phone_placeholder(self) -> None:
+        data = {name: dict(values) for name, values in self.VALID.items()}
+        data["footerPhone"] = {"default": "", "partner": "(866) 760-6489"}
+        item = {"type": "phone", "label": {"id": "partner.tollFree", "defaultMessage": "Toll free"}, "value": "{phone}"}
+        block = {"type": "text", "text": {"id": "partner.call", "defaultMessage": "Call <b>2-1-1</b> or {phone}."}}
+        panel = {"heading": {"id": "partner.help", "defaultMessage": "Help"}, "items": [item]}
+        data["partnerInfo"]["partner"] = {"helpPanel": panel, "blocks": [block]}
+        self.assertEqual(partner_page_errors(data, self.LANGUAGES), [])
+
+    def test_rejects_the_phone_placeholder_without_a_footer_phone(self) -> None:
+        item = {"type": "phone", "label": {"id": "partner.tollFree", "defaultMessage": "Toll free"}, "value": "{phone}"}
+        panel = {"heading": {"id": "partner.help", "defaultMessage": "Help"}, "items": [item]}
+        block = {"type": "text", "text": {"id": "partner.call", "defaultMessage": "Call { phone }."}}
+        for info in ({"helpPanel": panel, "blocks": []}, {"helpPanel": None, "blocks": [block]}):
+            with self.subTest(info=info):
+                self.assertEqual(
+                    self._errors_with("partnerInfo", "partner", info),
+                    ['partnerInfo["partner"] uses {phone}, but "partner" has no footerPhone.'],
+                )
+
+    def test_rejects_the_phone_placeholder_for_a_text_number(self) -> None:
+        item = {"type": "text", "label": {"id": "partner.text", "defaultMessage": "Text"}, "value": "{phone}"}
+        panel = {"heading": {"id": "partner.help", "defaultMessage": "Help"}, "items": [item]}
+        errors = self._errors_with("partnerInfo", "partner", {"helpPanel": panel, "blocks": []})
+        self.assertIn("is not a number that can be dialed or texted", errors[0])
+
+    def test_rejects_text_syntax_the_screener_cannot_fill(self) -> None:
+        bad_messages = (
+            "Call {number}.",
+            "{count, plural, one {# office} other {# offices}}",
+            "<i>Note</i>",
+            "<a>Privacy</a>",
+        )
+        for message in bad_messages:
+            with self.subTest(message=message):
+                block = {"type": "text", "text": {"id": "partner.note", "defaultMessage": message}}
+                info = {"helpPanel": None, "blocks": [block]}
+                self.assertEqual(len(self._errors_with("partnerInfo", "partner", info)), 1)
+
+    def test_rejects_bold_in_an_image_description(self) -> None:
+        block = {
+            "type": "image",
+            "source": "Partner_Banner",
+            "alt": {"id": "partner.banner", "defaultMessage": "<b>Banner</b>"},
+        }
+        info = {"helpPanel": None, "blocks": [block]}
+        self.assertEqual(len(self._errors_with("partnerInfo", "partner", info)), 1)
 
     def test_rejects_an_empty_help_panel(self) -> None:
         panel = {"heading": {"id": "partner.help", "defaultMessage": "Help"}, "items": []}
