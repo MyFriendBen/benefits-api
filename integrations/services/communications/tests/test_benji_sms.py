@@ -13,7 +13,6 @@ import requests
 from django.conf import settings
 from django.core.management import call_command
 from django.test import TestCase, override_settings
-from django.urls import path
 from twilio.base.exceptions import TwilioRestException
 from twilio.http.response import Response
 from twilio.rest import Client
@@ -84,13 +83,13 @@ class SendTest(TestCase):
         self.create = self.twilio.return_value.messages.create
         self.create.return_value.sid = "SM123"
 
-    def screen_send(self, white_label: Optional[WhiteLabel]) -> Optional[str]:
+    def screen_send(self, white_label: Optional[WhiteLabel]) -> Optional[benji_sms.SentText]:
         return benji_sms.send_screen_sms(PHONE, "hello", white_label=white_label)  # type: ignore[arg-type]
 
-    def fixed_reply(self) -> Optional[str]:
+    def fixed_reply(self) -> Optional[benji_sms.SentText]:
         return benji_sms.send_fixed_reply(PHONE, "hello")
 
-    def assert_not_sent(self, result: Optional[str]) -> None:
+    def assert_not_sent(self, result: Optional[benji_sms.SentText]) -> None:
         self.assertIsNone(result)
         self.create.assert_not_called()
 
@@ -144,14 +143,20 @@ class SendTest(TestCase):
 
     def test_screen_send_when_switch_and_flag_on(self) -> None:
         with switch("true"):
-            sid = self.screen_send(make_white_label(flag=True))
-        self.assertEqual(sid, "SM123")
+            sent = self.screen_send(make_white_label(flag=True))
+        self.assertEqual(sent, benji_sms.SentText(sid="SM123", segments=None))
         self.create.assert_called_once_with(from_=TWILIO["TWILIO_PHONE_NUMBER"], to=PHONE, body="hello")
 
     def test_fixed_reply_sends_on_switch_alone(self) -> None:
         with switch("true"):
-            self.assertEqual(self.fixed_reply(), "SM123")
+            self.assertEqual(self.fixed_reply(), benji_sms.SentText(sid="SM123"))
         self.create.assert_called_once()
+
+    def test_the_segment_count_twilio_answers_with_is_returned(self) -> None:
+        for value, expected in [("3", 3), (2, 2), ("0", None), ("", None), (None, None), ("x", None), (True, None)]:
+            with self.subTest(value=value), switch("true"):
+                self.create.return_value.num_segments = value
+                self.assertEqual(self.fixed_reply().segments, expected)
 
     def test_passes_status_callback(self) -> None:
         with switch("true"):
@@ -578,17 +583,14 @@ class SendErrorRetryableTest(TestCase):
                 self.assertIs(benji_sms.BenjiSmsSendError(status, None).retryable, retryable)
 
 
-def _status_stub(request: object) -> None:
-    return None
-
-
-urlpatterns = [path("sms/status/", _status_stub, name=benji_sms.STATUS_CALLBACK_URL_NAME)]
+urlpatterns: list = []
 
 
 class StatusCallbackUrlTest(TestCase):
-    def test_none_until_the_route_exists(self) -> None:
+    @override_settings(ROOT_URLCONF=__name__)
+    def test_none_if_the_route_is_missing(self) -> None:
         self.assertIsNone(benji_sms.status_callback_url())
 
-    @override_settings(ROOT_URLCONF=__name__, BACKEND_DOMAIN="https://api.example.test/")
-    def test_the_public_url_once_it_does(self) -> None:
-        self.assertEqual(benji_sms.status_callback_url(), "https://api.example.test/sms/status/")
+    @override_settings(BACKEND_DOMAIN="https://api.example.test/")
+    def test_the_public_url_of_the_route(self) -> None:
+        self.assertEqual(benji_sms.status_callback_url(), "https://api.example.test/api/assistant/sms/status/")

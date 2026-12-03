@@ -26,10 +26,8 @@ from unittest.mock import MagicMock, patch
 import requests
 from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
-from django.urls import path
 from twilio.base.exceptions import TwilioRestException
 
-from benefits.urls import urlpatterns as project_urlpatterns
 from integrations.services.communications import benji_sms
 from integrations.services.communications import benji_sms_replies as replies
 from integrations.services.communications import benji_sms_turn as turn
@@ -79,14 +77,6 @@ SETTINGS: dict[str, Any] = {
     "BENJI_SMS_HASH_KEY": "k" * 64,
     "BENJI_SMS_OUTBOUND_ENABLED": "true",
 }
-
-
-def _status_callback_stub(request: Any) -> None:
-    return None
-
-
-# The project's routes plus a stand-in for the status callback route (MFB-2441).
-urlpatterns = [*project_urlpatterns, path(STATUS_PATH.lstrip("/"), _status_callback_stub, name="benji-sms-status")]
 
 
 def _response(status: int, body: Any = None) -> MagicMock:
@@ -264,7 +254,9 @@ class InboundToSentReplyTest(TurnTestBase):
 
         self.assertEqual(result.get(), "sent")
         self.twilio.messages.assert_any_call(SID)
-        self.create.assert_called_once_with(from_=OUR_NUMBER, to=PHONE, body=REPLY)
+        self.create.assert_called_once_with(
+            from_=OUR_NUMBER, to=PHONE, body=REPLY, status_callback=ORIGIN + STATUS_PATH
+        )
         (row,) = self.reply_rows()
         reply = AssistantMessage.objects.get(conversation=self.conversation, role="assistant")
         self.assertEqual(row.message_id, reply.message_id)
@@ -273,6 +265,21 @@ class InboundToSentReplyTest(TurnTestBase):
         self.assertEqual(row.outbound_sid, f"SM{1:032x}")
         self.assertIsNotNone(row.sent_at)
         self.assertFalse(BenjiSmsDeadLetter.objects.exists())
+
+    def test_every_text_out_stores_the_segments_twilio_reports(self) -> None:
+        accept = self._accept
+
+        def with_segments(**kwargs: Any) -> MagicMock:
+            message = accept(**kwargs)
+            message.num_segments = "3"
+            return message
+
+        self.create.side_effect = with_segments
+        self.assertEqual(self.run_turn().get(), "sent")
+
+        rows = BenjiSmsDelivery.objects.filter(outbound_sid__isnull=False).exclude(outbound_sid="SM" + "0d" * 16)
+        self.assertTrue(rows)
+        self.assertEqual({row.segments for row in rows}, {3})
 
     def test_ai_service_gets_the_text_on_the_sms_channel_and_no_context_refresh(self) -> None:
         stored = dict(self.conversation.context)
@@ -291,8 +298,7 @@ class InboundToSentReplyTest(TurnTestBase):
         # The worker's budget, not the web path's.
         self.assertTrue(all(timeout == turn.AI_SERVICE_WORKER_TIMEOUT for _, _, timeout in self.ai.calls))
 
-    @override_settings(ROOT_URLCONF=__name__)
-    def test_the_send_asks_for_delivery_status_once_the_route_exists(self) -> None:
+    def test_the_send_asks_for_delivery_status(self) -> None:
         self.run_turn()
         self.assertEqual(self.create.call_args.kwargs["status_callback"], ORIGIN + STATUS_PATH)
 

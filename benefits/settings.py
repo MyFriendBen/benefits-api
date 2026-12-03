@@ -365,6 +365,8 @@ django_heroku.settings(locals())
 # of a decision that sends nothing. The root logger has no handler, so without this only
 # WARNING and above would reach the logs (through Python's last-resort handler).
 LOGGING["loggers"]["screener.benji_sms_inbound"] = {"handlers": ["console"], "level": "INFO"}
+# Likewise the status callback's one line per post (MFB-2441).
+LOGGING["loggers"]["screener.benji_sms_status"] = {"handlers": ["console"], "level": "INFO"}
 # Likewise the worker's one line per turn (MFB-2440), the trace of a turn that ends
 # without a send.
 LOGGING["loggers"]["integrations.services.communications.benji_sms_turn"] = {"handlers": ["console"], "level": "INFO"}

@@ -17,7 +17,11 @@ expired, shared). Same gates minus the flag.
 Nothing else should send Benji texts or call ``twilio_client()``. The Save My Results
 text in ``message.py`` is a separate path with its own client and is not gated here.
 
-Three calls here send nothing. ``delete_inbound_media`` deletes the pictures of an
+Both return a ``SentText``: the message SID and, when Twilio says, how many billed
+segments the text took (MFB-2441, for the daily spend alarm). The status callback does
+not carry the count, so the send's answer is where it comes from.
+
+Four calls here send nothing. ``delete_inbound_media`` deletes the pictures of an
 inbound MMS at Twilio (MFB-2439; proposal v3, decision 7). It is not behind the kill
 switch or the flag, because turning Benji off must not leave people's pictures at
 Twilio. ``read_inbound`` reads one inbound text back from Twilio for the worker's turn
@@ -25,6 +29,8 @@ Twilio. ``read_inbound`` reads one inbound text back from Twilio for the worker'
 are read where Twilio keeps them, never from our database or the queue.
 ``redact_inbound`` blanks an inbound text's body at Twilio once its turn is over
 (MFB-2648), and like the media deletion is not behind the switch or the flag.
+``webhook_error_counts`` reads Twilio's error alerts for our webhooks, for the daily
+alarm (MFB-2441).
 
 Failures raise one of two errors, both ``BenjiSmsError``, so a caller can tell
 whether retrying is safe:
@@ -41,8 +47,11 @@ the exception type, with the original chain suppressed.
 """
 
 import logging
+from collections import Counter
 from dataclasses import dataclass, field
-from typing import Optional
+from datetime import datetime
+from typing import Any, Optional
+from urllib.parse import urlparse
 
 import requests
 from django.conf import settings
@@ -57,8 +66,8 @@ logger = logging.getLogger(__name__)
 
 FLAG = "benji_sms"
 SWITCH = "BENJI_SMS_OUTBOUND_ENABLED"
-# The URL name of the status callback webhook (MFB-2441). Sends ask Twilio to report
-# delivery to it once the route exists (`status_callback_url`).
+# The URL name of the status callback webhook (MFB-2441). Every send asks Twilio to
+# report delivery to it (`status_callback_url`).
 STATUS_CALLBACK_URL_NAME = "benji-sms-status"
 # `BenjiSmsMediaError.cause` when Twilio credentials are missing: a setup fault that a
 # retry cannot fix.
@@ -69,6 +78,9 @@ READ_NOT_CONFIGURED = MEDIA_NOT_CONFIGURED
 READ_DEBUG = "debug"
 READ_NOT_INBOUND = "not_inbound"
 _SETUP_FAULTS = frozenset({MEDIA_NOT_CONFIGURED, READ_DEBUG, READ_NOT_INBOUND})
+# The most alerts one daily check reads (`webhook_error_counts`). Reaching it is an alarm
+# of its own: Twilio lists the newest first, so the oldest of the day go uncounted.
+ALERT_READ_LIMIT = 1000
 _TRUE_VALUES = frozenset({"true", "1", "yes", "on"})
 # Twilio's error for a send to a number that opted out with a carrier keyword. Expected
 # whenever our keyword list and Twilio's disagree about a wording, so not an alarm.
@@ -146,6 +158,12 @@ class BenjiSmsRedactError(BenjiSmsTwilioCallError):
     what = "Benji SMS inbound not redacted"
 
 
+class BenjiSmsAlertsError(BenjiSmsTwilioCallError):
+    """Twilio's error alerts could not be read."""
+
+    what = "Benji SMS Twilio alerts not read"
+
+
 class BenjiSmsDeliveryUnknown(BenjiSmsError):
     """The request may have reached Twilio, so the text may have gone out. Do not resend."""
 
@@ -156,6 +174,28 @@ class BenjiSmsDeliveryUnknown(BenjiSmsError):
     def __reduce__(self) -> tuple:
         # See BenjiSmsTwilioCallError.__reduce__.
         return (type(self), (self.cause,))
+
+
+@dataclass(frozen=True)
+class SentText:
+    """A text Twilio accepted: its SID, and how many billed segments it took, if Twilio
+    said (None when it did not, or said 0, as it does for a Messaging Service send before
+    a sender is assigned)."""
+
+    sid: str
+    segments: Optional[int] = None
+
+
+def _segments(value: Any) -> Optional[int]:
+    """Twilio's `num_segments`, a string of digits, as a positive int; None otherwise."""
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        return None
+    try:
+        count = int(value)
+    except ValueError:
+        return None
+    # The column is a SmallIntegerField; anything near its limit is not a real count.
+    return count if 0 < count < 1000 else None
 
 
 def outbound_enabled() -> bool:
@@ -202,10 +242,9 @@ def channel_enabled(white_label: Optional[WhiteLabel]) -> bool:
 def status_callback_url() -> Optional[str]:
     """Where Twilio should report a Benji text's delivery status, or None.
 
-    None until the status callback route (MFB-2441) is registered under
-    STATUS_CALLBACK_URL_NAME, so Twilio is never told to post to a URL that does not
-    exist (each failed post would count as a webhook error). Once the route exists,
-    every send that passes this gets delivery status with no further change.
+    The status callback route (MFB-2441) is registered under STATUS_CALLBACK_URL_NAME.
+    None only if it is not, so Twilio is never told to post to a URL that does not exist
+    (each failed post would count as a webhook error).
     """
     try:
         path = reverse(STATUS_CALLBACK_URL_NAME)
@@ -225,20 +264,20 @@ def send_screen_sms(
     *,
     white_label: WhiteLabel,
     status_callback: Optional[str] = None,
-) -> Optional[str]:
+) -> Optional[SentText]:
     """Send one Benji text on behalf of a screen, if every gate allows it.
 
-    Returns the Twilio message SID, or None when refused. Passing None for
+    Returns what Twilio accepted, or None when refused. Passing None for
     ``white_label`` (say, from a nullable foreign key) refuses rather than skipping
     the flag. Raises ``BenjiSmsSendError`` if Twilio rejects the send.
     """
     return _send(to, body, white_label, screen_send=True, status_callback=status_callback)
 
 
-def send_fixed_reply(to: str, body: str, *, status_callback: Optional[str] = None) -> Optional[str]:
+def send_fixed_reply(to: str, body: str, *, status_callback: Optional[str] = None) -> Optional[SentText]:
     """Send a fixed reply that belongs to no white label, gated by the kill switch.
 
-    Returns the Twilio message SID, or None when refused. Raises
+    Returns what Twilio accepted, or None when refused. Raises
     ``BenjiSmsSendError`` if Twilio rejects the send.
     """
     return _send(to, body, None, screen_send=False, status_callback=status_callback)
@@ -251,7 +290,7 @@ def _send(
     *,
     screen_send: bool,
     status_callback: Optional[str],
-) -> Optional[str]:
+) -> Optional[SentText]:
     reason = _refusal_reason(white_label, screen_send=screen_send)
     if reason is not None:
         # In the message, not `extra`: no formatter here prints extras. WARNING because
@@ -300,7 +339,7 @@ def _send(
         # Twilio answered 2xx but the SDK found no SID in the body: it may well have
         # queued the text, so this is not a refusal (which None means here).
         raise BenjiSmsDeliveryUnknown("no_sid")
-    return message.sid
+    return SentText(sid=str(message.sid), segments=_segments(getattr(message, "num_segments", None)))
 
 
 def delete_inbound_media(message_sid: str) -> int:
@@ -434,6 +473,70 @@ def redact_inbound(message_sid: str) -> bool:
         # again is harmless.
         raise BenjiSmsRedactError(None, None, type(e).__name__) from None
     return True
+
+
+@dataclass(frozen=True)
+class WebhookErrors:
+    """Twilio's error alerts for our webhooks in a range, by error code."""
+
+    by_code: Counter
+    # Every alert read, ours or not. At ALERT_READ_LIMIT the read stopped short, and
+    # `by_code` is a floor.
+    alerts_read: int
+
+    @property
+    def truncated(self) -> bool:
+        return self.alerts_read >= ALERT_READ_LIMIT
+
+
+def webhook_error_counts(since: datetime, until: datetime, paths: frozenset[str]) -> WebhookErrors:
+    """How many error alerts Twilio raised for posts to our webhooks, by error code.
+
+    Twilio raises an alert each time a post to a webhook fails (11200 for an HTTP error
+    or timeout, 11205 for a connection failure, 11237 for a certificate problem, and so
+    on) and keeps them in its Monitor log; this is the "Twilio webhook-error count" alarm
+    (proposal v3, decisions 5 and 10). Only alerts whose request URL has one of `paths`
+    count: the account's other webhooks are not Benji's. Reads at most ALERT_READ_LIMIT,
+    of any kind; `WebhookErrors.truncated` says when that cut the read short.
+
+    Each alert also carries the request Twilio sent, numbers and text included. Only the
+    URL's path and the error code are read here, and neither leaves this function in any
+    other form than a count.
+
+    Raises `BenjiSmsAlertsError`, which never carries an alert's contents, in DEBUG (there
+    is no real account to read), when Twilio is not configured, or when it refuses.
+    """
+    if settings.DEBUG:
+        raise BenjiSmsAlertsError(None, None, READ_DEBUG)
+    if not (settings.TWILIO_SID and settings.TWILIO_TOKEN):
+        raise BenjiSmsAlertsError(None, None, MEDIA_NOT_CONFIGURED)
+    counts: Counter[int] = Counter()
+    read = 0
+    try:
+        alerts = twilio_client().monitor.v1.alerts.stream(
+            log_level="error", start_date=since, end_date=until, limit=ALERT_READ_LIMIT
+        )
+        for alert in alerts:
+            read += 1
+            if urlparse(str(alert.request_url or "")).path in paths:
+                counts[_error_code(alert.error_code)] += 1
+    except TwilioRestException as e:
+        raise BenjiSmsAlertsError(e.status, e.code) from None
+    except TwilioException as e:
+        raise BenjiSmsAlertsError(_response_status(e), None, type(e).__name__) from None
+    except requests.RequestException as e:
+        raise BenjiSmsAlertsError(None, None, type(e).__name__) from None
+    except ValueError as e:
+        raise BenjiSmsAlertsError(None, None, type(e).__name__) from None
+    return WebhookErrors(by_code=counts, alerts_read=read)
+
+
+def _error_code(value: Any) -> int:
+    """An alert's error code (Twilio sends a string) as an int; 0 if it is not one."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
 
 
 def _response_status(exc: TwilioException) -> Optional[int]:

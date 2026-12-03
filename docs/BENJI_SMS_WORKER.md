@@ -16,6 +16,7 @@ itself (MFB-2440).
 | Dead-letter rows | `BenjiSmsDeadLetter` (`screener/models.py`), read-only in the admin for superusers |
 | Worker process type | `worker` in the `Procfile` |
 | Broker alarms | `manage.py check_benji_sms_broker`, run by Heroku Scheduler |
+| Delivery alarms (MFB-2441) | `manage.py check_benji_sms_delivery [--daily]`, run by Heroku Scheduler; [BENJI_SMS_ALARMS.md](BENJI_SMS_ALARMS.md) |
 | End-to-end check | `manage.py benji_sms_worker_check [--fail]` |
 
 **One queue, four jobs.** Everything runs on the `benji_sms` queue.
@@ -370,7 +371,8 @@ Steps 1 to 4 are one-time and per app. Replace `<app>` with the Heroku app name.
 3. **Scheduler jobs.** Add the Scheduler add-on if the app has none. Then, in its
    dashboard, add two jobs, each every 10 minutes: `python manage.py check_benji_sms_broker`
    (the alarms) and `python manage.py retry_benji_sms_unsent` (MFB-2648, the retry of
-   stored-but-unsent replies).
+   stored-but-unsent replies). The delivery alarms add two more (MFB-2441,
+   [BENJI_SMS_ALARMS.md](BENJI_SMS_ALARMS.md#setup)).
 
    ```bash
    heroku addons:create scheduler:standard -a <app>

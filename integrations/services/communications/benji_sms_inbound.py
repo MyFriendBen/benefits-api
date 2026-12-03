@@ -172,11 +172,9 @@ def _deliver(
     callback = status_callback_url()
     try:
         if for_screen and binding is not None:
-            outbound_sid = send_screen_sms(
-                inbound.sender, body, white_label=binding.white_label, status_callback=callback
-            )
+            sent = send_screen_sms(inbound.sender, body, white_label=binding.white_label, status_callback=callback)
         else:
-            outbound_sid = send_fixed_reply(inbound.sender, body, status_callback=callback)
+            sent = send_fixed_reply(inbound.sender, body, status_callback=callback)
     except BenjiSmsSendError as exc:
         delivery.delete()
         log = logger.warning if exc.code == TWILIO_OPTED_OUT else logger.error
@@ -188,14 +186,15 @@ def _deliver(
         logger.error("Benji SMS fixed reply delivery unknown: reply=%s cause=%s", reply.label, exc.cause)
         return False, False
 
-    if outbound_sid is None:
+    if sent is None:
         # Refused by a gate (kill switch, flag, DEBUG), which logged why.
         delivery.delete()
         return False, True
 
-    delivery.outbound_sid = outbound_sid
+    delivery.outbound_sid = sent.sid
+    delivery.segments = sent.segments
     delivery.sent_at = now
-    delivery.save(update_fields=["outbound_sid", "sent_at"])
+    delivery.save(update_fields=["outbound_sid", "segments", "sent_at"])
     return True, False
 
 

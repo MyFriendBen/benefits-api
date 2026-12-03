@@ -2,7 +2,7 @@ from django.urls import include, path
 from rest_framework import routers
 from . import views
 from . import assistant
-from . import benji_sms_inbound
+from . import benji_sms_inbound, benji_sms_status
 
 router = routers.DefaultRouter()
 router.register(r"screens", views.ScreenViewSet)
@@ -59,6 +59,13 @@ urlpatterns = [
         "assistant/sms/inbound/fallback/",
         benji_sms_inbound.BenjiSmsInboundView.as_view(fallback=True),
         name="benji-sms-inbound-fallback",
+    ),
+    # Where Twilio reports each Benji text's delivery status (MFB-2441). Every send asks
+    # for it by this name (benji_sms.status_callback_url), so it is never set on the number.
+    path(
+        "assistant/sms/status/",
+        benji_sms_status.BenjiSmsStatusView.as_view(),
+        name="benji-sms-status",
     ),
     path(
         "screener-options/<str:white_label>/has-benefits-programs/",
