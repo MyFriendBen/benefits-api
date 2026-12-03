@@ -47,9 +47,10 @@ from programs.programs.cross_white_label.head_start.tx import TxHeadStart
 
 @pytest.mark.integration
 class TestPeIntegrationHarness(PeIntegrationTestCase):
-    # The asserted value has held across 1.779.3 → 1.784.3 → 1.786.5.
+    # The asserted value is PolicyEngine's 2026 Texas per-child figure: FY2023 spending per slot,
+    # uprated to the request year. It moves with the year, not only with the PE version.
 
-    def test_replays_a_member_level_program_from_a_cassette(self):
+    def test_replays_a_member_level_program_from_a_cassette(self) -> None:
         """One household, one POST, one cassette: a 3-year-old under the income limit.
 
         Member-level on purpose — the response is keyed by household member id, so this is
@@ -67,12 +68,12 @@ class TestPeIntegrationHarness(PeIntegrationTestCase):
         add_income(parent, amount=1_496)
         add_member(screen, member_id=2, relationship="child", age=3)
 
-        program = make_program("tx", "tx_head_start", year="2025")
+        program = make_program("tx", "tx_head_start", year="2026")
 
         eligibility = calc_pe_program(screen, TxHeadStart, program)
 
         self.assertTrue(eligibility.eligible)
-        self.assertEqual(screener_value(eligibility), 12_076)
+        self.assertEqual(screener_value(eligibility), 12_320)
 
 
 class TestCheckPeVersionPin(SimpleTestCase):

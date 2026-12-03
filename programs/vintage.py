@@ -449,6 +449,76 @@ PROGRAM_VINTAGE: dict[tuple[str, str], Vintage] = {
         "matching the FNS 2026 income guidelines",
         source="cross_white_label/csfp/specs/mo.md, all 17 scenarios verified at period 2026",
     ),
+    ("mo", "mo_medicaid"): Vintage(
+        edition="2026",
+        basis=Basis.COVERAGE_YEAR,
+        status=Status.CONFIRMED,
+        rule="current benefit year; Missouri's MAGI income maximums in force run April 2026 to "
+        "March 2027, and the spec is written and validated at policy year 2026",
+        source="cross_white_label/medicaid/specs/mo.md (policy year 2026); MO DSS MAGI Appendix A",
+    ),
+    ("mo", "mo_chip"): Vintage(
+        edition="2026",
+        basis=Basis.COVERAGE_YEAR,
+        status=Status.CONFIRMED,
+        # PolicyEngine reads the premium at a month, not the year (see chip/mo.py), so the
+        # year picks the income maximums and the month picks the premium table.
+        rule="current benefit year; the Appendix A income maximums in force run April 2026 to "
+        "March 2027, and the spec's scenarios are validated at policy year 2026",
+        source="cross_white_label/medicaid/chip/specs/mo.md (policy year 2026); MO DSS MAGI Appendix A",
+    ),
+    ("mo", "mo_tanf"): Vintage(
+        edition="2026",
+        basis=Basis.COVERAGE_YEAR,
+        status=Status.CONFIRMED,
+        rule="current benefit year; the spec's scenarios are evaluated against its year, 2026",
+        source="cross_white_label/tanf/specs/mo.md (year 2026)",
+    ),
+    ("mo", "mo_head_start"): Vintage(
+        edition="2026",
+        basis=Basis.COVERAGE_YEAR,
+        status=Status.CONFIRMED,
+        rule="current year: income is tested against the current poverty guideline, and the "
+        "per-child value is PolicyEngine's state spending uprated to the request period",
+        source="45 CFR 1302.12; cross_white_label/head_start/specs/mo.md (2026 per-child value)",
+    ),
+    ("mo", "mo_early_head_start"): Vintage(
+        edition="2026",
+        basis=Basis.COVERAGE_YEAR,
+        status=Status.CONFIRMED,
+        rule="current year: income is tested against the current poverty guideline, and the "
+        "per-participant value is PolicyEngine's state spending uprated to the request period",
+        source="45 CFR 1302.12; cross_white_label/early_head_start/specs/mo.md (2026 uprating)",
+    ),
+    ("tx", "tx_head_start"): Vintage(
+        edition="2026",
+        basis=Basis.COVERAGE_YEAR,
+        status=Status.CONFIRMED,
+        rule="current year: income is tested against the current poverty guideline, and the "
+        "per-child value is PolicyEngine's state spending uprated to the request period",
+        source="45 CFR 1302.12; cross_white_label/head_start/specs/tx.md; policyengine-us "
+        "gov/hhs/head_start/spending.yaml (uprated by gov.hhs.uprating)",
+    ),
+    ("nc", "nc_tanf"): Vintage(
+        edition="2026",
+        basis=Basis.COVERAGE_YEAR,
+        status=Status.CONFIRMED,
+        # There is no NC Work First spec yet, so this rests on the parameters, not a spec.
+        rule="current benefit year; the need standard has not changed since 1997, so the year "
+        "only selects which of PolicyEngine's dated Work First rules apply",
+        source="policyengine-us gov/states/nc/ncdhhs/tanf/need_standard/main.yaml; "
+        "WF-114 Income and Budgeting (January 2024)",
+    ),
+    ("nj", "nj_emergency_medicaid"): Vintage(
+        edition="2026",
+        basis=Basis.COVERAGE_YEAR,
+        status=Status.CONFIRMED,
+        # Reads NJ Medicaid's per-member result (gates_on), so the two must share a year or
+        # the screener would test income at one period and status at another.
+        rule="follows nj_medicaid, whose result it reads: coverage year 2026",
+        source="program-ops cross_white_label/medicaid/emergency/nj/emergency_nj_spec.md; "
+        "nj_emergency_medicaid_program_record.json (year 2026)",
+    ),
     # --- DEFERRED ----------------------------------------------------------------------
     ("cesn", "cesn_care"): Vintage(
         edition="2025",
