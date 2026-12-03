@@ -35,8 +35,8 @@ class TestFederalMedicaidInputs(SimpleTestCase):
     def test_magi_income_counts_boarders_and_all_alimony_and_leaves_out_va_benefits(self) -> None:
         self.assertIn(dependency.member.RentalAndBoarderIncomeDependency, MAGI_INCOME_INPUTS)
         self.assertIn(dependency.member.TaxableAlimonyIncomeDependency, MAGI_INCOME_INPUTS)
-        self.assertIn(dependency.member.PensionIncomeWithoutVeteranDependency, MAGI_INCOME_INPUTS)
-        self.assertNotIn(dependency.member.PensionIncomeDependency, MAGI_INCOME_INPUTS)
+        self.assertIn(dependency.member.PensionIncomeDependency, MAGI_INCOME_INPUTS)
+        self.assertNotIn(dependency.member.VeteransBenefitsDependency, MAGI_INCOME_INPUTS)
         for income_input in MAGI_INCOME_INPUTS:
             self.assertIn(income_input, FederalMedicaid.pe_inputs)
 

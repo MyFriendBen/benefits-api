@@ -9,8 +9,8 @@ Each runs the scenario's household through PolicyEngine once and replays from a 
 Values are asserted in **annual** dollars, which is what the screener reports
 (``estimated_value``); the spec states monthly figures for readability, following the same
 storage convention as ``specs/ks.md``. So a spec expectation of $292/month is asserted as
-$3,505 — PolicyEngine's exact $292.09 × 12, truncated the way the API truncates it. The
-cents are why these are not always exactly monthly × 12.
+$3,504 (12 × $292). PolicyEngine floors the monthly grant to whole dollars, as the spec
+does, so each annual value is exactly monthly × 12.
 
 Three scenarios are documented PE divergences the spec accepts as-is (AC 30/31). In 8 and 18
 PolicyEngine computes a $0 grant where strict Missouri regulation denies on the merits;
@@ -50,9 +50,6 @@ from programs.programs.testing_fixtures.pe_integration import (
 from screener.models import Expense
 from screener.serializers import _write_current_benefits
 from screener.tests.helpers import seed_program
-
-PE_VERSION = "2.116.16"
-PE_VERSION_REASON = "Values change at PolicyEngine 2.145.6. Held here until the change is reconciled with the spec; then remove PE_VERSION and this reason and re-record."
 
 YEAR = "2026"
 
@@ -138,7 +135,7 @@ class TestScenario01GoldenPath(MoTanfScenarioTestCase):
         self.add_person(screen, 1, "headOfHousehold", 1996)
         self.add_person(screen, 2, "child", 2020)
         self.add_person(screen, 3, "child", 2023)
-        self.assert_result(screen, True, 3_505)
+        self.assert_result(screen, True, 3_504)
 
 
 @pytest.mark.integration
@@ -166,7 +163,7 @@ class TestScenario03NotActiveEarner(MoTanfScenarioTestCase):
         self.add_person(screen, 2, "spouse", 1996)
         self.add_person(screen, 3, "child", 2020)
         self.add_person(screen, 4, "child", 2023)
-        self.assert_result(screen, True, 2_661)
+        self.assert_result(screen, True, 2_664)
 
 
 @pytest.mark.integration
@@ -182,7 +179,7 @@ class TestScenario04ActiveEarner(MoTanfScenarioTestCase):
         self.add_person(screen, 2, "spouse", 1996)
         self.add_person(screen, 3, "child", 2020)
         self.add_person(screen, 4, "child", 2023)
-        self.assert_result(screen, True, 3_981)
+        self.assert_result(screen, True, 3_984)
 
 
 @pytest.mark.integration
@@ -198,7 +195,7 @@ class TestScenario05ActiveTwoThirdsAtGate2(MoTanfScenarioTestCase):
         self.add_person(screen, 2, "spouse", 1996)
         self.add_person(screen, 3, "child", 2020)
         self.add_person(screen, 4, "child", 2023)
-        self.assert_result(screen, True, 381)
+        self.assert_result(screen, True, 384)
 
 
 @pytest.mark.integration
@@ -211,7 +208,7 @@ class TestScenario06ResourceLimitBoundary(MoTanfScenarioTestCase):
         screen = self.build(2, household_assets=1_000)
         self.add_person(screen, 1, "headOfHousehold", 1996)
         self.add_person(screen, 2, "child", 2020)
-        self.assert_result(screen, True, 2_809)
+        self.assert_result(screen, True, 2_808)
 
 
 @pytest.mark.integration
@@ -254,7 +251,7 @@ class TestScenario09NotActiveEarnerSmallerHousehold(MoTanfScenarioTestCase):
         head = self.add_person(screen, 1, "headOfHousehold", 1996)
         add_income(head, amount=300)
         self.add_person(screen, 2, "child", 2020)
-        self.assert_result(screen, True, 1_369)
+        self.assert_result(screen, True, 1_368)
 
 
 @pytest.mark.integration
@@ -273,7 +270,7 @@ class TestScenario10GrandparentHeadedHousehold(MoTanfScenarioTestCase):
         self.add_person(screen, 1, "headOfHousehold", 1971)
         self.add_person(screen, 2, "grandChild", 2020)
         self.add_person(screen, 3, "grandChild", 2018)
-        self.assert_result(screen, True, 3_505)
+        self.assert_result(screen, True, 3_504)
 
 
 @pytest.mark.integration
@@ -291,7 +288,7 @@ class TestScenario11SsiChildPayeeOnly(MoTanfScenarioTestCase):
         self.add_person(screen, 1, "headOfHousehold", 1996)
         child = self.add_person(screen, 2, "child", 2016)
         add_income(child, amount=750, income_type="sSI")
-        self.assert_result(screen, True, 1_628)
+        self.assert_result(screen, True, 1_632)
 
 
 @pytest.mark.integration
@@ -307,7 +304,7 @@ class TestScenario12LargerHousehold(MoTanfScenarioTestCase):
         self.add_person(screen, 3, "child", 2018)
         self.add_person(screen, 4, "child", 2016)
         self.add_person(screen, 5, "child", 2014)
-        self.assert_result(screen, True, 4_652)
+        self.assert_result(screen, True, 4_656)
 
 
 @pytest.mark.integration
@@ -321,7 +318,7 @@ class TestScenario13NonQualifyingSiblingExcluded(MoTanfScenarioTestCase):
         self.add_person(screen, 1, "headOfHousehold", 1996)
         self.add_person(screen, 2, "child", 2016)
         self.add_person(screen, 3, "child", 2007)
-        self.assert_result(screen, True, 2_809)
+        self.assert_result(screen, True, 2_808)
 
 
 @pytest.mark.integration
@@ -348,7 +345,7 @@ class TestScenario15ChildcareBelowCap(MoTanfScenarioTestCase):
         add_income(head, amount=300)
         self.add_person(screen, 2, "child", 2020)
         self.add_expense(screen, "childCare", 100)
-        self.assert_result(screen, True, 2_569)
+        self.assert_result(screen, True, 2_568)
 
 
 @pytest.mark.integration
@@ -363,7 +360,7 @@ class TestScenario16ChildcareCapped(MoTanfScenarioTestCase):
         add_income(head, amount=570)
         self.add_person(screen, 2, "child", 2020)
         self.add_expense(screen, "childCare", 300)
-        self.assert_result(screen, True, 1_309)
+        self.assert_result(screen, True, 1_308)
 
 
 @pytest.mark.integration
@@ -377,7 +374,7 @@ class TestScenario17MinimumPaymentFloorBoundary(MoTanfScenarioTestCase):
         head = self.add_person(screen, 1, "headOfHousehold", 1996)
         add_income(head, amount=456)
         self.add_person(screen, 2, "child", 2020)
-        self.assert_result(screen, True, 121)
+        self.assert_result(screen, True, 120)
 
 
 @pytest.mark.integration
@@ -411,7 +408,7 @@ class TestScenario19ChildStudentEarningsExcluded(MoTanfScenarioTestCase):
         self.add_person(screen, 1, "headOfHousehold", 1996)
         child = self.add_person(screen, 2, "child", 2010, student=True, student_full_time=True)
         add_income(child, amount=1_300)
-        self.assert_result(screen, True, 2_809)
+        self.assert_result(screen, True, 2_808)
 
 
 @pytest.mark.integration
@@ -428,7 +425,7 @@ class TestScenario20TwoEarners(MoTanfScenarioTestCase):
         add_income(spouse, amount=200)
         self.add_person(screen, 3, "child", 2020)
         self.add_person(screen, 4, "child", 2023)
-        self.assert_result(screen, True, 2_021)
+        self.assert_result(screen, True, 2_016)
 
 
 @pytest.mark.integration
@@ -442,7 +439,7 @@ class TestScenario21UnearnedIncome(MoTanfScenarioTestCase):
         head = self.add_person(screen, 1, "headOfHousehold", 1996)
         add_income(head, amount=200, income_type="unemployment")
         self.add_person(screen, 2, "child", 2020)
-        self.assert_result(screen, True, 409)
+        self.assert_result(screen, True, 408)
 
 
 @pytest.mark.integration
@@ -456,7 +453,7 @@ class TestScenario22SizeEightPaymentStandard(MoTanfScenarioTestCase):
         self.add_person(screen, 1, "headOfHousehold", 1996)
         for offset, birth_year in enumerate([2024, 2022, 2020, 2018, 2016, 2014, 2012], start=2):
             self.add_person(screen, offset, "child", birth_year)
-        self.assert_result(screen, True, 6_169)
+        self.assert_result(screen, True, 6_168)
 
 
 @pytest.mark.integration
@@ -472,7 +469,7 @@ class TestScenario23IncapacitatedCareDeduction(MoTanfScenarioTestCase):
         self.add_person(screen, 2, "spouse", 1996, long_term_disability=True)
         self.add_person(screen, 3, "child", 2020)
         self.add_expense(screen, "dependentCare", 175)
-        self.assert_result(screen, True, 2_005)
+        self.assert_result(screen, True, 2_004)
 
 
 @pytest.mark.integration
@@ -503,7 +500,7 @@ class TestScenario25UnderTwoChildcareCap(MoTanfScenarioTestCase):
         add_income(head, amount=570)
         self.add_person(screen, 2, "child", 2025)
         self.add_expense(screen, "childCare", 300)
-        self.assert_result(screen, True, 1_609)
+        self.assert_result(screen, True, 1_608)
 
 
 @pytest.mark.integration
@@ -517,7 +514,7 @@ class TestScenario26SelfEmploymentIsNetProfit(MoTanfScenarioTestCase):
         head = self.add_person(screen, 1, "headOfHousehold", 1996)
         add_income(head, amount=300, income_type="selfEmployment")
         self.add_person(screen, 2, "child", 2020)
-        self.assert_result(screen, True, 1_369)
+        self.assert_result(screen, True, 1_368)
 
 
 @pytest.mark.integration
@@ -533,7 +530,7 @@ class TestScenario27AggregateChildcareCap(MoTanfScenarioTestCase):
         self.add_person(screen, 2, "child", 2025)
         self.add_person(screen, 3, "child", 2020)
         self.add_expense(screen, "childCare", 500)
-        self.assert_result(screen, True, 2_405)
+        self.assert_result(screen, True, 2_400)
 
 
 @pytest.mark.integration
@@ -547,7 +544,7 @@ class TestScenario28ChildSupportReceived(MoTanfScenarioTestCase):
         head = self.add_person(screen, 1, "headOfHousehold", 1996)
         add_income(head, amount=31, income_type="childSupport")
         self.add_person(screen, 2, "child", 2020)
-        self.assert_result(screen, True, 2_437)
+        self.assert_result(screen, True, 2_436)
 
 
 @pytest.mark.integration
@@ -562,7 +559,7 @@ class TestScenario29OwnGrantExcluded(MoTanfScenarioTestCase):
         head = self.add_person(screen, 1, "headOfHousehold", 1996)
         add_income(head, amount=234, income_type="cashAssistance")
         self.add_person(screen, 2, "child", 2020)
-        self.assert_result(screen, True, 2_809)
+        self.assert_result(screen, True, 2_808)
 
 
 @pytest.mark.integration
@@ -578,7 +575,7 @@ class TestScenario30Gate1EqualityBoundary(MoTanfScenarioTestCase):
         add_income(head, amount=1_254)
         self.add_person(screen, 2, "child", 2025)
         self.add_expense(screen, "childCare", 200)
-        self.assert_result(screen, True, 1_273)
+        self.assert_result(screen, True, 1_272)
 
 
 @pytest.mark.integration
@@ -617,7 +614,7 @@ class TestScenario32SsiSpouseExcluded(MoTanfScenarioTestCase):
         add_income(spouse, amount=750, income_type="sSI")
         self.add_person(screen, 3, "grandChild", 2020)
         self.add_person(screen, 4, "grandChild", 2018)
-        self.assert_result(screen, True, 3_505)
+        self.assert_result(screen, True, 3_504)
 
 
 @pytest.mark.integration
@@ -636,7 +633,7 @@ class TestScenario33GenericCashAssistanceCounts(MoTanfScenarioTestCase):
         head = self.add_person(screen, 1, "headOfHousehold", 1996)
         add_income(head, amount=200, income_type="cashAssistanceOther")
         self.add_person(screen, 2, "child", 2020)
-        self.assert_result(screen, True, 409)
+        self.assert_result(screen, True, 408)
 
 
 @pytest.mark.integration
@@ -654,7 +651,7 @@ class TestScenario34AgeEighteenDependentChild(MoTanfScenarioTestCase):
         screen = self.build(2)
         self.add_person(screen, 1, "headOfHousehold", 1996)
         self.add_person(screen, 2, "child", 2008)
-        self.assert_result(screen, True, 2_809)
+        self.assert_result(screen, True, 2_808)
 
 
 @pytest.mark.integration
@@ -673,4 +670,4 @@ class TestScenario35WorkersCompensationCounts(MoTanfScenarioTestCase):
         head = self.add_person(screen, 1, "headOfHousehold", 1996)
         add_income(head, amount=200, income_type="workersComp")
         self.add_person(screen, 2, "child", 2020)
-        self.assert_result(screen, True, 409)
+        self.assert_result(screen, True, 408)
