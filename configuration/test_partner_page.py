@@ -56,12 +56,15 @@ PHONE_PLACEHOLDER = "{phone}"
 STYLE_TAGS = {"b", "i"}
 NUMBER_TAGS = {"tel", "sms"}
 LINK_TAGS = NUMBER_TAGS | {"link"}
-PLACEHOLDER = re.compile(r"\{\s*phone\s*\}")
+# The whitespace react-intl allows inside {phone}. Python's \s also matches a non-breaking space, which
+# text pasted from a document often carries and react-intl rejects as a malformed argument.
+ICU_SPACE = "[\t-\r \u0085\u200e\u200f\u2028\u2029]"
+PLACEHOLDER = re.compile(rf"\{{{ICU_SPACE}*phone{ICU_SPACE}*\}}")
 # react-intl reads "<" as an opening tag only when a letter follows it, so "< 200%" and "<18" are
 # plain text, but any "</" starts a closing tag. A tag must then be exactly <name> or </name>.
 TAG_START = re.compile(r"<(?:/|[A-Za-z])")
 TAG = re.compile(r"<(/?)([A-Za-z][\w-]*)>")
-USES_PHONE = re.compile(r"\{\s*phone\s*[,}]")
+USES_PHONE = re.compile(rf"\{{{ICU_SPACE}*phone{ICU_SPACE}*[,}}]")
 # 2-1-1 and other three-digit service numbers or a full US number to call; SMS short codes are five
 # or six digits.
 NUMBER_DIGITS = {"tel": {3, 10, 11}, "sms": {5, 6, 10, 11}}
@@ -226,7 +229,8 @@ def _url_errors(value: Any, where: str, languages: set[str]) -> list[str]:
 
 
 def _number_errors(value: Any, where: str, allowed_digit_counts: set[int]) -> list[str]:
-    digits = re.sub(r"\D", "", value) if isinstance(value, str) else ""
+    # Digits in any script count, as 0-9: the screener dials a translated "२-१-१" as 211.
+    digits = "".join(str(int(char)) for char in value if char.isdecimal()) if isinstance(value, str) else ""
     if len(digits) not in allowed_digit_counts or (len(digits) == 11 and not digits.startswith("1")):
         return [f"{where} is not a number that can be dialed or texted: {value!r}."]
     return []
@@ -624,6 +628,8 @@ class TestPartnerPageValidation(SimpleTestCase):
             "Free help </>",
             "Free </ b> help",
             "Call 2-1-1 '> now",
+            "Call {\u00a0phone} today.",
+            "Call {phone\u3000} today.",
         )
         for message in bad_messages:
             with self.subTest(message=message):
@@ -646,6 +652,29 @@ class TestPartnerPageValidation(SimpleTestCase):
         errors = self._errors_with("partnerInfo", "partner", self._panel(item))
         self.assertEqual(len(errors), 1)
         self.assertIn("inside another link", errors[0])
+
+    def test_accepts_the_spaces_react_intl_allows_around_phone(self) -> None:
+        for message in ("Call { phone } today.", "Call {\tphone\n} today.", "Call {\u2028phone} today."):
+            with self.subTest(message=message):
+                data = {name: dict(values) for name, values in self.VALID.items()}
+                data["footerPhone"] = {"default": "", "partner": "(866) 760-6489"}
+                block = {"type": "text", "text": {"id": "partner.call", "defaultMessage": message}}
+                data["partnerInfo"]["partner"] = {"helpPanel": None, "blocks": [block]}
+                self.assertEqual(partner_page_errors(data, self.LANGUAGES), [])
+
+    def test_counts_digits_in_any_script(self) -> None:
+        cases = (
+            ("phone", "<tel>२-१-१</tel>", []),
+            ("phone", "<tel>१-८६६-७६०-६४८९</tel>", []),
+            ("text", "<sms>٨٩٨٢١١</sms>", []),
+            ("phone", "<tel>२-८६६-७६०-६४८९</tel>", ["is not a number that can be dialed or texted"]),
+        )
+        for item_type, text, expected in cases:
+            with self.subTest(text=text):
+                errors = self._errors_with("partnerInfo", "partner", self._panel(self._item(item_type, text)))
+                self.assertEqual(len(errors), len(expected), errors)
+                for error, fragment in zip(errors, expected):
+                    self.assertIn(fragment, error)
 
     def test_keeps_tags_out_of_call_and_text_links(self) -> None:
         cases = (
