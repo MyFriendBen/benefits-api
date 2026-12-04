@@ -57,9 +57,9 @@ STYLE_TAGS = {"b", "i"}
 NUMBER_TAGS = {"tel", "sms"}
 LINK_TAGS = NUMBER_TAGS | {"link"}
 PLACEHOLDER = re.compile(r"\{\s*phone\s*\}")
-# react-intl reads "<" as a tag only when a letter follows it (after an optional "/"), so "< 200%"
-# and "<18" are plain text. A tag must then be exactly <name> or </name>.
-TAG_START = re.compile(r"</?[A-Za-z]")
+# react-intl reads "<" as an opening tag only when a letter follows it, so "< 200%" and "<18" are
+# plain text, but any "</" starts a closing tag. A tag must then be exactly <name> or </name>.
+TAG_START = re.compile(r"<(?:/|[A-Za-z])")
 TAG = re.compile(r"<(/?)([A-Za-z][\w-]*)>")
 USES_PHONE = re.compile(r"\{\s*phone\s*[,}]")
 # 2-1-1 and other three-digit service numbers or a full US number to call; SMS short codes are five
@@ -99,11 +99,15 @@ def _parse_partner_text(message: str, where: str, allowed_tags: set[str], phone:
         piece = char
         uses_phone = False
 
-        if char == "'" and message[index + 1 : index + 2] in ("{", "}", "<"):
+        # '' is an escaped apostrophe: react-intl shows one ' and reads on normally.
+        if message.startswith("''", index):
+            piece = "'"
+            index += 2
+        elif char == "'" and message[index + 1 : index + 2] in ("{", "}", "<", ">"):
             errors.append(f"{where} has a ' right before {message[index + 1]}, which react-intl reads as quoting.")
             index += 1
             continue
-        if char == "{":
+        elif char == "{":
             match = PLACEHOLDER.match(message, index)
             if match is None:
                 end = _closing_brace(message, index)
@@ -551,7 +555,10 @@ class TestPartnerPageValidation(SimpleTestCase):
         data = {name: dict(values) for name, values in self.VALID.items()}
         data["footerPhone"] = {"default": "", "partner": "(866) 760-6489"}
         item = self._item("phone", "<tel>Dial 2-1-1</tel> or <tel>{phone}</tel> toll free")
-        block = {"type": "text", "text": {"id": "partner.call", "defaultMessage": "Call <b>2-1-1</b> or { phone }."}}
+        block = {
+            "type": "text",
+            "text": {"id": "partner.call", "defaultMessage": "Call <b>2-1-1</b> or { phone }. It''s ''{phone}''."},
+        }
         data["partnerInfo"]["partner"] = self._panel(item) | {"blocks": [block]}
         self.assertEqual(partner_page_errors(data, self.LANGUAGES), [])
 
@@ -606,6 +613,9 @@ class TestPartnerPageValidation(SimpleTestCase):
             "Call 2-1-1 }",
             "Free</b> legal help",
             "Call <tel\n>2-1-1",
+            "Free help </>",
+            "Free </ b> help",
+            "Call 2-1-1 '> now",
         )
         for message in bad_messages:
             with self.subTest(message=message):
