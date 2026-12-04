@@ -9,7 +9,7 @@ as a broken header or a missing panel, with no other check in between.
 
 import re
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from django.test import SimpleTestCase
 
@@ -30,7 +30,7 @@ BRANDING_KEYS = ("theme", "logoSource", "logoAlt", "logoClass")
 # Their migration registers the image in the screener and sets logoSource; until then the shared
 # layout would show the default MyFriendBen logo, whose white wordmark vanishes on a white header.
 # Remove each entry as its logoSource lands.
-LIGHT_HEADER_LOGO_PENDING = {("co", "211co"), ("nc", "211nc"), ("nc", "ccla"), ("nc", "lanc")}
+LIGHT_HEADER_LOGO_PENDING = {("co", "211co"), ("nc", "211nc")}
 
 # The uiOptions flags that give a referrer a white header today: "white_header" on the standard
 # header, and the flags that pick a custom white header component (BrandedHeader in the screener's
@@ -795,6 +795,31 @@ class TestPartnerPageConfiguration(SimpleTestCase):
             with self.subTest(white_label=code):
                 languages = set(white_label_data.language_options)
                 self.assertEqual(partner_page_errors(white_label_data.referrer_data, languages), [])
+
+    def test_partner_share_links_open_the_partners_page(self) -> None:
+        """
+        The screener's share modal sends a partner page's shareLink when it names a referrer, so the
+        person it's shared with lands on the partner's page. A link without the white label's path opens
+        the generic language and state pickers instead, and one naming another referrer credits the
+        wrong partner.
+        """
+        for code, white_label_data in white_label_config.items():
+            if code in NOT_ON_PARTNER_LAYOUT:
+                continue
+
+            for referrer, link in white_label_data.referrer_data.get("shareLink", {}).items():
+                url = urlparse(link)
+                shared_referrer = parse_qs(url.query).get("referrer")
+                if not shared_referrer:
+                    continue
+
+                with self.subTest(white_label=code, referrer=referrer):
+                    self.assertEqual(url.scheme, "https", link)
+                    self.assertTrue(
+                        url.path == f"/{code}" or url.path.startswith(f"/{code}/"),
+                        f"{link} must open the {code} screener (/{code}/step-1?referrer=...).",
+                    )
+                    self.assertEqual(shared_referrer, [referrer], link)
 
     def test_state_overrides_keep_the_base_defaults(self) -> None:
         """
