@@ -555,11 +555,11 @@ class ConfigurationData:
         "stateName": {"default": ""},
         # Partner phone number shown in a referrer's branded footer, formatted for display; the
         # frontend builds the tel: link from its digits. Empty hides the footer's phone link.
+        # On the standard layout, partnerInfo shows it through the {phone} placeholder.
         "footerPhone": {"default": ""},
-        # Standard partner page layout. The screener's shared layout reads these (partnerInfo once
-        # its partner information section is built), so a partner page is set up here rather than in
-        # custom frontend code. Partners still on a custom page keep it until their group's
-        # standard_layout_* feature flag is on.
+        # Standard partner page layout. The screener's shared layout reads these, so a partner
+        # page is set up here rather than in custom frontend code. Partners still on a custom page
+        # keep it until their group's standard_layout_* feature flag is on.
         # Shapes are documented in _template.py and checked by configuration/test_partner_page.py.
         # "light" is the white header, "dark" the MyFriendBen navy one.
         "headerStyle": {"default": "dark"},
