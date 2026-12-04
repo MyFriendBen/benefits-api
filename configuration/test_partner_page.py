@@ -68,6 +68,15 @@ USES_PHONE = re.compile(rf"\{{{ICU_SPACE}*phone{ICU_SPACE}*[,}}]")
 # 2-1-1 and other three-digit service numbers or a full US number to call; SMS short codes are five
 # or six digits.
 NUMBER_DIGITS = {"tel": {3, 10, 11}, "sms": {5, 6, 10, 11}}
+# Where 0 sits in each digit set the screener dials besides 0-9, the same list as OTHER_ZEROS in its
+# src/Components/Referrer/footerPhone.ts. Machine translation writes numbers in a language's own digits:
+# in December 2026, production translations did so in most Nepali and Burmese text with digits and in a
+# few Arabic ones. Digits from any other set don't count, since the screener can't dial them.
+OTHER_DIGIT_ZEROS = (
+    "\u0660",  # Arabic-Indic (Arabic, Urdu)
+    "\u0966",  # Devanagari (Nepali)
+    "\u1040",  # Myanmar (Burmese)
+)
 BLOCK_FIELDS = {
     "text": {"type", "text"},
     "link": {"type", "text", "url"},
@@ -228,9 +237,21 @@ def _url_errors(value: Any, where: str, languages: set[str]) -> list[str]:
     return errors
 
 
+def _dial_digits(value: str) -> str:
+    """The digits the screener dials for a displayed number, as 0-9: "२-१-१" is 211."""
+    digits = []
+    for char in value:
+        if char in "0123456789":
+            digits.append(char)
+            continue
+        for zero in OTHER_DIGIT_ZEROS:
+            if ord(zero) <= ord(char) <= ord(zero) + 9:
+                digits.append(str(ord(char) - ord(zero)))
+    return "".join(digits)
+
+
 def _number_errors(value: Any, where: str, allowed_digit_counts: set[int]) -> list[str]:
-    # Digits in any script count, as 0-9: the screener dials a translated "२-१-१" as 211.
-    digits = "".join(str(int(char)) for char in value if char.isdecimal()) if isinstance(value, str) else ""
+    digits = _dial_digits(value) if isinstance(value, str) else ""
     if len(digits) not in allowed_digit_counts or (len(digits) == 11 and not digits.startswith("1")):
         return [f"{where} is not a number that can be dialed or texted: {value!r}."]
     return []
@@ -662,11 +683,13 @@ class TestPartnerPageValidation(SimpleTestCase):
                 data["partnerInfo"]["partner"] = {"helpPanel": None, "blocks": [block]}
                 self.assertEqual(partner_page_errors(data, self.LANGUAGES), [])
 
-    def test_counts_digits_in_any_script(self) -> None:
+    def test_counts_digits_in_the_scripts_the_screener_dials(self) -> None:
         cases = (
             ("phone", "<tel>२-१-१</tel>", []),
             ("phone", "<tel>१-८६६-७६०-६४८९</tel>", []),
             ("text", "<sms>٨٩٨٢١١</sms>", []),
+            ("text", "<sms>၈၉၈-၂၁၁</sms>", []),
+            ("phone", "<tel>২-১-১</tel>", ["is not a number that can be dialed or texted"]),
             ("phone", "<tel>२-८६६-७६०-६४८९</tel>", ["is not a number that can be dialed or texted"]),
         )
         for item_type, text, expected in cases:
