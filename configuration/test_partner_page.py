@@ -30,7 +30,7 @@ BRANDING_KEYS = ("theme", "logoSource", "logoAlt", "logoClass")
 # Their migration registers the image in the screener and sets logoSource; until then the shared
 # layout would show the default MyFriendBen logo, whose white wordmark vanishes on a white header.
 # Remove each entry as its logoSource lands.
-LIGHT_HEADER_LOGO_PENDING = {("co", "211co"), ("nc", "211nc"), ("nc", "ccla"), ("nc", "lanc")}
+LIGHT_HEADER_LOGO_PENDING = {("co", "211co"), ("nc", "211nc")}
 
 # The uiOptions flags that give a referrer a white header today: "white_header" on the standard
 # header, and the flags that pick a custom white header component (BrandedHeader in the screener's
