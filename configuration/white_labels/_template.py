@@ -374,7 +374,8 @@ class {{code_capitalize}}ConfigurationData(ConfigurationData):
     #       key of logoMap in the screener's src/Components/Referrer/referrerDataInfo.tsx
     #   - Text here can say {phone} to show the referrer's footerPhone, and use <b>...</b> for bold
     #     and <i>...</i> for italics. Item text, notes and text blocks can also hold <tel>/<sms>
-    #     numbers; only item text takes <link>. Image "alt" is plain. No other placeholders or tags.
+    #     numbers; only item text takes <link>. A <tel>/<sms> holds only text and {phone}, so bold
+    #     goes outside it: <b><tel>2-1-1</tel></b>. Image "alt" is plain. No other placeholders or tags.
     # ==========================================================================================
 
     # TODO: Configure branding, step flow, and features

@@ -85,9 +85,10 @@ def _parse_partner_text(message: str, where: str, allowed_tags: set[str], phone:
     Read partner text the way react-intl does, returning its problems and the tags it uses.
 
     Tags must be allowed here, closed, and closed in the order they opened, and no link may sit
-    inside another. The text a <tel> or <sms> wraps, with {phone} filled in from the referrer's
-    footerPhone, must be a number that can be called or texted, since the screener builds the link
-    from those digits.
+    inside another. A <tel> or <sms> holds only text and {phone}, no tags, so the screener reads
+    its number straight from the text; bold goes outside it. That text, with {phone} filled in from
+    the referrer's footerPhone, must be a number that can be called or texted, since the screener
+    builds the link from those digits.
     """
     errors: list[str] = []
     used: set[str] = set()
@@ -112,7 +113,8 @@ def _parse_partner_text(message: str, where: str, allowed_tags: set[str], phone:
             if match is None:
                 end = _closing_brace(message, index)
                 errors.append(
-                    f"{where} uses {message[index : end + 1 if end != -1 else None]!r}; only a plain {PHONE_PLACEHOLDER} works."
+                    f"{where} uses {message[index : end + 1 if end != -1 else None]!r}; "
+                    f"only a plain {PHONE_PLACEHOLDER} works."
                 )
                 index = len(message) if end == -1 else end + 1
                 continue
@@ -137,7 +139,13 @@ def _parse_partner_text(message: str, where: str, allowed_tags: set[str], phone:
                 allowed = ", ".join(f"<{tag}>" for tag in sorted(allowed_tags)) or "no tags"
                 errors.append(f"{where} uses <{name}>, but this text allows {allowed}.")
             if not closing:
-                if name in LINK_TAGS and any(tag in LINK_TAGS for tag, _, _ in open_tags):
+                number_tag = next((tag for tag, _, _ in open_tags if tag in NUMBER_TAGS), None)
+                if number_tag:
+                    errors.append(
+                        f"{where} puts <{name}> inside <{number_tag}>, which holds only text and {PHONE_PLACEHOLDER}; "
+                        f"put the tag outside it, as in <b><{number_tag}>2-1-1</{number_tag}></b>."
+                    )
+                elif name in LINK_TAGS and any(tag in LINK_TAGS for tag, _, _ in open_tags):
                     errors.append(f"{where} puts <{name}> inside another link, which can't hold a link.")
                 open_tags.append((name, [], []))
             elif not open_tags or open_tags[-1][0] != name:
@@ -638,6 +646,26 @@ class TestPartnerPageValidation(SimpleTestCase):
         errors = self._errors_with("partnerInfo", "partner", self._panel(item))
         self.assertEqual(len(errors), 1)
         self.assertIn("inside another link", errors[0])
+
+    def test_keeps_tags_out_of_call_and_text_links(self) -> None:
+        cases = (
+            ("phone", "Call <tel><b>2-1-1</b></tel>"),
+            ("text", "Text <sms><i>898-211</i></sms>"),
+            ("phone", "Call <tel>2-1-1 <link>here</link></tel>"),
+        )
+        for item_type, text in cases:
+            with self.subTest(text=text):
+                item = self._item(item_type, text, **({"url": "https://example.org"} if "<link>" in text else {}))
+                errors = self._errors_with("partnerInfo", "partner", self._panel(item))
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn("holds only text", errors[0])
+
+    def test_accepts_bold_around_a_call_or_text_link(self) -> None:
+        for item_type, text in (("phone", "Call <b><tel>2-1-1</tel></b>"), ("text", "Text <b><sms>898-211</sms></b>")):
+            with self.subTest(text=text):
+                self.assertEqual(
+                    self._errors_with("partnerInfo", "partner", self._panel(self._item(item_type, text))), []
+                )
 
     def test_checks_the_number_a_tag_wraps_with_the_footer_phone_filled_in(self) -> None:
         cases = (
