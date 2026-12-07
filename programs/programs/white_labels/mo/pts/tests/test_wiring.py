@@ -7,7 +7,7 @@ inspecting the request rather than calling out. The spec's Test Scenarios 1–22
 asserted end to end against PolicyEngine in
 ``programs/programs/white_labels/mo/pts/tests/test_mo_pts.py``, one VCR integration test per scenario.
 
-The split is deliberate. Six inputs depart from the usual set, each because a shared
+The split is deliberate. Five inputs depart from the usual set, each because a shared
 dependency delivers the right dollars to a PolicyEngine variable this formula does not
 read. A scenario test catches that as a wrong dollar amount; the tests here catch it as
 the wrong request, which is the level a regression is actually diagnosable at. Every one
@@ -38,6 +38,7 @@ import programs.framework.pe_dependencies as dependency
 from integrations.clients.policyengine.registry import all_calculators
 from programs.framework.pe_base import PolicyEngineTaxUnitCalulator
 from programs.framework.pe_dependencies.payload import bucket_payload, build_pe_input, pe_input
+from programs.programs.cross_white_label.medicaid.mo import MoHealthNet
 from programs.programs.cross_white_label.msp.mo import MoMsp
 from programs.models import WhiteLabel
 from screener.models import Expense, HouseholdMember, IncomeStream, Screen
@@ -195,7 +196,7 @@ class TestVeteranIncomeRouting(MoPtsScenarioTestCase):
         self.assertIn(46_800, self.people_values(screen, "veterans_benefits").values())
 
     def test_veteran_income_is_not_double_counted_as_pension(self):
-        """``PensionIncomeWithoutVeteranDependency`` holds the stream back from
+        """The shared ``PensionIncomeDependency`` holds the stream back from
         ``taxable_pension_income`` so it is counted once."""
         screen = self.veteran_screen("headOfHousehold")
         self.assertEqual(set(self.people_values(screen, "taxable_pension_income").values()), {0})
@@ -490,3 +491,52 @@ class TestQualifyingPaymentRouting(MoPtsScenarioTestCase):
             1_700,
         )
         self.assertEqual(sum(self.people_values(screen, "real_estate_taxes").values()), 1_700)
+
+
+class TestVeteranIncomeAlongsideOtherPrograms(MoPtsScenarioTestCase):
+    """One request carries every program on a screen, so veteran income must be described
+    the same way by all of them.
+
+    Each program was tested alone, which cannot see two programs disagree. MO PTS sent
+    ``veteran`` as ``veterans_benefits`` while every program built on the shared pension
+    dependency sent it as ``taxable_pension_income``; the disagreement dropped MO PTS for
+    any household reporting veteran income.
+    """
+
+    def build_veteran_screen(self):
+        return self.build_screen(
+            [
+                {
+                    "birth": (1974, 1),
+                    "relationship": "headOfHousehold",
+                    "incomes": {"veteran": 46_800},
+                    "disabled": True,
+                }
+            ],
+            "homeowner",
+            "propertyTax",
+            1_100,
+        )
+
+    def plan(self, screen):
+        program = Mock()
+        program.year.period = PERIOD
+        programs = [
+            MoPts(screen, program, screen.missing_fields()),
+            MoHealthNet(screen, program, screen.missing_fields()),
+        ]
+        return build_pe_input(screen, programs)
+
+    def test_programs_do_not_disagree_about_veteran_income(self):
+        plan = self.plan(self.build_veteran_screen())
+        self.assertEqual(plan.conflicts, [])
+        self.assertEqual(plan.dropped_program_indexes, [])
+        self.assertEqual(len(plan.buckets), 1)
+        self.assertEqual(plan.buckets[0].program_indexes, [0, 1])
+
+    def test_veteran_income_is_sent_once_as_veterans_benefits(self):
+        people = self.plan(self.build_veteran_screen()).payload["household"]["people"]
+        veterans_benefits = [person["veterans_benefits"][PERIOD] for person in people.values()]
+        pension = [person["taxable_pension_income"][PERIOD] for person in people.values()]
+        self.assertEqual(veterans_benefits, [46_800])
+        self.assertEqual(pension, [0])
