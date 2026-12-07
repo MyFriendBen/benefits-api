@@ -207,11 +207,12 @@ class TestFooterPhoneConfiguration(SimpleTestCase):
                 if phone == "":
                     continue
 
-                digits = re.sub(r"[^0-9]", "", phone)  # the screener dials ASCII digits only
+                # Any digit counts, so a non-ASCII one fails: the screener dials ASCII digits only.
+                digits = re.sub(r"\D", "", phone)
 
                 with self.subTest(white_label=code, referrer=referrer):
                     self.assertTrue(
-                        len(digits) == 10 or (len(digits) == 11 and digits.startswith("1")),
+                        digits.isascii() and (len(digits) == 10 or (len(digits) == 11 and digits.startswith("1"))),
                         f'White label "{code}" has a footerPhone for "{referrer}" that is not a US '
                         f"phone number: {phone!r}.",
                     )

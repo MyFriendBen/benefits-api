@@ -52,7 +52,7 @@ class PlaceholderErrorsTest(SimpleTestCase):
 
     def test_requires_the_english_text(self) -> None:
         data = {"partner.call": {"active": True, "no_auto": True, "langs": {"es": ["Llame al {phone}", True]}}}
-        self.assertEqual(entry_errors(data), ["partner.call has no en-us text; include the English text."])
+        self.assertEqual(entry_errors(data), ["partner.call has no en-us entry; include the English text."])
 
     def test_accepts_an_entry_whose_english_text_is_null(self) -> None:
         data = {

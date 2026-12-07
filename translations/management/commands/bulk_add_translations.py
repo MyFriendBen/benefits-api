@@ -9,8 +9,9 @@ import json
 
 def entry_errors(data: dict) -> list[str]:
     """
-    Every entry needs its English text: without it, add_translation would overwrite the stored
-    English with "". And every translation must keep the English text's placeholders, since the
+    Every entry needs an en-us entry: without one, add_translation would overwrite the stored
+    English with "". A blank en-us value is written as given, as bulk_export writes it (many
+    labels, such as optional program fields, have blank English). And every translation must keep the English text's placeholders, since the
     screener fills them by name ({phone} becomes the partner's call link). Pre-translated text skips
     the machine translation check that add_translations runs, so check it here. Empty translations
     are skipped.
@@ -18,7 +19,7 @@ def entry_errors(data: dict) -> list[str]:
     errors = []
     for label, details in data.items():
         if settings.LANGUAGE_CODE not in details["langs"]:
-            errors.append(f"{label} has no {settings.LANGUAGE_CODE} text; include the English text.")
+            errors.append(f"{label} has no {settings.LANGUAGE_CODE} entry; include the English text.")
             continue
         english = details["langs"][settings.LANGUAGE_CODE][0] or ""
         for lang, (message, *_) in details["langs"].items():
