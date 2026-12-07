@@ -378,6 +378,10 @@ LOGGING["loggers"]["integrations.services.communications.benji_sms_turn"] = {"ha
 # MessageSid, which resolves to the phone number at Twilio. The Celery worker logs INFO
 # (Procfile), so keep the SDK at WARNING (MFB-2439).
 LOGGING["loggers"]["twilio.http_client"] = {"level": "WARNING"}
+# A number Twilio refuses for Save My Results or the sign-up step (MFB-2551): one INFO
+# line with Twilio's error code and no number, in place of the Sentry error it was.
+LOGGING["loggers"]["screener.views"] = {"handlers": ["console"], "level": "INFO"}
+LOGGING["loggers"]["authentication.views"] = {"handlers": ["console"], "level": "INFO"}
 
 # Cache Configuration
 # Uses Redis in production (REDIS_URL is set automatically by the Heroku Redis add-on).

@@ -7,6 +7,7 @@ attempt, and the popup's "try again"). Now `MessageUser.send_text` raises
 popup can say the number can't receive texts.
 """
 
+import logging
 from unittest import mock
 
 from django.contrib.auth.models import Permission
@@ -180,3 +181,16 @@ class UntextableNumberEndpointTests(APITestCase):
         self.create.side_effect = twilio_error(AUTH_FAILED, 401)
 
         self.assertEqual(self._text().status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class RefusalLogIsEmittedTests(TestCase):
+    """`assertLogs` installs its own handler, so it can't tell whether production
+    emits these lines. The root logger has no handler, so the loggers need their own."""
+
+    def test_the_refusal_loggers_reach_the_console_at_info(self):
+        for name in ("screener.views", "authentication.views"):
+            with self.subTest(logger=name):
+                logger = logging.getLogger(name)
+
+                self.assertTrue(logger.isEnabledFor(logging.INFO))
+                self.assertIn("console", [handler.get_name() for handler in logger.handlers])
