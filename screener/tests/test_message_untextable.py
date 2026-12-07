@@ -32,9 +32,11 @@ NOT_MOBILE = 21614
 AUTH_FAILED = 20003
 BAD_FROM_NUMBER = 21606
 TWILIO_RATE_LIMITED = 20429
-# Often our From number lacking SMS, and a region our account hasn't enabled.
+# Often our From number lacking SMS, a region our account hasn't enabled, and a
+# To/From combination Twilio can't route: each can be ours to fix.
 SENDER_CANT_SMS = 21407
 REGION_NOT_ENABLED = 21408
+TO_FROM_COMBINATION = 21612
 
 
 def twilio_error(code: int, status_code: int = 400) -> TwilioRestException:
@@ -84,6 +86,7 @@ class SendTextTests(TestCase):
             (TWILIO_RATE_LIMITED, 429),
             (SENDER_CANT_SMS, 400),
             (REGION_NOT_ENABLED, 400),
+            (TO_FROM_COMBINATION, 400),
         ):
             with self.subTest(code=code):
                 self.create.side_effect = twilio_error(code, status_code)
