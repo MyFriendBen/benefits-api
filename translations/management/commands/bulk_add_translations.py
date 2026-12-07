@@ -1,39 +1,34 @@
-from collections import Counter
 from django.core.management.base import BaseCommand, CommandError
-from integrations.clients.google_translate import _ICU_RE, _PLACEHOLDER_RE
 from translations.models import Translation
+from translations.placeholders import placeholder_diff
 from django.conf import settings
 from sys import stdin
 import argparse
 import json
 
 
-def _placeholders(message: str) -> Counter:
-    # "{ phone }" and "{phone}" are the same placeholder; "{ph one}" is a different one.
-    return Counter("{" + match[1:-1].strip() + "}" for match in _PLACEHOLDER_RE.findall(message))
-
-
-def placeholder_errors(data: dict) -> list[str]:
+def entry_errors(data: dict) -> list[str]:
     """
-    Every translation must keep its English text's placeholders, since the screener fills them
-    by name ({phone} becomes the partner's call link). Pre-translated text skips the machine
-    translation check that add_translations runs, so check it here. Empty translations and
-    plural/select messages, whose forms differ by language, are skipped.
+    Every entry needs its English text: without it, add_translation would overwrite the stored
+    English with "". And every translation must keep the English text's placeholders, since the
+    screener fills them by name ({phone} becomes the partner's call link). Pre-translated text skips
+    the machine translation check that add_translations runs, so check it here. Empty translations
+    are skipped.
     """
     errors = []
     for label, details in data.items():
-        english = details["langs"].get(settings.LANGUAGE_CODE, [""])[0] or ""
-        if _ICU_RE.search(english):
+        if settings.LANGUAGE_CODE not in details["langs"]:
+            errors.append(f"{label} has no {settings.LANGUAGE_CODE} text; include the English text.")
             continue
-        expected = _placeholders(english)
+        english = details["langs"][settings.LANGUAGE_CODE][0] or ""
         for lang, (message, *_) in details["langs"].items():
-            if lang == settings.LANGUAGE_CODE or not message or _ICU_RE.search(message):
+            if lang == settings.LANGUAGE_CODE or not message:
                 continue
-            actual = _placeholders(message)
-            if actual != expected:
+            diff = placeholder_diff(english, message)
+            if diff:
+                missing, extra = diff
                 errors.append(
-                    f"{label} ({lang}) has placeholders {sorted(actual.elements())}, "
-                    f"but the English text has {sorted(expected.elements())}."
+                    f"{label} ({lang}) is missing placeholders {sorted(missing)} and has extra {sorted(extra)}."
                 )
     return errors
 
@@ -52,7 +47,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options) -> None:
         data = json.load(options["data"])
 
-        errors = placeholder_errors(data)
+        errors = entry_errors(data)
         if errors:
             raise CommandError("Nothing was added.\n" + "\n".join(errors))
 

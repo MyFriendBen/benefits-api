@@ -54,7 +54,7 @@ PHONE = "phone"
 LINK_KINDS = {"tel": {"tel"}, "sms": {"sms"}, "url": {"url", "text"}}
 # The whitespace react-intl allows inside a placeholder. Python's \s also matches a non-breaking space,
 # which text pasted from a document often carries and react-intl rejects as a malformed argument.
-ICU_SPACE = "[\t-\r \u0085‎‏  ]"
+ICU_SPACE = "[\t-\r \u0085\u200e\u200f\u2028\u2029]"
 LINK_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 PLACEHOLDER = re.compile(rf"\{{{ICU_SPACE}*({LINK_NAME.pattern}){ICU_SPACE}*\}}")
 # react-intl reads "<" as the start of a tag when a letter or "/" follows it, so "< 200%" and "<18" are
@@ -787,6 +787,7 @@ class TestPartnerPageConfiguration(SimpleTestCase):
 
                 with self.subTest(white_label=code, referrer=referrer):
                     self.assertEqual(url.scheme, "https", link)
+                    self.assertEqual(url.netloc, "screener.myfriendben.org", link)
                     self.assertTrue(
                         url.path == f"/{code}" or url.path.startswith(f"/{code}/"),
                         f"{link} must open the {code} screener (/{code}/step-1?referrer=...).",

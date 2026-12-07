@@ -207,7 +207,7 @@ class TestFooterPhoneConfiguration(SimpleTestCase):
                 if phone == "":
                     continue
 
-                digits = re.sub(r"\D", "", phone)
+                digits = re.sub(r"[^0-9]", "", phone)  # the screener dials ASCII digits only
 
                 with self.subTest(white_label=code, referrer=referrer):
                     self.assertTrue(
