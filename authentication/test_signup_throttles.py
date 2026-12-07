@@ -139,13 +139,15 @@ class SignUpThrottleTests(APITestCase):
         self.assertEqual(self._sign_ups(1), [THROTTLED])
 
     def test_formatting_variants_share_one_budget(self, message_user, get_cms_integration):
-        """Reformatting the number must not buy a fresh budget."""
+        """Reformatting the number must not buy a fresh budget, and the number texted
+        is the E.164 form the throttle counted."""
         self._integration(get_cms_integration)
-        variants = ["+13035550100", "+1 (303) 555-0100", "+1-303-555-0100"]
+        variants = ["+1 (303) 555-0100", "+1-303-555-0100", "+13035550100"]
 
         statuses = [self._sign_up(ip=f"198.51.100.{i}", cell=phone) for i, phone in enumerate(variants)]
 
         self.assertEqual(statuses, [OK] * PHONE_HOUR + [THROTTLED])
+        self.assertEqual(message_user.return_value.send_text.call_args_list, [mock.call(PHONE)] * PHONE_HOUR)
 
     def test_a_typo_fix_is_a_different_budget(self, message_user, get_cms_integration):
         self._integration(get_cms_integration)
@@ -208,6 +210,18 @@ class SignUpThrottleTests(APITestCase):
             self.client.options(url, REMOTE_ADDR="203.0.113.1")
 
         self.assertEqual([self._sign_up(cell=f"+1303555{i:04d}") for i in range(IP_HOUR)], [OK] * IP_HOUR)
+
+    def test_patch_is_not_routed(self, message_user, get_cms_integration):
+        """The throttle counts PUT only, so PATCH must not reach the sending code."""
+        self._integration(get_cms_integration)
+        screen = self._screen()
+
+        response = self.client.patch(f"/api/users/{screen.uuid}/", self._body(), format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        message_user.assert_not_called()
+        screen.refresh_from_db()
+        self.assertIsNone(screen.user)
 
     def test_a_throttled_response_says_when_to_retry(self, message_user, get_cms_integration):
         self._integration(get_cms_integration)
@@ -300,6 +314,23 @@ class SignUpThrottleTests(APITestCase):
             self.assertEqual(self._sign_up(ip=f"198.51.100.{i}", screen=screen), OK)
 
         integration.update.assert_called()
+        message_user.return_value.send_text.assert_not_called()
+        self.assertEqual(self._sign_up(ip="198.51.100.200"), OK)
+
+    def test_an_existing_user_new_to_the_cms_is_not_texted(self, message_user, get_cms_integration):
+        """The throttle keyed on the request's `cell`, which an existing user's update
+        ignores, so the stored number would be texted outside its budget."""
+        integration = self._integration(get_cms_integration)
+        user = User.objects.create_user(email_or_cell=OTHER_PHONE)
+        user.cell = OTHER_PHONE
+        user.send_updates = True
+        user.save()
+        screen = str(self._screen(user=user).uuid)
+
+        for i in range(PHONE_DAY * 2):
+            self.assertEqual(self._sign_up(ip=f"198.51.100.{i}", screen=screen), OK)
+
+        integration.add.assert_called()
         message_user.return_value.send_text.assert_not_called()
         self.assertEqual(self._sign_up(ip="198.51.100.200"), OK)
 

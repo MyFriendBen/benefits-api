@@ -28,6 +28,9 @@ class UserViewSet(mixins.UpdateModelMixin, viewsets.GenericViewSet):
     serializer_class = UserSerializer
     permission_classes = [permissions.DjangoModelPermissions]
     throttle_classes = [SignUpRateThrottle]
+    # PUT is the sign-up step. PATCH (`partial_update`) would reach the same sending
+    # code without the throttle, which only counts PUT, so it isn't routed.
+    http_method_names = ["put", "options"]
 
     def update(self, request: Request, pk: Optional[str] = None) -> Response:
         if pk is None:
@@ -40,8 +43,11 @@ class UserViewSet(mixins.UpdateModelMixin, viewsets.GenericViewSet):
         try:
             screen: Screen = get_object_or_404(Screen, uuid=pk)
             user = screen.user
+            # Only a user this request creates is texted: the throttle keyed on the
+            # request's `cell`, and an existing user's stored number may differ.
+            new_user = user is None
 
-            if user is None:
+            if new_user:
                 # The throttle keys on this parse of `cell`. A number it can't read has
                 # no phone budget, so it isn't saved or texted either.
                 try:
@@ -71,7 +77,7 @@ class UserViewSet(mixins.UpdateModelMixin, viewsets.GenericViewSet):
                     try:
                         if screen.user.email is not None:
                             message.email(screen.user.email)
-                        if screen.user.cell is not None:
+                        if new_user and screen.user.cell is not None:
                             text_sent = message.send_text(str(screen.user.cell))
                             if text_sent:
                                 message.log("textScreen")
