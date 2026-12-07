@@ -60,7 +60,7 @@ class ProgramPageTests(LockdownBase):
 
     def test_an_unlocked_program_is_unchanged(self) -> None:
         self.assertEqual(
-            self.admin.get_readonly_fields(self.request(), self.unlocked), ['period_in_use', 'next_period_update']
+            self.admin.get_readonly_fields(self.request(), self.unlocked), ["period_in_use", "next_period_update"]
         )
         self.assertEqual(self.admin.get_fields(self.request(), self.unlocked), ProgramAdmin.fields)
 
