@@ -34,7 +34,7 @@ class PlaceholderErrorsTest(SimpleTestCase):
         self.assertEqual(placeholder_errors(data), [])
 
     def test_rejects_a_translation_that_drops_renames_or_repeats_a_placeholder(self) -> None:
-        for message in ("Llame al 2-1-1", "Llame al {teléfono}", "Llame al {phone} o {phone}"):
+        for message in ("Llame al 2-1-1", "Llame al {teléfono}", "Llame al {phone} o {phone}", "Llame al {ph one}"):
             with self.subTest(message=message):
                 errors = placeholder_errors({"partner.call": _entry(en_us="Call {phone}", es=message)})
                 self.assertEqual(len(errors), 1)
@@ -45,6 +45,12 @@ class PlaceholderErrorsTest(SimpleTestCase):
         data = {
             "partner.call": _entry(en_us="Call {phone}", es=""),
             "partner.offices": _entry(en_us=plural, es="{count, plural, other {# oficinas}}"),
+        }
+        self.assertEqual(placeholder_errors(data), [])
+
+    def test_accepts_an_entry_whose_english_text_is_null(self) -> None:
+        data = {
+            "partner.empty": {"active": True, "no_auto": True, "langs": {"en-us": [None, True], "es": ["Hola", True]}}
         }
         self.assertEqual(placeholder_errors(data), [])
 

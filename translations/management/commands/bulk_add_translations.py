@@ -9,7 +9,8 @@ import json
 
 
 def _placeholders(message: str) -> Counter:
-    return Counter("".join(match.split()) for match in _PLACEHOLDER_RE.findall(message))
+    # "{ phone }" and "{phone}" are the same placeholder; "{ph one}" is a different one.
+    return Counter("{" + match[1:-1].strip() + "}" for match in _PLACEHOLDER_RE.findall(message))
 
 
 def placeholder_errors(data: dict) -> list[str]:
@@ -21,7 +22,7 @@ def placeholder_errors(data: dict) -> list[str]:
     """
     errors = []
     for label, details in data.items():
-        english = details["langs"].get(settings.LANGUAGE_CODE, [""])[0]
+        english = details["langs"].get(settings.LANGUAGE_CODE, [""])[0] or ""
         if _ICU_RE.search(english):
             continue
         expected = _placeholders(english)
