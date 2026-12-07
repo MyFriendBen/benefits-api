@@ -1,4 +1,6 @@
-from django.core.management.base import BaseCommand
+from collections import Counter
+from django.core.management.base import BaseCommand, CommandError
+from integrations.clients.google_translate import _ICU_RE, _PLACEHOLDER_RE
 from translations.models import Translation
 from django.conf import settings
 from sys import stdin
@@ -6,10 +8,39 @@ import argparse
 import json
 
 
+def _placeholders(message: str) -> Counter:
+    return Counter("".join(match.split()) for match in _PLACEHOLDER_RE.findall(message))
+
+
+def placeholder_errors(data: dict) -> list[str]:
+    """
+    Every translation must keep its English text's placeholders, since the screener fills them
+    by name ({phone} becomes the partner's call link). Pre-translated text skips the machine
+    translation check that add_translations runs, so check it here. Empty translations and
+    plural/select messages, whose forms differ by language, are skipped.
+    """
+    errors = []
+    for label, details in data.items():
+        english = details["langs"].get(settings.LANGUAGE_CODE, [""])[0]
+        if _ICU_RE.search(english):
+            continue
+        expected = _placeholders(english)
+        for lang, (message, *_) in details["langs"].items():
+            if lang == settings.LANGUAGE_CODE or not message or _ICU_RE.search(message):
+                continue
+            actual = _placeholders(message)
+            if actual != expected:
+                errors.append(
+                    f"{label} ({lang}) has placeholders {sorted(actual.elements())}, "
+                    f"but the English text has {sorted(expected.elements())}."
+                )
+    return errors
+
+
 class Command(BaseCommand):
     help = "Add translation label records from a JSON file."
 
-    def add_arguments(self, parser):
+    def add_arguments(self, parser: argparse.ArgumentParser) -> None:
         parser.add_argument(
             "data",
             nargs="?",
@@ -17,8 +48,12 @@ class Command(BaseCommand):
             default=stdin,
         )
 
-    def handle(self, *args, **options):
+    def handle(self, *args, **options) -> None:
         data = json.load(options["data"])
+
+        errors = placeholder_errors(data)
+        if errors:
+            raise CommandError("Nothing was added.\n" + "\n".join(errors))
 
         for label, details in data.items():
             translation = Translation.objects.add_translation(
