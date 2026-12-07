@@ -128,6 +128,10 @@ REST_FRAMEWORK = {
 }
 
 CORS_ALLOW_ALL_ORIGINS = True
+# The frontend is on another origin, and a browser only lets it read the
+# CORS-safelisted response headers unless they are exposed here. Retry-After on a
+# 429 is how the Save My Results popup says how long to wait (MFB-2551).
+CORS_EXPOSE_HEADERS = ["Retry-After"]
 
 # Contact Management
 CONTACT_SERVICE = os.getenv("CONTACT_SERVICE", "hubspot")

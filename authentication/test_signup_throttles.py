@@ -22,6 +22,7 @@ from rest_framework.test import APIClient, APITestCase
 
 from authentication.models import User
 from benefits.tests.cache_override import LOCAL_CACHE
+from integrations.services.communications import UntextableNumber
 from integrations.services.communications.benji_sms_hash import InvalidPhoneNumber
 from screener.models import Screen, WhiteLabel
 from screener.throttles import RateWindow, SaveResultsRateThrottle, SignUpRateThrottle
@@ -278,6 +279,23 @@ class SignUpThrottleTests(APITestCase):
         message_user.return_value.send_text.side_effect = None
 
         self.assertEqual(failures, [OK] * (PHONE_DAY * 2))
+        self.assertEqual(self._sign_up(ip="198.51.100.200"), OK)
+
+    def test_a_number_twilio_refuses_is_logged_not_sent_to_sentry(self, message_user, get_cms_integration):
+        """The sign-up still succeeds, the number's budget is untouched, and nothing
+        about it is ours to fix, so it is an INFO line with the Twilio code only."""
+        self._integration(get_cms_integration)
+        message_user.return_value.send_text.side_effect = UntextableNumber(21610)
+
+        with mock.patch("authentication.views.capture_exception") as capture_exception, self.assertLogs(
+            "authentication.views", level="INFO"
+        ) as logs:
+            statuses = self._sign_ups(PHONE_DAY * 2)
+
+        self.assertEqual(statuses, [OK] * (PHONE_DAY * 2))
+        capture_exception.assert_not_called()
+        self.assertIn("21610", "\n".join(logs.output))
+        message_user.return_value.send_text.side_effect = None
         self.assertEqual(self._sign_up(ip="198.51.100.200"), OK)
 
     def test_a_failed_email_does_not_spend_the_phone_budget(self, message_user, get_cms_integration):

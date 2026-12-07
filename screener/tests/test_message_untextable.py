@@ -31,6 +31,9 @@ NOT_MOBILE = 21614
 AUTH_FAILED = 20003
 BAD_FROM_NUMBER = 21606
 TWILIO_RATE_LIMITED = 20429
+# Often our From number lacking SMS, and a region our account hasn't enabled.
+SENDER_CANT_SMS = 21407
+REGION_NOT_ENABLED = 21408
 
 
 def twilio_error(code: int, status_code: int = 400) -> TwilioRestException:
@@ -74,7 +77,13 @@ class SendTextTests(TestCase):
 
     def test_errors_about_our_side_are_not_blamed_on_the_number(self):
         """A bad sender or failed auth is ours to fix and must stay an error."""
-        for code, status_code in ((AUTH_FAILED, 401), (BAD_FROM_NUMBER, 400), (TWILIO_RATE_LIMITED, 429)):
+        for code, status_code in (
+            (AUTH_FAILED, 401),
+            (BAD_FROM_NUMBER, 400),
+            (TWILIO_RATE_LIMITED, 429),
+            (SENDER_CANT_SMS, 400),
+            (REGION_NOT_ENABLED, 400),
+        ):
             with self.subTest(code=code):
                 self.create.side_effect = twilio_error(code, status_code)
 

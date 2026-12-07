@@ -11,19 +11,17 @@ from django.utils import timezone
 from configuration.white_labels import white_label_config
 
 # Twilio errors that say the recipient's number can't take a text from us: invalid,
-# unreachable, not a mobile, a type or region we can't text, or a number that replied
-# STOP. Retrying the same number won't help. Errors about our own account or sender
-# (auth, the From number, rate limiting, Twilio being down) are not listed: those stay
-# unexpected errors.
+# unreachable, not a mobile (a landline), or a number that replied STOP. Retrying the
+# same number won't help. Errors that can be about our own account or sender stay
+# unexpected errors, so they reach Sentry: auth, the From number, rate limiting,
+# Twilio being down, and also 21407 (often our From number lacking SMS) and 21408
+# (a region our account hasn't enabled).
 # https://www.twilio.com/docs/api/errors
 UNTEXTABLE_NUMBER_CODES = frozenset(
     {
         21211,  # Invalid 'To' phone number
         21214,  # 'To' phone number cannot be reached
         21217,  # Phone number does not appear to be valid
-        21401,  # Invalid phone number
-        21407,  # This phone number type does not support SMS
-        21408,  # Permission to send an SMS has not been enabled for the number's region
         21610,  # The number replied STOP (unsubscribed)
         21612,  # 'To' phone number is not currently reachable via SMS
         21614,  # 'To' number is not a valid mobile number
