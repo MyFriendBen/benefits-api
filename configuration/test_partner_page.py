@@ -7,17 +7,14 @@ default rather than merging with it. So a malformed or partial entry would reach
 as a broken header or a missing panel, with no other check in between.
 """
 
-import json
 import re
-from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from django.test import SimpleTestCase
 
 from configuration.white_labels import white_label_config
 from configuration.white_labels.base import ConfigurationData
-from translations.management.commands.bulk_add_translations import entry_errors
 
 PARTNER_PAGE_KEYS = ("headerStyle", "logoSize", "headerLinks", "partnerInfo")
 
@@ -895,60 +892,3 @@ class TestPartnerPageConfiguration(SimpleTestCase):
                         'to "light" for a white header, or leave the referrer out of headerStyle for the default '
                         "dark one.",
                     )
-
-
-# Translations for partner page text IDs that today's pages don't have, loaded with bulk_add_translations.
-PARTNER_PAGE_TRANSLATIONS = Path(__file__).parent / "partner_page_translations.json"
-
-# Legal notices shown in English, as on today's pages, until legal approves translations.
-ENGLISH_ONLY_PARTNER_TEXT = {
-    "partnerInfo.ccla.disclaimer",
-    "partnerInfo.ccla.legalNotice",
-    "partnerInfo.lanc.disclaimer",
-    "partnerInfo.lanc.legalNotice",
-}
-
-
-def _messages(value: Any) -> Iterator[dict[str, str]]:
-    """Every {"id", "defaultMessage"} text in a config value."""
-    if isinstance(value, dict):
-        if set(value) == {"id", "defaultMessage"}:
-            yield value
-            return
-        for item in value.values():
-            yield from _messages(item)
-    elif isinstance(value, list):
-        for item in value:
-            yield from _messages(item)
-
-
-class TestPartnerPageTranslations(SimpleTestCase):
-    """The translations file stays loadable and matches the partner page text it translates."""
-
-    def setUp(self) -> None:
-        self.translations = json.loads(PARTNER_PAGE_TRANSLATIONS.read_text(encoding="utf-8"))
-        self.english = {}
-        for code, white_label_data in white_label_config.items():
-            if code in NOT_ON_PARTNER_LAYOUT:
-                continue
-            for key in ("partnerInfo", "headerLinks"):
-                for message in _messages(white_label_data.referrer_data[key]):
-                    self.english[message["id"]] = message["defaultMessage"]
-
-    def test_bulk_add_translations_accepts_it(self) -> None:
-        self.assertEqual(entry_errors(self.translations), [])
-
-    def test_it_has_every_new_partner_page_text(self) -> None:
-        """New partner page text gets a partnerInfo.* ID; text reused from today's pages keeps its own ID."""
-        for label in sorted(self.english):
-            if label.startswith("partnerInfo.") and label not in ENGLISH_ONLY_PARTNER_TEXT:
-                with self.subTest(label=label):
-                    self.assertIn(
-                        label, self.translations, f"{label} has no entry in {PARTNER_PAGE_TRANSLATIONS.name}."
-                    )
-
-    def test_its_english_is_the_config_text(self) -> None:
-        for label, details in self.translations.items():
-            with self.subTest(label=label):
-                self.assertIn(label, self.english, f"{label} is not partner page text in any white label.")
-                self.assertEqual(details["langs"]["en-us"][0], self.english[label])

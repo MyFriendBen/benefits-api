@@ -1953,8 +1953,8 @@ class CoConfigurationData(ConfigurationData):
         },
         # Copied from 2-1-1 Colorado's page today; the partner confirms the final wording. Text that reads
         # the same as today reuses today's IDs, which are already translated. Sentences that today's page
-        # builds from pieces around its links get new IDs, translated in
-        # configuration/partner_page_translations.json (loaded with bulk_add_translations).
+        # builds from pieces around its links get new partnerInfo.* IDs, whose translations are
+        # loaded into the Translation table at deploy.
         "partnerInfo": {
             **ConfigurationData.referrer_data["partnerInfo"],
             "211co": {
