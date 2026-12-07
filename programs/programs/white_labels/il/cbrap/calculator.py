@@ -13,7 +13,7 @@ class IlCbrap(ProgramCalculator):
 
     A one-time grant for Illinois renters already in eviction court over unpaid rent. The
     FY2026 round caps total assistance at $10,000 across past-due rent, up to two months of
-    future rent, and up to $700 in court costs. It is a grant, not a loan. 
+    future rent, and up to $700 in court costs. It is a grant, not a loan.
 
     Eligibility:
     - Household gross income at or below 80% of the HUD Standard Section 8 income limit for
