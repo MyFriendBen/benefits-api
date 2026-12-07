@@ -23,7 +23,7 @@ interactions:
       {"household": {"members": ["73051", "73052", "73053"], "state_code": {"2026":
       "MA"}}}, "spm_units": {"spm_unit": {"members": ["73051", "73052", "73053"],
       "spm_unit_assets": {"2026": 0}, "ma_ccfa_eligible": {"2026": null}}}, "marital_units":
-      {}}, "version": "2.116.16"}'
+      {}}, "version": "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -32,7 +32,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '1901'
+      - '1900'
       Content-Type:
       - application/json
       User-Agent:
@@ -65,26 +65,26 @@ interactions:
         "73052", "73053"], "state_code": {"2026": "MA"}}}, "spm_units": {"spm_unit":
         {"members": ["73051", "73052", "73053"], "spm_unit_assets": {"2026": 0}, "ma_ccfa_eligible":
         {"2026": true}}}, "marital_units": {}}, "policyengine_bundle": {"model_version":
-        "2.116.16", "data_version": null, "dataset": null}}'
+        "2.153.8", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
       Content-Length:
-      - '2004'
+      - '2003'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Thu, 19 Nov 2026 18:39:43 GMT
+      - Mon, 30 Nov 2026 20:22:59 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-64a4914c48f5ebf3248e58da86357bfe-d0bae7903a19bcf9-00
+      - 00-83e87d343f71769ba31c28857412acd5-3069567a484489e7-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 64a4914c48f5ebf3248e58da86357bfe
+      - 83e87d343f71769ba31c28857412acd5
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -92,9 +92,9 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - ff0f62e6-0459-4a91-beaa-d40d84763406
+      - ff0e249f-2523-4874-9ebe-012feb8a3a94
       x-policyengine-route-channel:
-      - current
+      - frontier
     status:
       code: 200
       message: OK

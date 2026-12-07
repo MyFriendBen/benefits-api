@@ -1,7 +1,8 @@
 from collections.abc import Collection
 from typing import ClassVar, Optional
 from datetime import date, datetime, timedelta
-from django.db import models, transaction
+from django.db import IntegrityError, models, transaction
+from django.db.models.functions import Now
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.utils import timezone
 from django.utils.functional import cached_property
@@ -1465,6 +1466,11 @@ class AssistantMessage(models.Model):
 # How long a stranger row, and a delivery row with no binding, are kept.
 BENJI_SMS_UNBOUND_RETENTION = timedelta(days=1)
 
+# How long an SMS conversation may go without an inbound text before it expires. A
+# working figure (proposal v3, decision 3); MFB-2442 settles it. The inbound webhook
+# applies it to the text in hand, and the nightly sweep to everything else.
+BENJI_SMS_QUIET_INTERVAL = timedelta(days=90)
+
 
 class BenjiSmsPhoneManager(models.Manager):
     def for_number(self, number: str) -> Optional["BenjiSmsPhone"]:
@@ -1495,13 +1501,20 @@ class BenjiSmsPhone(models.Model):
 
     phone_hash = models.CharField(max_length=64)
     # Set by STOP, or by a revocation in any wording. Every send checks it, and the
-    # on-ramp refuses the phone while it is set. START clears it if the newest
-    # binding's conversation has not expired.
+    # on-ramp refuses the phone while it is set. START clears it (`clear_revocation`).
     revoked_at = models.DateTimeField(blank=True, null=True)
+    # The SMS conversation the STOP closed, if any (MFB-2439). START resumes that one and no
+    # other, so it cannot reopen a conversation something else ended (an on-ramp from
+    # another screen or another phone). Not a foreign key: a deletion request deletes
+    # conversations with raw SQL (migration 0172), and a stale id here is harmless.
+    revoked_conversation_id = models.UUIDField(blank=True, null=True)
     # Shared-phone guard: while in the future, inbound texts get the fixed "linked to
     # more than one set of results" reply and no model turn, and the on-ramp opens no
     # binding. The nightly sweep clears marks past the window.
     shared_until = models.DateTimeField(blank=True, null=True)
+    # When the current shared mark was set (MFB-2441), for the "shared-phone marks per
+    # day" alarm. Written with `shared_until`, by `mark_shared` only.
+    shared_at = models.DateTimeField(blank=True, null=True)
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -1516,6 +1529,167 @@ class BenjiSmsPhone(models.Model):
         # No hash: __str__ ends up in admin breadcrumbs, logs and error pages.
         return f"Benji SMS phone {self.pk}"
 
+    def is_shared(self, now: Optional[datetime] = None) -> bool:
+        """Whether the shared-phone mark is still in force."""
+        return self.shared_until is not None and self.shared_until > (now or timezone.now())
+
+    def mark_shared(self, until: datetime, now: Optional[datetime] = None) -> None:
+        """Set the shared-phone mark until `until`, and record when it was set.
+
+        The one way to set the mark (the on-ramp, MFB-2438), so the daily count of new
+        marks (`check_benji_sms_delivery --daily`) sees every one. A mark already in force
+        is extended without counting again: `shared_at` keeps when it was first set. Decided
+        on the row as stored, under its lock, not on this instance, which may be stale.
+        """
+        now = now or timezone.now()
+        with transaction.atomic():
+            stored = BenjiSmsPhone.objects.select_for_update().get(pk=self.pk)
+            fields = {"shared_until": until}
+            if not stored.is_shared(now):
+                fields["shared_at"] = now
+            BenjiSmsPhone.objects.filter(pk=self.pk).update(**fields)
+        self.refresh_from_db(fields=["shared_until", "shared_at"])
+
+    def newest_binding(self) -> Optional["BenjiSmsBinding"]:
+        """The most recent binding in any status, or None.
+
+        Also the only binding that can be active: a new on-ramp closes the previous
+        binding before opening its own, and START resumes only the binding its STOP
+        closed, which no newer one can follow while the number is revoked.
+        """
+        return self.bindings.select_related("conversation", "white_label").order_by("-created_at", "-pk").first()
+
+    def is_revoked_now(self) -> bool:
+        """Re-read the revocation from the database, for a decision about to send or
+        queue something on a snapshot that may predate a STOP from the same number."""
+        self.refresh_from_db(fields=["revoked_at"])
+        return self.revoked_at is not None
+
+    def revoke(
+        self,
+        now: Optional[datetime] = None,
+        inbound_sid: Optional[str] = None,
+        *,
+        turn_sid: Optional[str] = None,
+    ) -> bool:
+        """Record a STOP: revoke the number and close its active binding and conversation.
+
+        Returns True only if this call revoked the number: False if it found the number
+        already revoked, or if `inbound_sid` is a STOP this phone has already handled (a
+        replayed webhook, see `BenjiSmsInboundReceipt`), which changes nothing. The
+        caller confirms only on True, so a replay never sends anything. The first
+        `revoked_at` is kept.
+
+        `turn_sid` is for a revocation in words, found by the worker's turn (MFB-2647): the
+        text's receipt already says `queued`, so it is not a replay, and the receipt is
+        rewritten as `stopped` in the same transaction. `clear_revocation` orders a START
+        against STOP receipts only, so without this an older START still unfinished could
+        be replayed after the revocation and clear it. A replay of that webhook then
+        follows the receipt and sends nothing, as for a STOP.
+
+        The phone row is locked for the change, so a STOP and a START from one number
+        that arrive together are applied one after the other.
+        """
+        now = now or timezone.now()
+        with transaction.atomic():
+            phone = BenjiSmsPhone.objects.select_for_update().get(pk=self.pk)
+            decided = BenjiSmsInboundReceipt.objects.seen(turn_sid if turn_sid is not None else inbound_sid)
+            # A turn's own receipt says `queued` until this runs; any other decision on it
+            # (`stopped`, from a first run) makes this a replay: it must not revoke again
+            # after a START that came in between.
+            if decided is not None and not (turn_sid is not None and decided.outcome == BenjiSmsOutcome.QUEUED.value):
+                applied = False
+            else:
+                # Locked, so an expiry committed by a concurrent text is seen, not overwritten.
+                active = list(phone.bindings.select_for_update().filter(status=AssistantConversationStatus.ACTIVE))
+                # A revoked phone with an active binding would keep routing texts to
+                # the model, so any active binding closes whether or not this revokes.
+                for binding in active:
+                    binding.end(AssistantConversationStatus.CLOSED)
+                applied = phone.revoked_at is None
+                if applied:
+                    BenjiSmsPhone.objects.filter(pk=self.pk).update(
+                        revoked_at=now,
+                        revoked_conversation_id=active[0].conversation_id if active else None,
+                    )
+                BenjiSmsInboundReceipt.objects.record(phone, inbound_sid, BENJI_SMS_STOPPED, applied=applied)
+                if turn_sid is not None:
+                    receipts = BenjiSmsInboundReceipt.objects
+                    queued = receipts.filter(inbound_sid=turn_sid, outcome=BenjiSmsOutcome.QUEUED.value)
+                    if not queued.update(outcome=BENJI_SMS_STOPPED, applied=applied):
+                        # No receipt to rewrite (purged): record one, unless one stands.
+                        receipts.record(phone, turn_sid, BENJI_SMS_STOPPED, applied=applied)
+        self.refresh_from_db(fields=["revoked_at", "revoked_conversation_id"])
+        return applied
+
+    def clear_revocation(
+        self,
+        now: Optional[datetime] = None,
+        inbound_sid: Optional[str] = None,
+        arrival: Optional["BenjiSmsInboundReceipt"] = None,
+    ) -> tuple[bool, bool]:
+        """Record a START. Returns (cleared, resumed).
+
+        Always clears a revocation: START is consent to be texted again, and the
+        on-ramp refuses a revoked number, so a number left revoked could never come
+        back. The conversation resumes only if it is the one the STOP closed and that
+        binding can be reactivated (`BenjiSmsBinding.reactivate`); otherwise the next
+        text gets the re-entry reply.
+
+        Returns (False, False), changing nothing, when the number was not revoked, or
+        when `inbound_sid` is a START this phone has already handled (a replayed
+        webhook), so an older START can never undo a newer STOP, even one that changed
+        nothing the first time. Nor does it clear anything if a STOP arrived after this
+        START (`arrival`, its receipt from `BenjiSmsInboundReceipt.objects.arrive`), even one that
+        changed nothing: a START retried after its first post crashed comes second, as it
+        was sent. The phone row is locked for the change, as in `revoke`, and this
+        instance's `revoked_at` is fresh afterwards.
+        """
+        with transaction.atomic():
+            phone = BenjiSmsPhone.objects.select_for_update().get(pk=self.pk)
+            seen = BenjiSmsInboundReceipt.objects.seen(inbound_sid)
+            if seen is not None:
+                cleared, resumed = False, False
+                if (
+                    seen.outcome == BENJI_SMS_START_IGNORED
+                    and arrival is not None
+                    and BenjiSmsInboundReceipt.objects.stopped_after(phone, arrival)
+                ):
+                    # An unfinished "yes" overtaken by a later STOP (and any START since):
+                    # finalized, so it is never answered out of its time.
+                    # Only the placeholder: a decision another post recorded and acted
+                    # on in the meantime is final and stays.
+                    BenjiSmsInboundReceipt.objects.filter(pk=seen.pk, outcome=BENJI_SMS_START_IGNORED).update(
+                        outcome=BenjiSmsOutcome.REVOKED.value
+                    )
+            elif phone.revoked_at is None:
+                cleared, resumed = False, False
+                later_stop = arrival is not None and BenjiSmsInboundReceipt.objects.stopped_after(phone, arrival)
+                # Overtaken by a later STOP (and the START after it): final, so a "yes"
+                # retried after a crash is not answered out of its time.
+                outcome = BenjiSmsOutcome.REVOKED.value if later_stop else BENJI_SMS_START_IGNORED
+                BenjiSmsInboundReceipt.objects.record(phone, inbound_sid, outcome)
+            elif arrival is not None and BenjiSmsInboundReceipt.objects.stopped_after(phone, arrival):
+                # A STOP arrived after this START, whether or not it changed anything
+                # (the number may already have been revoked): the later word stands.
+                cleared, resumed = False, False
+                BenjiSmsInboundReceipt.objects.record(phone, inbound_sid, BenjiSmsOutcome.REVOKED.value)
+            else:
+                binding = phone.newest_binding()
+                resumed = (
+                    binding is not None
+                    and phone.revoked_conversation_id is not None
+                    and binding.conversation_id == phone.revoked_conversation_id
+                    and binding.reactivate(now)
+                )
+                cleared = True
+                BenjiSmsPhone.objects.filter(pk=self.pk).update(revoked_at=None, revoked_conversation_id=None)
+                BenjiSmsInboundReceipt.objects.record(
+                    phone, inbound_sid, BENJI_SMS_STARTED, applied=True, resumed=resumed
+                )
+        self.refresh_from_db(fields=["revoked_at", "revoked_conversation_id"])
+        return cleared, resumed
+
     def delete_with_conversations(self) -> int:
         """Serve a deletion request ("remove my texts") for this phone. Returns the
         number of conversations deleted.
@@ -1526,13 +1700,215 @@ class BenjiSmsPhone(models.Model):
         `BenjiSmsBinding.save`), and if one ever pointed elsewhere it would survive the
         first step, PROTECT would refuse the last, and the whole request would roll
         back rather than delete a web transcript.
+
+        The phone row is locked first, as STOP and START lock it, so a keyword arriving
+        during the deletion either finishes its change first (and its receipt is deleted
+        with the rest) or waits, finds no phone and fails; the webhook then answers 503
+        and Twilio's replay is handled as a stranger's text.
         """
         with transaction.atomic():
+            BenjiSmsPhone.objects.select_for_update().filter(pk=self.pk).first()
             conversation_ids = set(self.bindings.values_list("conversation_id", flat=True))
             AssistantConversation.objects.filter(pk__in=conversation_ids, channel=AssistantChannel.SMS).delete()
             BenjiSmsStrangerReply.objects.filter(phone_hash=self.phone_hash).delete()
             self.delete()
         return len(conversation_ids)
+
+
+class BenjiSmsOutcome(models.TextChoices):
+    """What the inbound webhook decided for one text (MFB-2439).
+
+    The webhook's `Outcome` (integrations.services.communications.benji_sms_inbound) is
+    this enum, so the receipt's check constraint and the webhook cannot drift apart.
+    """
+
+    # Arrived, not yet decided: the first post failed before it reached a decision.
+    PENDING = "pending", "Arrived, not yet decided"
+    NOT_A_PHONE = "not_a_phone", "Not a phone number"
+    STRANGER_KEYWORD = "stranger_keyword", "Keyword from a stranger"
+    STRANGER = "stranger", "Stranger reply"
+    STOPPED = "stopped", "STOP"
+    STARTED = "started", "START"
+    REVOKED = "revoked", "Revoked number"
+    HELP = "help", "HELP"
+    START_IGNORED = "start_ignored", "START with nothing to clear"
+    SHARED = "shared", "Shared-phone reply"
+    REENTRY = "reentry", "Re-entry reply"
+    CHANNEL_OFF = "channel_off", "Channel off"
+    PICTURE = "picture", "Picture reply"
+    EMPTY = "empty", "Empty text"
+    QUEUED = "queued", "Turn queued"
+
+
+BENJI_SMS_STOPPED = BenjiSmsOutcome.STOPPED.value
+BENJI_SMS_STARTED = BenjiSmsOutcome.STARTED.value
+BENJI_SMS_START_IGNORED = BenjiSmsOutcome.START_IGNORED.value
+BENJI_SMS_PENDING = BenjiSmsOutcome.PENDING.value
+
+
+class BenjiSmsInboundReceiptManager(models.Manager):
+    def seen(self, inbound_sid: Optional[str]) -> Optional["BenjiSmsInboundReceipt"]:
+        """The receipt for an inbound text already decided, or None (an arrival that
+        never reached a decision is not one)."""
+        if inbound_sid is None:
+            return None
+        return self.filter(inbound_sid=inbound_sid).exclude(outcome=BENJI_SMS_PENDING).first()
+
+    def arrive(self, phone: "BenjiSmsPhone", inbound_sid: str) -> "BenjiSmsInboundReceipt":
+        """Note a text's first arrival before anything is decided, and return its receipt.
+
+        Its `created_at` is when the text first reached us, which a retry after a crash
+        cannot know otherwise: a START that is retried must not undo a STOP that arrived
+        after it (`clear_revocation`). Committed on its own, so it survives the crash.
+        """
+        try:
+            with transaction.atomic():
+                # The database's clock, not this dyno's: arrivals handled on different
+                # dynos are compared with each other.
+                self.create(phone=phone, inbound_sid=inbound_sid, outcome=BENJI_SMS_PENDING, created_at=Now())
+        except IntegrityError:
+            pass
+        return self.get(inbound_sid=inbound_sid)
+
+    def stopped_after(self, phone: "BenjiSmsPhone", arrival: "BenjiSmsInboundReceipt") -> bool:
+        """Whether a STOP from this phone arrived after `arrival`, even one that changed
+        nothing. Arrivals stamped in the same microsecond are ordered by id, which the
+        database hands out as they are inserted."""
+        return (
+            self.filter(phone_id=phone.pk, outcome=BENJI_SMS_STOPPED)
+            .filter(
+                models.Q(created_at__gt=arrival.created_at) | models.Q(created_at=arrival.created_at, pk__gt=arrival.pk)
+            )
+            .exists()
+        )
+
+    def record(
+        self,
+        phone: "BenjiSmsPhone",
+        inbound_sid: Optional[str],
+        outcome: str,
+        *,
+        applied: bool = False,
+        resumed: bool = False,
+        conversation_id: Optional[uuid.UUID] = None,
+    ) -> None:
+        """Record what the webhook decided for a text, unless it is already recorded.
+
+        STOP and START are recorded under the phone's row lock, in the same transaction
+        as the change. Every other decision is recorded before its work is done (a turn
+        before it is queued), so a replay of a text whose work failed can redo that
+        work, and only that.
+        """
+        if inbound_sid is None:
+            return
+        fields = {"outcome": outcome, "applied": applied, "resumed": resumed, "conversation_id": conversation_id}
+        if self.filter(inbound_sid=inbound_sid, outcome=BENJI_SMS_PENDING).update(**fields):
+            return
+        try:
+            # Its own savepoint, so a concurrent post of the same text leaves the
+            # caller's transaction usable; the first record stands.
+            with transaction.atomic():
+                self.create(
+                    phone=phone,
+                    inbound_sid=inbound_sid,
+                    outcome=outcome,
+                    applied=applied,
+                    resumed=resumed,
+                    conversation_id=conversation_id,
+                )
+        except IntegrityError:
+            pass
+
+    def decide(
+        self, phone: "BenjiSmsPhone", inbound_sid: str, outcome: str, conversation_id: Optional[uuid.UUID] = None
+    ) -> "BenjiSmsInboundReceipt":
+        """Record the webhook's final decision for a text on its first post. Returns the
+        receipt that stands, which is someone else's if another post of the same text
+        recorded its decision first: the caller follows that one, never its own.
+
+        Overwrites only the placeholder `clear_revocation` wrote for a "yes" that changed
+        nothing and then carried on as an ordinary answer, or the text's `pending`
+        arrival; creates one for any other text, and the first record of a SID is final.
+
+        Under the phone's row lock, like STOP and START: if a STOP arrived after this
+        text, the text is recorded as `revoked` instead, even if a START has lifted the
+        STOP since. A text still being handled when STOP (and START) land is never
+        answered after them.
+        """
+        with transaction.atomic():
+            BenjiSmsPhone.objects.select_for_update().filter(pk=phone.pk).exists()
+            placeholder = self.filter(
+                inbound_sid=inbound_sid, outcome__in=[BENJI_SMS_START_IGNORED, BENJI_SMS_PENDING]
+            ).first()
+            if placeholder is None:
+                self.record(phone, inbound_sid, outcome, conversation_id=conversation_id)
+            else:
+                if self.stopped_after(phone, placeholder):
+                    outcome, conversation_id = BenjiSmsOutcome.REVOKED.value, None
+                self.filter(pk=placeholder.pk).update(outcome=outcome, conversation_id=conversation_id)
+        return self.get(inbound_sid=inbound_sid)
+
+    def purge_expired(self, now: Optional[datetime] = None) -> int:
+        """Delete receipts older than a day. For the nightly sweep (MFB-2442). Returns
+        how many. Twilio's replays arrive within minutes, so a day is ample."""
+        cutoff = (now or timezone.now()) - BENJI_SMS_UNBOUND_RETENTION
+        deleted, _ = self.filter(created_at__lt=cutoff).delete()
+        return deleted
+
+
+class BenjiSmsInboundReceipt(models.Model):
+    """What the webhook decided for one inbound text from a known number (MFB-2439).
+
+    Twilio posts a text again when our answer is slow or fails, and through the fallback
+    URL after that, sometimes after newer texts. A replay must follow the decision its
+    first post made, never decide again on the state as it is now: an older START must
+    not undo a newer STOP, a text answered as shared must not become a turn once the
+    shared mark lapses, and a turn must not move to a conversation a new on-ramp opened
+    since. So every decision for a known number is recorded here, STOP and START
+    included even when they changed nothing, and a text whose SID is already here is
+    replayed from its receipt: its unfinished work (queueing its turn in its own
+    conversation) is retried and nothing else changes.
+
+    Texts from numbers with no phone row (strangers) get no receipt: their replies are
+    deduplicated by the fixed-reply claim, and nothing about them is kept.
+
+    The SID resolves to the number at Twilio, like a delivery row's. Meant to live a day:
+    the nightly sweep (MFB-2442) purges them, and until it exists they are kept. Deleted
+    with the phone row in a deletion request.
+    """
+
+    phone = models.ForeignKey("BenjiSmsPhone", related_name="inbound_receipts", on_delete=models.CASCADE)
+    inbound_sid = models.CharField(max_length=34)
+    # The webhook's outcome name, e.g. "stopped", "started", "queued", "shared"; "pending"
+    # from a text's arrival until its decision.
+    outcome = models.CharField(max_length=20, choices=BenjiSmsOutcome.choices)
+    # For STOP and START: whether this text changed the state (revoked the number, or
+    # cleared a revocation).
+    applied = models.BooleanField(default=False)
+    # For an applied START: whether the conversation the STOP closed resumed.
+    resumed = models.BooleanField(default=False)
+    # For a turn: the conversation it was queued for. Not a foreign key, for the same
+    # reason as BenjiSmsPhone.revoked_conversation_id.
+    conversation_id = models.UUIDField(blank=True, null=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    objects = BenjiSmsInboundReceiptManager()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["inbound_sid"], name="benji_sms_inbound_receipt_sid_unique"),
+            models.CheckConstraint(
+                check=models.Q(outcome__in=BenjiSmsOutcome.values),
+                name="benji_sms_inbound_receipt_outcome_valid",
+            ),
+        ]
+        indexes = [
+            # The nightly purge.
+            models.Index(fields=["created_at"], name="benji_sms_receipt_at_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Benji SMS {self.outcome} receipt {self.pk}"
 
 
 class BenjiSmsBinding(models.Model):
@@ -1585,7 +1961,7 @@ class BenjiSmsBinding(models.Model):
     )
     created_at = models.DateTimeField(default=timezone.now)
     # What expiry is measured from, falling back to created_at. NULL until the first
-    # reply after the on-ramp text.
+    # reply after the on-ramp text. A START that resumes the conversation counts.
     last_inbound_at = models.DateTimeField(blank=True, null=True)
 
     class Meta:
@@ -1641,13 +2017,84 @@ class BenjiSmsBinding(models.Model):
             AssistantConversation.objects.filter(pk=self.conversation_id).update(status=status)
         self.status = status
 
+    def is_quiet(self, now: Optional[datetime] = None) -> bool:
+        """Whether the last inbound text (or the on-ramp, if none) is older than the
+        quiet interval, so the conversation should expire."""
+        last = self.last_inbound_at or self.created_at
+        return (now or timezone.now()) - last > BENJI_SMS_QUIET_INTERVAL
+
+    def record_inbound(self, now: Optional[datetime] = None, *, touch: bool = True) -> bool:
+        """Route one inbound text through this binding. True if it is still active.
+
+        Expires the binding and its conversation if the quiet interval has passed
+        (returns False), and otherwise records the text as what expiry is measured
+        from, when `touch`. Returns False, changing nothing, if the binding has already
+        ended (a STOP or an expiry that landed first).
+
+        The row is locked from the quiet check to the write, so two texts arriving
+        together cannot expire a conversation the other one has just kept alive.
+        """
+        now = now or timezone.now()
+        with transaction.atomic():
+            locked = BenjiSmsBinding.objects.select_for_update().filter(pk=self.pk).first()
+            if locked is None or locked.status != AssistantConversationStatus.ACTIVE:
+                self.status = locked.status if locked is not None else self.status
+                return False
+            if locked.is_quiet(now):
+                locked.end(AssistantConversationStatus.EXPIRED)
+                self.status = AssistantConversationStatus.EXPIRED
+                return False
+            if touch:
+                # Never backwards: a text that waited for the lock can carry an earlier
+                # `now` than one that wrote first.
+                latest = max(now, locked.last_inbound_at) if locked.last_inbound_at else now
+                BenjiSmsBinding.objects.filter(pk=self.pk).update(last_inbound_at=latest)
+                self.last_inbound_at = latest
+        return True
+
+    def reactivate(self, now: Optional[datetime] = None) -> bool:
+        """Resume a closed binding and its conversation after START. True if resumed.
+
+        Only a `closed` binding inside the quiet interval resumes: an expired one stays
+        expired, which is the point of expiry. Refused, too, when the database says no:
+        the screen already has another active SMS conversation (another phone on-ramped
+        it since), or the phone has another active binding. Nothing changes then.
+
+        The START that resumes it counts as an inbound text, so the quiet interval
+        restarts from it: a conversation resumed on its 89th quiet day does not expire
+        on the next text.
+
+        The mirror of `end`: the two statuses move together or not at all.
+        """
+        now = now or timezone.now()
+        if self.status != AssistantConversationStatus.CLOSED or self.is_quiet(now):
+            return False
+        active = AssistantConversationStatus.ACTIVE
+        closed = AssistantConversationStatus.CLOSED
+        try:
+            # Its own savepoint, so a refused constraint leaves the caller's
+            # transaction usable.
+            with transaction.atomic():
+                resumed = BenjiSmsBinding.objects.filter(pk=self.pk, status=closed).update(
+                    status=active, last_inbound_at=now
+                )
+                if not resumed:
+                    return False
+                AssistantConversation.objects.filter(pk=self.conversation_id, status=closed).update(status=active)
+        except IntegrityError:
+            return False
+        self.status = active
+        self.last_inbound_at = now
+        return True
+
 
 class BenjiSmsDeliveryKind(models.TextChoices):
     """What an outbound text was. Only model replies have an AssistantMessage."""
 
     REPLY = "reply", "Model reply"
-    # The held-back part of a capped reply, sent on MORE. Same message as its reply.
-    REMAINDER = "remainder", "Reply remainder (MORE)"
+    # A later text of a reply too long for one (MFB-2646), sent straight after it. Same
+    # message and inbound as its reply.
+    REMAINDER = "remainder", "Later part of a reply"
     ONRAMP = "onramp", "On-ramp text"
     DISCLOSURE = "disclosure", "AI disclosure"
     # STOP, HELP, START, stranger, shared, expired, picture, daily cap, apology.
@@ -1684,15 +2131,130 @@ class BenjiSmsDeliveryStatus(models.TextChoices):
     RECEIVED = "received", "Received"
 
 
+# How far along its life each status is, for the status callback (MFB-2441). Twilio does
+# not promise its callbacks arrive in order, so a `sent` that arrives after `delivered`
+# must not overwrite it: a status is recorded only if it ranks further along than the
+# one stored. The outcomes share a rank, so whichever arrives first stands. `read` comes
+# after `delivered` on the channels that report it. A status Twilio adds later ranks
+# with `sent`: recorded over an earlier step, never over an outcome.
+_STATUS_RANK = {
+    BenjiSmsDeliveryStatus.ACCEPTED: 0,
+    BenjiSmsDeliveryStatus.SCHEDULED: 0,
+    BenjiSmsDeliveryStatus.QUEUED: 0,
+    BenjiSmsDeliveryStatus.SENDING: 1,
+    BenjiSmsDeliveryStatus.SENT: 2,
+    BenjiSmsDeliveryStatus.DELIVERED: 3,
+    BenjiSmsDeliveryStatus.PARTIALLY_DELIVERED: 3,
+    BenjiSmsDeliveryStatus.UNDELIVERED: 3,
+    BenjiSmsDeliveryStatus.FAILED: 3,
+    BenjiSmsDeliveryStatus.CANCELED: 3,
+    BenjiSmsDeliveryStatus.READ: 4,
+}
+_UNKNOWN_STATUS_RANK = 2
+# The statuses that mean the text did not reach the phone.
+BENJI_SMS_NOT_DELIVERED = (BenjiSmsDeliveryStatus.UNDELIVERED.value, BenjiSmsDeliveryStatus.FAILED.value)
+# Statuses after which nothing more is expected for an SMS.
+BENJI_SMS_FINAL_STATUSES = (
+    BenjiSmsDeliveryStatus.DELIVERED.value,
+    BenjiSmsDeliveryStatus.PARTIALLY_DELIVERED.value,
+    BenjiSmsDeliveryStatus.READ.value,
+    BenjiSmsDeliveryStatus.CANCELED.value,
+    *BENJI_SMS_NOT_DELIVERED,
+)
+
+
+def _status_rank(status: Optional[str]) -> int:
+    if status is None:
+        return -1
+    return _STATUS_RANK.get(status, _UNKNOWN_STATUS_RANK)
+
+
+class BenjiSmsStatusUpdate(models.TextChoices):
+    """What the status callback did with one post (MFB-2441)."""
+
+    RECORDED = "recorded", "Recorded"
+    # The stored status again (Twilio repeating a callback): nothing changed, and the
+    # time it was first recorded stands.
+    DUPLICATE = "duplicate", "Same as the stored status"
+    # An earlier step than the one stored, arriving late: nothing changed.
+    STALE = "stale", "Older than the stored status"
+    # No delivery row has this SID: a text that is not Benji's, or whose row was deleted
+    # (a deletion request, the nightly purge of rows with no binding) or never got its
+    # SID written.
+    UNKNOWN = "unknown", "No delivery row"
+
+
+class BenjiSmsDeliveryManager(models.Manager):
+    def record_status(
+        self,
+        outbound_sid: str,
+        status: str,
+        error_code: Optional[int] = None,
+        segments: Optional[int] = None,
+        now: Optional[datetime] = None,
+    ) -> tuple["BenjiSmsStatusUpdate", Optional[int]]:
+        """Record one status callback on the delivery row it is about. Returns what was
+        done, and the row's id (None when no row has this SID).
+
+        Writes `delivery_status`, `delivery_error_code` and `status_at` only for a status
+        further along than the stored one (callbacks can arrive out of order, and of two
+        outcomes the first stands); the error code goes with its status, so a later
+        `delivered` never keeps an earlier step's error. `segments`, when Twilio sends it,
+        is recorded either way: it is the same fact whichever callback carries it. The row is locked from the read to the write,
+        so two callbacks for one text cannot interleave.
+        """
+        now = now or timezone.now()
+        with transaction.atomic():
+            row = self.select_for_update().filter(outbound_sid=outbound_sid).first()
+            if row is None:
+                return BenjiSmsStatusUpdate.UNKNOWN, None
+            fields: dict[str, object] = {}
+            if segments:
+                fields["segments"] = segments
+            # The same status again (Twilio repeating a callback) is not a change, so it
+            # keeps the time it was first recorded.
+            repeat = status == row.delivery_status
+            newer = _status_rank(status) > _status_rank(row.delivery_status)
+            if newer:
+                fields.update(delivery_status=status, delivery_error_code=error_code, status_at=now)
+            if fields:
+                self.filter(pk=row.pk).update(**fields)
+        if newer:
+            return BenjiSmsStatusUpdate.RECORDED, row.pk
+        return (BenjiSmsStatusUpdate.DUPLICATE if repeat else BenjiSmsStatusUpdate.STALE), row.pk
+
+    def claim_fixed(
+        self, inbound_sid: str, binding: Optional["BenjiSmsBinding"] = None
+    ) -> Optional["BenjiSmsDelivery"]:
+        """Claim the one fixed reply an inbound text can get, before sending it.
+
+        Returns the new row, or None when the inbound already has one: a replayed
+        webhook, or two posts of one text racing. The database decides
+        (`benji_sms_delivery_one_fixed_per_inbound`), so exactly one caller sends. The
+        caller fills in `outbound_sid` and `sent_at` after the send, or deletes the row
+        if nothing went out.
+        """
+        try:
+            # Its own savepoint, so losing the claim leaves the caller's transaction usable.
+            with transaction.atomic():
+                return self.create(kind=BenjiSmsDeliveryKind.FIXED, inbound_sid=inbound_sid, binding=binding)
+        except IntegrityError:
+            return None
+
+
 class BenjiSmsDelivery(models.Model):
     """One outbound Benji text and what happened to it. No bodies, no numbers.
 
-    `remainder_text` is the exception to "no bodies": the part of a reply over the
-    450-character cap, held for MORE. It is model-generated text of the same class as
-    the reply it belongs to, under the same controls (privacy companion §2).
+    A reply over the 450-character cap goes out as several texts, each with its own row:
+    the reply's row is part 1, and each later part has a remainder row with the same
+    message, inbound and binding, numbered by `part`. No text is stored here; a part is
+    re-cut from its message when it is needed (benji_sms_turn.py, LONG REPLIES).
 
     A reply stored with no `outbound_sid` is retryable. One with an `outbound_sid` and
-    no `delivery_status` after a fixed interval is an alarm.
+    no `delivery_status` after a fixed interval is an alarm. A model reply's `sent_at` is
+    written and committed before the request goes to Twilio (MFB-2440), so one with
+    `sent_at` and no `outbound_sid` may have gone out (an unknown outcome, a failed SID
+    write, a worker killed mid-send) and is never resent.
     """
 
     kind = models.CharField(max_length=16, choices=BenjiSmsDeliveryKind.choices)
@@ -1731,11 +2293,24 @@ class BenjiSmsDelivery(models.Model):
     delivery_error_code = models.IntegerField(blank=True, null=True)
     # Twilio's NumSegments: what the text cost.
     segments = models.SmallIntegerField(blank=True, null=True)
+    # Unused since MFB-2646 sends a long reply's parts straight away instead of holding
+    # them for MORE. Always "". Kept one release because the code live before it reads
+    # the column; drop it in the next (docs/DEPLOYMENT.md, Release phase).
     remainder_text = models.TextField(blank=True, default="")
+    # Which text of its reply this is: 1 for the reply's row, 2 and on for its later
+    # parts. NULL for every other kind.
+    part = models.PositiveSmallIntegerField(blank=True, null=True)
     created_at = models.DateTimeField(default=timezone.now)
     sent_at = models.DateTimeField(blank=True, null=True)
     # When `delivery_status` last changed.
     status_at = models.DateTimeField(blank=True, null=True)
+    # When `check_benji_sms_delivery` alarmed on this row (MFB-2441), so each overdue row
+    # alarms once, however late or often the Scheduler runs: no status after the grace,
+    # and a reply still unsent past the retry.
+    no_status_alarmed_at = models.DateTimeField(blank=True, null=True)
+    unsent_alarmed_at = models.DateTimeField(blank=True, null=True)
+
+    objects = BenjiSmsDeliveryManager()
 
     class Meta:
         # Indexes and uniqueness declared here, not on the fields: the field forms add a
@@ -1743,6 +2318,49 @@ class BenjiSmsDelivery(models.Model):
         constraints = [
             # NULLs are distinct, so unsent rows do not collide.
             models.UniqueConstraint(fields=["outbound_sid"], name="benji_sms_delivery_outbound_sid_unique"),
+            # An inbound text gets at most one fixed reply (MFB-2439). This is what makes
+            # a replayed webhook send nothing: the reply's row is inserted before the
+            # send (`claim_fixed`), and a replay loses the insert. Other kinds are left
+            # out on purpose: one inbound can produce the disclosure and the reply.
+            models.UniqueConstraint(
+                fields=["inbound_sid"],
+                condition=models.Q(kind=BenjiSmsDeliveryKind.FIXED),
+                name="benji_sms_delivery_one_fixed_per_inbound",
+            ),
+            # An inbound text gets at most one model reply (MFB-2440). The worker's job
+            # runs at least once, so two runs of one turn can race: both get the same
+            # stored reply from ai-service, and this decides which row they share.
+            # A reply's later parts have rows of their own, and are counted below.
+            models.UniqueConstraint(
+                fields=["inbound_sid"],
+                condition=models.Q(kind=BenjiSmsDeliveryKind.REPLY),
+                name="benji_sms_delivery_one_reply_per_inbound",
+            ),
+            # Each later part of a reply is sent at most once (MFB-2646), for the same
+            # reason: the job can run twice.
+            models.UniqueConstraint(
+                fields=["inbound_sid", "part"],
+                condition=models.Q(kind=BenjiSmsDeliveryKind.REMAINDER),
+                name="benji_sms_delivery_one_row_per_part",
+            ),
+            # Part numbers only where they mean something: a later part is 2 or more, never
+            # NULL (a CHECK passes on NULL, and NULLs would slip past the unique constraint
+            # above); a reply is part 1, or NULL if it was claimed before parts existed.
+            models.CheckConstraint(
+                check=(
+                    (~models.Q(kind=BenjiSmsDeliveryKind.REMAINDER) | models.Q(part__isnull=False, part__gte=2))
+                    & (~models.Q(kind=BenjiSmsDeliveryKind.REPLY) | models.Q(part__isnull=True) | models.Q(part=1))
+                ),
+                name="benji_sms_delivery_part_valid",
+            ),
+            # The AI disclosure goes out once per conversation (MFB-2646). A conversation
+            # has one binding for good, so once per binding is once per conversation, and
+            # two first texts answered at once cannot both send it.
+            models.UniqueConstraint(
+                fields=["binding"],
+                condition=models.Q(kind=BenjiSmsDeliveryKind.DISCLOSURE),
+                name="benji_sms_delivery_one_disclosure_per_binding",
+            ),
             models.CheckConstraint(
                 check=models.Q(kind__in=BenjiSmsDeliveryKind.values),
                 name="benji_sms_delivery_kind_valid",
@@ -1772,6 +2390,37 @@ class BenjiSmsStrangerReplyManager(models.Manager):
         """The number's stranger row, if any, as a queryset. Raises as `phone_hash` does."""
         return self.filter(phone_hash=_phone_hash(number))
 
+    def claim(self, phone_hash: str, now: Optional[datetime] = None) -> bool:
+        """Claim today's one no-conversation reply for a number. True if this call won.
+
+        Moves a row older than a day forward, or inserts one, and replies only if it
+        did either. Two webhooks racing for one number cannot both win: the update
+        re-checks `replied_at` under the row lock, and the unique constraint refuses
+        the second insert.
+        """
+        now = now or timezone.now()
+        cutoff = now - BENJI_SMS_UNBOUND_RETENTION
+        if self.filter(phone_hash=phone_hash, replied_at__lt=cutoff).update(replied_at=now):
+            return True
+        try:
+            # Its own savepoint, so losing the claim leaves the caller's transaction usable.
+            with transaction.atomic():
+                self.create(phone_hash=phone_hash, replied_at=now)
+        except IntegrityError:
+            return False
+        return True
+
+    def release(self, phone_hash: str, claimed_at: datetime) -> None:
+        """Give back the claim `claim(phone_hash, claimed_at)` won, when its reply
+        definitely did not go out for a reason that may pass, so the number's next text
+        can try again today.
+
+        Matches the exact `replied_at`, so it never removes a claim another text made
+        since. Deletes rather than restoring the old time: a row moved forward was
+        already more than a day old, which is the same as no row.
+        """
+        self.filter(phone_hash=phone_hash, replied_at=claimed_at).delete()
+
     def purge_expired(self, now: Optional[datetime] = None) -> tuple[int, int]:
         """Delete stranger rows, and delivery rows with no binding, older than a day.
 
@@ -1788,17 +2437,22 @@ class BenjiSmsStrangerReplyManager(models.Manager):
 
 
 class BenjiSmsStrangerReply(models.Model):
-    """When a number with no binding last got the fixed stranger reply.
+    """When a number last got a fixed reply that belongs to no conversation.
 
-    Kept apart from `BenjiSmsPhone` on purpose: these rows are purged after a day, and
+    That is the stranger reply (a number with no binding) and, since MFB-2439, the
+    shared-phone and re-entry replies too: a number in any of those states gets its
+    reply at most once a day, however often it texts. For a shared or expired number
+    this row repeats a hash `BenjiSmsPhone` already holds, for a day.
+
+    Kept apart from `BenjiSmsPhone` on purpose: these rows are meant to be purged after a
+    day by the nightly sweep (MFB-2442; until it exists they are kept), and
     a texter who never used the on-ramp should leave no lasting trace. That includes
     the reply's delivery row, which `purge_expired` removes with it.
 
     At most one reply per number per day, remembered in Postgres so it holds under a
     Redis outage (privacy companion §9). One row per hash, so two webhooks racing for
-    one number cannot both claim the reply: the reply path inserts, or moves an
-    over-a-day-old `replied_at` forward, and replies only if it won. The nightly sweep
-    purges rows older than a day.
+    one number cannot both claim the reply (`claim`). The nightly sweep purges rows
+    older than a day.
     """
 
     phone_hash = models.CharField(max_length=64)

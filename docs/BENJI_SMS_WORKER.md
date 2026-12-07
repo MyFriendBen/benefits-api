@@ -3,8 +3,8 @@
 The background worker that answers Benji texts (MFB-2436; design: MFB-1916 proposal v3,
 decision 5). The inbound webhook acknowledges Twilio straight away and queues the turn,
 and the worker generates and sends the reply. This document covers the infrastructure:
-the broker, the worker process, the dead-letter path and the alarms. The turn itself
-lands in MFB-2440.
+the broker, the worker process, the dead-letter path and the alarms, and then the turn
+itself (MFB-2440).
 
 ## What runs where
 
@@ -16,14 +16,34 @@ lands in MFB-2440.
 | Dead-letter rows | `BenjiSmsDeadLetter` (`screener/models.py`), read-only in the admin for superusers |
 | Worker process type | `worker` in the `Procfile` |
 | Broker alarms | `manage.py check_benji_sms_broker`, run by Heroku Scheduler |
+| Delivery alarms (MFB-2441) | `manage.py check_benji_sms_delivery [--daily]`, run by Heroku Scheduler; [BENJI_SMS_ALARMS.md](BENJI_SMS_ALARMS.md) |
 | End-to-end check | `manage.py benji_sms_worker_check [--fail]` |
 
-**One queue, one job.** Everything runs on the `benji_sms` queue. `screener.benji_sms_turn`
-is the job. `screener.benji_sms_ping` is a probe that runs under the same policy so the
-check proves the path a turn takes.
+**One queue, four jobs.** Everything runs on the `benji_sms` queue.
+`screener.benji_sms_turn` answers one inbound text. `screener.benji_sms_apology` and
+`screener.benji_sms_redact_inbound` finish a turn that failed for good, and the second also
+follows every finished turn (MFB-2648; see [Failure, the apology and
+redaction](#failure-the-apology-and-redaction)). `screener.benji_sms_delete_media`
+deletes the pictures of one inbound MMS at Twilio (MFB-2439): images are never kept, so
+the inbound webhook queues it for every text that carries media, whoever sent it. It is
+not behind the kill switch or the flag, and it is safe to run twice. A Twilio answer of
+429 or 5xx, an unreadable answer and a network failure are retried; a message already gone
+(404) counts as done; any other refusal is not retried. A dead letter from it
+means that job could not confirm the deletion: check the message's media at Twilio and
+delete any that remains. A replayed webhook queues a second deletion, which may already
+have done it.
+
+For a stranger's picture (a number with no conversation) the dead letter keeps no SID,
+by design: nothing ties it to a phone. To find the message, filter Twilio's Messaging
+logs for inbound messages with media to our number around the dead letter's
+`created_at`, delete any media that remains, and record what was done on the incident
+ticket rather than in the dead letter. `screener.benji_sms_ping` is a probe that runs under
+the same policy so the check proves the path a job takes. The webhook that queues both
+jobs is described in [BENJI_SMS_INBOUND.md](BENJI_SMS_INBOUND.md).
 
 **Payloads carry ids only:** the conversation id and the inbound Twilio `MessageSid`.
-Never message text, the phone number or its hash. `enqueue_turn` refuses anything else.
+Never message text, the phone number or its hash. `enqueue_turn` and
+`enqueue_media_deletion` refuse anything else.
 
 **At least once.** Jobs are acknowledged after they run, so a turn can run twice and has
 to absorb that (MFB-2440: the SID goes to ai-service as `client_message_id`). A job comes
@@ -42,20 +62,226 @@ worker. The count is kept on the broker. A job past the cap is dead-lettered wit
 running (`TooManyDeliveries`), so one that kills its worker every time cannot loop.
 
 **Retries.** Connection errors, timeouts and `TransientTurnError` get one retry, 5 s
-later. Any other error fails at once. Each attempt has an 80 s soft limit and a 95 s hard
-limit. That allows one ai-service call of at most 35 s (`AI_SERVICE_WORKER_TIMEOUT`) and up
-to three Twilio calls of 10 s each. The worst case for a turn that fails both attempts is
-therefore about three minutes. The proposal's 60 s was a working figure for a successful
+later. Any other error fails at once. Each attempt has a 115 s soft limit and a 125 s hard
+limit. That allows one ai-service call of at most 35 s (`AI_SERVICE_WORKER_TIMEOUT`), up
+to six Twilio calls of 10 s each (the read, the disclosure, and a reply in up to four
+texts) and a 12 s wait for another reply in the conversation. The worst case for a turn
+that fails both attempts is therefore about four minutes. The proposal's 60 s was a working figure for a successful
 turn.
 
 **Sentry and logs.** Installing Celery switches on Sentry's Celery integration. It
 attaches each job's arguments and stack locals to its events, which for a turn means the
-SID and, once MFB-2440 lands, the number and the message text. `benefits/sentry_scrub.py`
+SID and, inside the turn, the number, the message text and the reply. `benefits/sentry_scrub.py`
 strips both from every Celery event. It also replaces anything shaped like a MessageSid in
 any event, because SIDs surface elsewhere too: Celery's "Task ... received" breadcrumbs, a
 Twilio request URL, a Twilio error's text. The turn task masks the SID in Celery's own
 log lines (`argsrepr`), retries included, so the worker's Heroku logs show
 `<MessageSid>` instead.
+
+## The turn
+
+`screener.benji_sms_turn` calls `run_turn` in
+`integrations/services/communications/benji_sms_turn.py`. In order:
+
+1. **Load the binding** for the conversation. The turn stops, sending nothing, if the
+   binding has ended, the phone has been revoked, or `benji_sms` is off for the white
+   label: a STOP or an expiry can land while a text waits in the queue. A conversation
+   deleted while queued (a deletion request) also ends the turn quietly.
+   **One run per text at a time.** Twilio can post a text twice, and the webhook queues a
+   turn for each post. Each run takes a Postgres advisory lock on its inbound SID; a run
+   that finds it taken stops (`outcome=in_progress`) before calling ai-service, so two
+   runs never pay for two replies. The lock is per session, not per transaction, so
+   nothing stays open across the ai-service and Twilio calls.
+2. **Finish a reply already out.** A replayed or redelivered job finds the reply row for
+   its inbound SID with an outbound SID (or a `sent_at`, below). It sends any later parts
+   of a long reply still owed (below), and stops.
+3. **Read the text and its `From` at Twilio** (`read_inbound`). The job carries only the
+   SID, so neither passes through the queue or our database. A 429, a 5xx or a network
+   failure is retried; any other answer, missing credentials and `DEBUG` (no real
+   message exists locally) fail the job.
+4. **Post the message**, `POST /v1/conversations/{id}/messages`, with `channel: sms`,
+   `screen_uuid` and the inbound SID as `client_message_id`. A second post with the same
+   SID returns the stored exchange; no second completion is paid for. A 409
+   `conversation_closed` ends the turn quietly; any other refusal fails the job, and so
+   does a 502 `context_unreadable`, which a retry cannot change. A 429, another 5xx, a
+   timeout or no connection is retried once, `AI_SERVICE_BUSY_SECONDS` (45 s) after the
+   call started, and never sooner than 5 s after the failure: ai-service keeps
+   generating after its router has answered or the connection dropped (up to about
+   41 s), and a retry that arrives first would miss the stored exchange and pay for a
+   second reply.
+5. **The disclosure**, before the first reply in a conversation: the `benji.sms.disclosure`
+   text, as its own message. Once per conversation, enforced by the database
+   (`benji_sms_delivery_one_disclosure_per_binding`; a conversation has one binding for
+   good). Its row is created already marked (below), so it is never sent twice; a
+   disclosure that may have gone out counts as sent. It goes out only when the reply is
+   about to, and if its send fails the reply waits for the retry. Two first texts
+   answered at once can race: one sends the disclosure, and the other's reply may reach
+   the phone first.
+6. **Send** the reply to the inbound's `From` through `send_screen_sms`, with a status
+   callback once MFB-2441's route exists. Each inbound has one reply row
+   (`benji_sms_delivery_one_reply_per_inbound`); the text sent is that row's own message,
+   so the record always names what the person received. **At most once:** before the
+   request goes to Twilio, the row gets `sent_at` with no outbound SID, committed. Any run
+   that later finds that mark reads it as "may have gone out" and never resends; it logs
+   `Benji SMS turn: delivery <id> may have gone out; not resending.` at WARNING
+   (`outcome=maybe_sent`). The mark is cleared only where nothing can have left: Twilio
+   refused or was never reached, a gate refused, or something failed before the request.
+   Twilio returning a SID stores it on the row. Twilio refusing with a 429 or 5xx, or
+   never being reached, is retried; any other refusal fails the job. A send whose
+   outcome is unknown (a dropped connection, or the soft time limit during the send), a
+   SID that could not be written, and a worker killed mid-send all leave the mark: no
+   second text, and the job dead-letters (or the rerun logs `maybe_sent`) as the alarm.
+   Whether the person got such a text is for its delivery status (the status callback,
+   MFB-2441) to settle.
+
+**Long replies.** A reply over 450 characters (`REPLY_CAP`) goes out whole, in several
+texts sent one straight after another: nobody has to ask for the rest. Each text is cut
+at the last sentence end that fits and keeps at least half of it, else at a space, and
+never inside a link, an email address, a phone number or a navigator block that fits in
+a text (`benji_sms_split.py` says how a block is recognized; MFB-2443's SMS prompt fixes
+no layout). A block too long for any text is cut at a line or sentence end inside it,
+never inside a number or address; only a single link too long for a text is sent whole
+past the cap (up to 600 characters). At most four texts (`MAX_PARTS`, about 1,800
+characters): a longer reply is cut short, and the turn logs `Benji SMS turn: a reply
+needs <n> texts; sending the first 4.` at WARNING.
+
+The reply's row is part 1. Each later part has a `remainder` row of its own, with the
+same message and inbound and a `part` number (`benji_sms_delivery_one_row_per_part`), so
+each text has its own SID and delivery status. Each follows the at-most-once rule above:
+created marked, deleted only if nothing left. A part refused with a 429 or 5xx is sent
+again by the job's retry, which skips the parts already out. One that may have gone out
+ends the reply there; the parts after it are not sent. A STOP between two parts stops
+the rest. Each part is sent once Twilio has accepted the one before; Twilio does not
+promise separate texts arrive in the order sent, but that is the most its API offers.
+Replies in one conversation are sent one at a time, disclosure included (a
+per-conversation advisory lock; a turn waits up to 12 s, then the job retries), so two
+replies' texts never interleave. A job that fails for good between two parts (a database
+error, or both attempts refused) leaves the later parts owed: a rerun of the job sends
+them, and so does the unsent retry (below).
+The stored `AssistantMessage` is always the whole reply; no part's text is stored on its
+row. `remainder_text` is unused and always empty, kept for one release because the code
+live before this one reads it; drop it in the next.
+
+**Context.** The turn does not refresh the conversation's context. ai-service answers
+from the snapshot stored when the conversation was opened, which the on-ramp builds from
+what the results page showed. A refresh from the worker could only use
+`_build_context`'s server-side fallback, which drops the page's own filters (legal
+status, mutual exclusions, per-member insurance), and ai-service's start call creates a
+conversation when the binding has just ended, which then blocks START from resuming the
+real one. How the SMS context follows later edits to the household's answers is for the
+on-ramp (MFB-2438). ai-service adds the screen's web turns to the prompt on every turn
+itself (MFB-2432).
+
+**Revocation in words.** When ai-service's response carries `intents.revocation: true`
+(the SMS prompt variant's structured flag; MFB-1916 proposal v3, decision 4), the turn
+honors it before anything is sent. Only a literal `true` counts: an absent `intents`
+block, or any other value, is an ordinary reply. The turn:
+
+1. drops the generated reply: it stays stored as the conversation's last assistant
+   message, but gets no delivery row and is never sent, and the disclosure is not sent
+   either;
+2. revokes the number and closes its binding and conversation, as a STOP keyword does
+   (`BenjiSmsPhone.revoke`, which also rewrites the text's `queued` receipt as `stopped`,
+   so an older START still unfinished cannot be replayed over it), so the person's next text is handled as from a revoked
+   number (`outcome=ended` for a queued turn, the webhook's `revoked` for a new one) and
+   a START can resume the conversation;
+3. sends the fixed `benji.sms.stop` confirmation and nothing else, the one send to a
+   revoked number.
+
+The revocation is never held up by the flag: if `benji_sms` was switched off during the
+model call, or the binding ended in it (an expiry, a newer on-ramp), the number is still
+revoked (the confirmation is then refused by the gate and
+logged). The revocation commits before the conversation's answer lock is taken: that wait
+can run out and raise for a retry, and a retry must not be the thing that decides whether
+the person is revoked. Only the confirmation takes the lock, so it does not land between
+the texts of another reply, whose next part sees the revocation; if the wait runs out the
+confirmation is sent anyway. As in the
+webhook, the confirmation is best effort: it is claimed once per inbound
+(`benji_sms_delivery_one_fixed_per_inbound`), a refusal by Twilio or an unknown outcome is
+logged at ERROR, a refusal by a gate (kill switch, flag) at WARNING by the gate, and none is
+retried, and a rerun of the job finds the number revoked and stops. The
+revocation itself is the part that must not be lost.
+
+One thing to know. A
+retry of the job after the model call but before the revocation committed posts the same
+`client_message_id` again, and ai-service returns the stored exchange: the revocation is
+only honored on that retry if ai-service returns `intents` for a replayed exchange too.
+That belongs to the SMS prompt variant (item 13 of `docs/sms/benji-sms-plan.md` in
+ai-service), and is a requirement of this turn. A failure before the revocation commits
+(the database, say) is the remaining way to reach it.
+
+Each turn logs one `Benji SMS turn: outcome=... conversation=...` line at INFO. Keep
+`benji_sms` off for every white label, staging included, until ai-service returns
+`intents.revocation` (the prompt variant): until then the flag never arrives, and a
+revocation in words other than a keyword ("please stop texting me") would get an ordinary
+reply.
+
+### Failure, the apology and redaction
+
+MFB-2648; MFB-1916 proposal v3, decision 5. The budget is the job's two attempts
+(Retries, above); nothing is sent while a turn waits, and nothing but the reply when it
+works.
+
+**The apology.** When a turn fails for good (it is dead-lettered: both attempts failed, a
+failure no retry can fix, or too many deliveries), its dead letter queues
+`screener.benji_sms_apology`. That job sends the fixed `benji.sms.apology` text, which
+carries the conversation's results link, unless:
+- some of the reply went out, or may have (a long reply partly sent is the unsent retry's
+  to finish; a text that may be out is never followed by "sorry");
+- the binding may no longer be answered (ended, revoked, the flag off);
+- the inbound already has its one fixed reply.
+
+The apology is that fixed reply (`benji_sms_delivery_one_fixed_per_inbound`), so it goes
+out at most once, and **it ends the inbound**: a later run of the turn (a replayed webhook,
+the unsent retry) finds it and stops (`outcome=fixed_reply`), without asking ai-service
+again. The reply ai-service stored stays stored, unsent. The person never gets "sorry"
+followed by the answer. Like the STOP confirmation it takes the answer lock but goes
+anyway if the wait runs out. A refusal is logged (`Benji SMS turn: apology not sent:
+...`, at ERROR, or WARNING for an opted-out number). A Twilio refusal for good still
+ends the inbound: whatever stopped the apology would stop the reply, and retrying the
+reply would only fail again. A Twilio 429, 5xx or no connection lets the claim go and is
+retried by the job, as is finding another run of the turn holding the inbound; if the
+retry fails too, the job is dead-lettered and the stored reply stays open to the unsent
+retry. A gate refusal (the kill switch or the flag off) lets the claim go and is not
+retried: the unsent retry sends the stored reply once the channel is back. An unknown
+outcome keeps the claim and is never resent. Reading the inbound's `From` at Twilio is
+retried the same way. The binding is checked again as the apology is claimed, under the
+binding's lock, so a STOP that lands while the apology waits is never answered with it. Each apology job logs one `Benji SMS apology:
+outcome=... conversation=...` line at INFO.
+
+**The unsent retry.** A reply stored with no outbound SID is retryable, never lost.
+`manage.py retry_benji_sms_unsent` (`benji_sms_unsent.py`), run every 10 minutes by Heroku
+Scheduler, queues the turn again for each reply that is:
+- claimed with nothing out (a gate refused the send, a job was lost or killed before
+  sending, a dead letter could not be written), or
+- out, with later parts of a long reply still owed and none that may be out;
+
+and whose binding is active, whose inbound got no apology, and which was claimed between
+12 minutes (`RETRY_AFTER`: past the longest its own job is likely still at work) and one hour
+(`RETRY_WINDOW`: later than that it no longer reads as an answer) ago. The rerun replays
+the stored exchange from ai-service by `client_message_id`, so no second completion is
+paid for, and sends what is owed under the turn's at-most-once rules. Inside the window an
+inbound is queued again on every run until it is out, ends or gets its apology. A run that
+queues anything logs `Benji SMS unsent retry: queued <n> stored replies again (<m> failed
+to queue).` at WARNING.
+
+**Redaction.** Once a turn is done with its text, the inbound body is blanked at Twilio
+(privacy companion v3, item 6) by `screener.benji_sms_redact_inbound`. The turn queues it
+whatever it ended in, except `in_progress` (another run holds the text), and so does a
+turn's dead letter. Redaction keeps the envelope: a later run still reads `From`, and the
+blank body is never answered. With a reply stored, the rerun replays the exchange and does
+not use the body; with none (the first run ended before ai-service), it stops
+(`outcome=no_text`). The job is not behind the kill switch or the flag. A Twilio 429, 5xx,
+unreadable answer or network failure is retried; a message already gone (404) counts as
+done. A dead letter from it means the body may still be at Twilio: blank it from the
+console or the API. A redaction that cannot be queued is logged at ERROR and does not fail
+the turn. Keyword texts the webhook answers itself (STOP, HELP, START) are not redacted by
+this.
+
+The disclosure is a fixed string with an in-code English default
+(`benji_sms_replies.py`), provisional until MFB-2444 adds the reviewed copy in every
+language. Until its row exists, each use logs `Benji SMS fixed reply <label> has no
+translation; using the in-code default.` at WARNING.
 
 ## The broker is not the cache
 
@@ -152,8 +378,11 @@ Steps 1 to 4 are one-time and per app. Replace `<app>` with the Heroku app name.
    heroku features:enable preboot -a <app>
    ```
 
-3. **Scheduler job for the alarms.** Add the Scheduler add-on if the app has none. Then,
-   in its dashboard, run `python manage.py check_benji_sms_broker` every 10 minutes.
+3. **Scheduler jobs.** Add the Scheduler add-on if the app has none. Then, in its
+   dashboard, add two jobs, each every 10 minutes: `python manage.py check_benji_sms_broker`
+   (the alarms) and `python manage.py retry_benji_sms_unsent` (MFB-2648, the retry of
+   stored-but-unsent replies). The delivery alarms add two more (MFB-2441,
+   [BENJI_SMS_ALARMS.md](BENJI_SMS_ALARMS.md#setup)).
 
    ```bash
    heroku addons:create scheduler:standard -a <app>
@@ -171,7 +400,7 @@ Steps 1 to 4 are one-time and per app. Replace `<app>` with the Heroku app name.
      dead-lettered` and `... could not be dead-lettered`, the case where the dead-letter
      row itself failed to write. Those are the only ERROR lines that logger writes.
    - logger `celery.worker.request` with the message containing `Hard time limit`: a
-     job killed at 95 s, which writes no row.
+     job killed at 125 s, which writes no row.
 
    Staging and production both report to Sentry as `production` unless told otherwise.
    Set `SENTRY_ENVIRONMENT=staging` on the staging app and filter each rule by
@@ -238,9 +467,9 @@ deletion request removes them too. If the conversation was already gone, the row
 neither the conversation nor the SID.
 
 Three failures leave no row:
-- **A job killed by the 95 s hard time limit.** Celery skips the failure hook then and logs
-  `Hard time limit (95s) exceeded for screener.benji_sms_turn[<task id>]` at ERROR, which
-  reaches Sentry. The 80 s soft limit normally ends the job first, through the hook, so it
+- **A job killed by the 125 s hard time limit.** Celery skips the failure hook then and logs
+  `Hard time limit (125s) exceeded for screener.benji_sms_turn[<task id>]` at ERROR, which
+  reaches Sentry. The 115 s soft limit normally ends the job first, through the hook, so it
   is dead-lettered.
 - **The row itself failed to write** (for example, the database was unavailable). This is
   logged as `Benji SMS job <task id> (<task>) failed every attempt and could not be

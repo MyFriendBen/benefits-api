@@ -21,7 +21,7 @@ interactions:
       "MO"}}}, "spm_units": {"spm_unit": {"members": ["1801", "1802"], "tanf": {"2026":
       null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
       false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
-      false}}}, "marital_units": {}}, "version": "2.116.16"}'
+      false}}}, "marital_units": {}}, "version": "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -30,7 +30,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '1765'
+      - '1764'
       Content-Type:
       - application/json
       User-Agent:
@@ -61,26 +61,26 @@ interactions:
         "1802"], "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
         {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
         {"2026": false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version":
-        "2.116.16", "data_version": null, "dataset": null}}'
+        "2.153.8", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
       Content-Length:
-      - '1867'
+      - '1866'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Thu, 19 Nov 2026 18:41:33 GMT
+      - Mon, 30 Nov 2026 20:25:04 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-d8b590682ac979d921bf080cc1ba7aaf-ae4bab7bd71cb350-01
+      - 00-39e9266082e5528e244357bab7982d07-bbd4393f1a760df9-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - d8b590682ac979d921bf080cc1ba7aaf;o=1
+      - 39e9266082e5528e244357bab7982d07
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -88,9 +88,9 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - f1cd4496-83c0-45b6-ba69-2a3fdcd25d9b
+      - a84c81df-5d88-43df-abf6-b2e8a8dc7e58
       x-policyengine-route-channel:
-      - current
+      - frontier
     status:
       code: 200
       message: OK

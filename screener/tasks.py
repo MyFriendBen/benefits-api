@@ -1,11 +1,17 @@
 """Benji SMS background jobs (MFB-2436; MFB-1916 proposal v3, decision 5).
 
-ONE QUEUE, ONE TASK. Every job runs on the `benji_sms` queue, consumed by the
+ONE QUEUE, FOUR JOBS. Every job runs on the `benji_sms` queue, consumed by the
 `worker` process type (Procfile) through the dedicated broker (benefits/celery_config.py).
-`benji_sms_turn` is the job: generate and send the reply to one inbound text. The
-inbound webhook (MFB-2439) enqueues it through `enqueue_turn`; its body is MFB-2440.
-`benji_sms_ping` is not a second job but a probe: it runs under the same policy, so
-`manage.py benji_sms_worker_check` proves the path a turn takes.
+`benji_sms_turn` generates and sends the reply to one inbound text. The inbound webhook
+(MFB-2439) enqueues it through `enqueue_turn`; the turn itself is
+integrations/services/communications/benji_sms_turn.py (MFB-2440).
+`benji_sms_delete_media` deletes the pictures of one inbound MMS at Twilio (MFB-2439;
+proposal v3, decision 7), enqueued by the webhook through `enqueue_media_deletion`.
+A turn that fails for good queues two more from its dead letter (MFB-2648):
+`benji_sms_apology` sends the fixed apology if none of the reply went out, and
+`benji_sms_redact_inbound` blanks the inbound body at Twilio, which a finished turn also
+queues. `benji_sms_ping` is not a job but a probe: it runs under the same policy, so
+`manage.py benji_sms_worker_check` proves the path a job takes.
 
 PAYLOADS CARRY IDS ONLY: the conversation id and the inbound Twilio MessageSid. Never
 message text, the phone number or its hash (privacy companion §2). The worker reads
@@ -14,8 +20,8 @@ message text, the phone number or its hash (privacy companion §2). The worker r
 AT LEAST ONCE. Jobs are acknowledged after they run and handed out again if the
 worker dies mid-job (settings: CELERY_TASK_ACKS_LATE), so a turn can run twice. The
 turn absorbs that by sending the inbound SID to ai-service as `client_message_id`
-(ai-service answers a repeat with the stored reply) and by checking the delivery row
-before sending. A job is delivered at most MAX_DELIVERIES times, counted on the broker,
+(ai-service answers a repeat with the stored reply) and by sending through one delivery
+row per inbound, locked and checked before the send. A job is delivered at most MAX_DELIVERIES times, counted on the broker,
 so one that kills its worker every time cannot loop.
 
 RETRIES. Connection failures, timeouts and `TransientTurnError` are retried once, after
@@ -33,6 +39,7 @@ every event, wherever it appears (exception text, breadcrumbs, request URLs).
 """
 
 import logging
+import math
 import re
 import uuid
 from typing import Any, Optional
@@ -40,12 +47,18 @@ from typing import Any, Optional
 import redis
 import requests
 from celery import Task, shared_task
-from celery.exceptions import Reject
+from celery.exceptions import Reject, SoftTimeLimitExceeded
 from celery.result import AsyncResult
 from celery.utils.saferepr import saferepr
 from django.conf import settings
 
 from benefits.celery_config import broker_client_kwargs
+from integrations.services.communications.benji_sms import (
+    BenjiSmsMediaError,
+    BenjiSmsRedactError,
+    delete_inbound_media,
+    redact_inbound,
+)
 
 from .models import BenjiSmsDeadLetter
 
@@ -63,22 +76,37 @@ MESSAGE_SID_RE = re.compile(r"\A(SM|MM)[0-9a-f]{32}\Z")
 MAX_RETRIES = 1
 RETRY_BACKOFF_SECONDS = 5
 RETRY_BACKOFF_MAX_SECONDS = 30
+# The retry after ai-service failed or went silent on the message call
+# (`AiServiceMayStillBeWorking`) waits until ai-service must be done with the first call.
+# Its router may answer at 30s, or the connection drop sooner, but its dyno carries on: one
+# Fireworks call of 20s, a 0.5s pause and a second of 20s, then the write, about 41s from
+# the start of the call. A retry before then could miss the stored exchange by
+# `client_message_id` and pay for a second reply. So the retry runs this long after the
+# call STARTED (never sooner than RETRY_BACKOFF_SECONDS after the failure).
+AI_SERVICE_BUSY_SECONDS = 45
 
 # Per attempt. A turn makes one ai-service call, AI_SERVICE_WORKER_TIMEOUT (35s,
-# screener/assistant.py), and up to three Twilio calls at 10s each (read the inbound's
-# `From`, send the disclosure on a first reply, send the reply), plus the database:
-# about 65s at worst. The soft limit raises SoftTimeLimitExceeded inside the job, which
-# fails it through on_failure and so dead-letters it. MFB-2440: a soft limit that lands
-# during or after a Twilio send is BenjiSmsDeliveryUnknown, not a clean failure; the
-# reply may be out, so no resend and no apology. The hard limit kills the worker child,
-# and Celery then skips on_failure: it logs "Hard time limit (95s) exceeded for ..." at
-# ERROR (Sentry sees it) but writes no dead-letter row. Only a job that swallows the soft limit, or
-# hangs where Python cannot interrupt it, gets that far. The broker's visibility_timeout
-# (settings) must outlast the longest a fetched job can stay unacknowledged, or a slow
-# job is handed out twice: the retry countdown, then a wait for a free child (up to one
-# attempt), then its own attempt. That is RETRY_BACKOFF_SECONDS + 2 * TIME_LIMIT_SECONDS.
-SOFT_TIME_LIMIT_SECONDS = 80
-TIME_LIMIT_SECONDS = 95
+# screener/assistant.py), and up to six Twilio calls at 10s each: read the inbound's
+# `From`, send the disclosure on a first reply, and send the reply in up to four texts
+# (benji_sms_turn.py, MAX_PARTS). Plus up to 12s waiting for another reply in the same
+# conversation to finish sending (ANSWER_LOCK_WAIT_SECONDS), plus the database: about
+# 107s when each call ends at its timeout. Those timeouts bound connecting and reading
+# separately, so a call that is slow at both could take twice as long; a Twilio send
+# usually takes well under a second. A soft limit in the middle of a long reply leaves
+# its later parts unsent, never sent twice (benji_sms_turn.py, AT MOST ONCE). The soft limit
+# raises SoftTimeLimitExceeded inside the job, which fails it through on_failure and so
+# dead-letters it. MFB-2440: a soft limit that lands during or after a Twilio send is
+# BenjiSmsDeliveryUnknown, not a clean failure; the text may be out, so no resend and no
+# apology. The hard limit kills the worker child, and Celery then skips on_failure: it
+# logs "Hard time limit (125s) exceeded for ..." at ERROR (Sentry sees it) but writes no
+# dead-letter row. Only a job that swallows the soft limit, or hangs where Python cannot
+# interrupt it, gets that far. The broker's visibility_timeout (settings, 300s) must
+# outlast the longest a fetched job can stay unacknowledged, or a slow job is handed out
+# twice: the retry countdown, then a wait for a free child (up to one attempt), then its
+# own attempt. That is the longest countdown (at most AI_SERVICE_BUSY_SECONDS) +
+# 2 * TIME_LIMIT_SECONDS: 45 + 250 = 295s.
+SOFT_TIME_LIMIT_SECONDS = 115
+TIME_LIMIT_SECONDS = 125
 
 # Deliveries of one job before it is dead-lettered unrun: its two attempts, plus one
 # redelivery after a lost worker (a deploy or a crash mid-job). Only a job that keeps
@@ -98,6 +126,25 @@ class TransientTurnError(Exception):
     Its message never reaches the dead-letter row, but it does reach logs and Sentry,
     so it must not quote message text, numbers or hashes.
     """
+
+
+class AiServiceMayStillBeWorking(TransientTurnError):
+    """ai-service failed, timed out or could not be reached on the message call, and may
+    still store the exchange. Retried once like any TransientTurnError, but `countdown`
+    seconds later: what is left of AI_SERVICE_BUSY_SECONDS since the call started, so the
+    retry replays what ai-service stored."""
+
+    def __init__(self, message: str, elapsed: float = 0.0) -> None:
+        self.elapsed = elapsed
+        super().__init__(message)
+
+    def __reduce__(self) -> tuple:
+        # Celery rebuilds a failed job's exception from `args`; keep `elapsed` with it.
+        return (type(self), (self.args[0], self.elapsed))
+
+    @property
+    def countdown(self) -> int:
+        return max(RETRY_BACKOFF_SECONDS, math.ceil(AI_SERVICE_BUSY_SECONDS - self.elapsed))
 
 
 class TooManyDeliveries(Exception):
@@ -258,7 +305,9 @@ def _mask_sid(value: Any) -> Any:
     return MASKED_SID if _sid_or_none(value) else value
 
 
-class BenjiSmsTurnTask(BenjiSmsTask):
+class SidMaskingTask(BenjiSmsTask):
+    """A job that takes a MessageSid, which must not reach Celery's log lines."""
+
     def apply_async(
         self, args: Optional[tuple] = None, kwargs: Optional[dict] = None, *rest: Any, **options: Any
     ) -> AsyncResult:
@@ -273,10 +322,42 @@ class BenjiSmsTurnTask(BenjiSmsTask):
         options.setdefault("kwargsrepr", saferepr({key: _mask_sid(value) for key, value in (kwargs or {}).items()}))
         return super().apply_async(args, kwargs, *rest, **options)
 
+
+class TurnIdsTask(SidMaskingTask):
+    """A job whose arguments are (conversation_id, message_sid)."""
+
     def dead_letter_ids(self, args: tuple, kwargs: dict) -> tuple[Optional[str], Optional[str]]:
         conversation_id = kwargs.get("conversation_id", args[0] if len(args) > 0 else None)
         message_sid = kwargs.get("message_sid", args[1] if len(args) > 1 else None)
         return _uuid_or_none(conversation_id), _sid_or_none(message_sid)
+
+
+class BenjiSmsTurnTask(TurnIdsTask):
+    def dead_letter(self, exc: BaseException, task_id: str, args: tuple, kwargs: dict) -> None:
+        """Dead-letter the turn, then queue what a turn that failed for good still owes
+        the person (MFB-2648): the apology, which sends only if none of the reply went
+        out, and the redaction of the inbound body at Twilio. Both are their own jobs, so
+        they get attempts and time of their own; this one may be past its soft limit."""
+        super().dead_letter(exc, task_id, args, kwargs)
+        conversation_id, message_sid = self.dead_letter_ids(args, kwargs)
+        if conversation_id is None or message_sid is None:
+            return
+        owed = (
+            ("apology", lambda: enqueue_apology(conversation_id, message_sid)),
+            ("redaction", lambda: enqueue_redaction(message_sid, conversation_id)),
+        )
+        for what, enqueue in owed:
+            try:
+                enqueue()
+            except Exception as error:
+                # Never raise out of the failure handler. Class only: no SID.
+                logger.error(
+                    "Benji SMS turn %s failed for good and its %s could not be queued (%s; conversation %s).",
+                    task_id,
+                    what,
+                    type(error).__name__,
+                    conversation_id,
+                )
 
 
 def _turn_payload(conversation_id: Any, message_sid: Any) -> tuple[str, str]:
@@ -291,15 +372,104 @@ def _turn_payload(conversation_id: Any, message_sid: Any) -> tuple[str, str]:
     return conversation, sid
 
 
-@shared_task(base=BenjiSmsTurnTask, name="screener.benji_sms_turn", queue=BENJI_SMS_QUEUE)
-def benji_sms_turn(conversation_id: str, message_sid: str) -> None:
-    """Generate and send Benji's reply to one inbound text.
+@shared_task(base=BenjiSmsTurnTask, bind=True, name="screener.benji_sms_turn", queue=BENJI_SMS_QUEUE)
+def benji_sms_turn(self: BenjiSmsTurnTask, conversation_id: str, message_sid: str) -> str:
+    """Generate and send Benji's reply to one inbound text. Returns how the turn ended.
 
-    The turn itself is MFB-2440. Until it lands this fails closed: a job enqueued by
-    mistake is dead-lettered, never dropped and never answered.
+    The turn is `integrations.services.communications.benji_sms_turn.run_turn` (MFB-2440),
+    which absorbs a second run of the same text.
     """
-    _turn_payload(conversation_id, message_sid)
-    raise NotImplementedError("The Benji SMS turn lands in MFB-2440.")
+    # Imported here: the turn module imports this one for TransientTurnError, and pulls
+    # in the assistant's context builder, which the webhook process never needs.
+    from integrations.services.communications.benji_sms_turn import run_turn
+
+    conversation, sid = _turn_payload(conversation_id, message_sid)
+    try:
+        return run_turn(conversation, sid).value
+    except AiServiceMayStillBeWorking as exc:
+        # Same one retry as autoretry_for would give, on a longer countdown. Past the
+        # last attempt, Celery raises `exc`, and on_failure dead-letters it.
+        raise self.retry(exc=exc, countdown=exc.countdown)
+
+
+@shared_task(base=TurnIdsTask, name="screener.benji_sms_apology", queue=BENJI_SMS_QUEUE)
+def benji_sms_apology(conversation_id: str, message_sid: str) -> str:
+    """Send the fixed apology for a turn that failed every attempt, if none of its reply
+    went out (MFB-2648). Returns how it ended.
+
+    Queued only by the turn's dead letter. At most once per inbound: the apology is the
+    inbound's one fixed reply (`claim_fixed`), and once it is claimed the turn treats the
+    inbound as answered. A Twilio refusal worth another attempt (429, 5xx, never
+    reached), a failed read of the inbound's `From`, and another run holding the inbound
+    are retried; a refusal for good or by a gate is logged and not retried.
+    """
+    from integrations.services.communications.benji_sms_turn import apologize
+
+    conversation, sid = _turn_payload(conversation_id, message_sid)
+    return apologize(conversation, sid).value
+
+
+class RedactionTask(SidMaskingTask):
+    def dead_letter_ids(self, args: tuple, kwargs: dict) -> tuple[Optional[str], Optional[str]]:
+        message_sid = kwargs.get("message_sid", args[0] if len(args) > 0 else None)
+        conversation_id = kwargs.get("conversation_id", args[1] if len(args) > 1 else None)
+        return _uuid_or_none(conversation_id), _sid_or_none(message_sid)
+
+
+@shared_task(base=RedactionTask, name="screener.benji_sms_redact_inbound", queue=BENJI_SMS_QUEUE)
+def benji_sms_redact_inbound(message_sid: str, conversation_id: Optional[str] = None) -> bool:
+    """Blank one inbound text's body at Twilio once its turn is over (MFB-2648; privacy
+    companion v3, item 6). Returns whether a message was redacted.
+
+    `conversation_id` is only for the dead-letter row, as for the media deletion. Safe to
+    run twice. A failure Twilio might not repeat is retried; one that fails every attempt
+    is dead-lettered, which is the alarm that the body may still be at Twilio: blank it
+    from the console or the API.
+    """
+    sid = _sid_or_none(message_sid)
+    if sid is None:
+        raise ValueError("message_sid must be a Twilio message SID (SM or MM, then 32 hex digits).")
+    try:
+        return redact_inbound(sid)
+    except BenjiSmsRedactError as exc:
+        if exc.retryable:
+            raise TransientTurnError(f"Inbound redaction failed at Twilio (status={exc.status}).") from None
+        raise
+
+
+class BenjiSmsMediaTask(SidMaskingTask):
+    def dead_letter_ids(self, args: tuple, kwargs: dict) -> tuple[Optional[str], Optional[str]]:
+        """The SID is kept only alongside a conversation (a stranger's picture has none):
+        `BenjiSmsDeadLetterManager.record` drops a SID that has nothing to cascade with."""
+        message_sid = kwargs.get("message_sid", args[0] if len(args) > 0 else None)
+        conversation_id = kwargs.get("conversation_id", args[1] if len(args) > 1 else None)
+        return _uuid_or_none(conversation_id), _sid_or_none(message_sid)
+
+
+@shared_task(base=BenjiSmsMediaTask, name="screener.benji_sms_delete_media", queue=BENJI_SMS_QUEUE)
+def benji_sms_delete_media(message_sid: str, conversation_id: Optional[str] = None) -> int:
+    """Delete the media Twilio holds for one inbound message. Returns how many files.
+
+    `conversation_id` is only for the dead-letter row, so a failure can be traced to a
+    conversation and is deleted with it. Safe to run twice: deleted media stays deleted.
+    A failure Twilio might not repeat is retried; one that fails every attempt, or that
+    a retry cannot fix (no Twilio credentials), is dead-lettered. The dead letter is the
+    alarm that this job could not confirm the deletion: check the message's media at
+    Twilio, since a replayed webhook queues a second job that may already have done it.
+    """
+    sid = _sid_or_none(message_sid)
+    if sid is None:
+        raise ValueError("message_sid must be a Twilio message SID (SM or MM, then 32 hex digits).")
+    try:
+        return delete_inbound_media(sid)
+    except SoftTimeLimitExceeded:
+        # Up to ten files at up to 10s each can outlast one attempt. The next attempt
+        # lists and deletes what is left.
+        raise TransientTurnError("Media deletion ran out of time.") from None
+    except BenjiSmsMediaError as exc:
+        if exc.retryable:
+            raise TransientTurnError(f"Media deletion failed at Twilio (status={exc.status}).") from None
+        raise
 
 
 @shared_task(base=BenjiSmsTask, name="screener.benji_sms_ping", queue=BENJI_SMS_QUEUE, ignore_result=False)
@@ -330,3 +500,47 @@ def enqueue_turn(conversation_id: Any, message_sid: Any) -> AsyncResult:
     conversation, sid = _turn_payload(conversation_id, message_sid)
     require_broker()
     return benji_sms_turn.apply_async(args=(conversation, sid), queue=BENJI_SMS_QUEUE)
+
+
+def enqueue_media_deletion(message_sid: Any, conversation_id: Any = None) -> AsyncResult:
+    """Queue the deletion of one inbound message's media at Twilio.
+
+    `conversation_id` is optional: a picture from a number with no conversation is
+    deleted all the same. Raises ValueError on anything that is not a MessageSid (or
+    not a UUID, when a conversation is given), and BrokerNotConfigured when there is
+    nowhere to send it.
+    """
+    sid = _sid_or_none(message_sid)
+    if sid is None:
+        raise ValueError("message_sid must be a Twilio message SID (SM or MM, then 32 hex digits).")
+    conversation = None
+    if conversation_id is not None:
+        conversation = _uuid_or_none(conversation_id)
+        if conversation is None:
+            raise ValueError("conversation_id must be a UUID.")
+    require_broker()
+    return benji_sms_delete_media.apply_async(args=(sid, conversation), queue=BENJI_SMS_QUEUE)
+
+
+def enqueue_apology(conversation_id: Any, message_sid: Any) -> AsyncResult:
+    """Queue the apology for a turn that failed for good (MFB-2648). Raises ValueError on
+    a payload that is not a conversation id and a MessageSid, and BrokerNotConfigured when
+    there is nowhere to send it."""
+    conversation, sid = _turn_payload(conversation_id, message_sid)
+    require_broker()
+    return benji_sms_apology.apply_async(args=(conversation, sid), queue=BENJI_SMS_QUEUE)
+
+
+def enqueue_redaction(message_sid: Any, conversation_id: Any = None) -> AsyncResult:
+    """Queue the redaction of one inbound text's body at Twilio (MFB-2648). Same checks
+    as `enqueue_media_deletion`."""
+    sid = _sid_or_none(message_sid)
+    if sid is None:
+        raise ValueError("message_sid must be a Twilio message SID (SM or MM, then 32 hex digits).")
+    conversation = None
+    if conversation_id is not None:
+        conversation = _uuid_or_none(conversation_id)
+        if conversation is None:
+            raise ValueError("conversation_id must be a UUID.")
+    require_broker()
+    return benji_sms_redact_inbound.apply_async(args=(sid, conversation), queue=BENJI_SMS_QUEUE)

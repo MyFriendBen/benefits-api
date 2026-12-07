@@ -181,12 +181,12 @@ class TestTxHeadStart(PeIntegrationTestCase):
         parent = add_member(screen, member_id=1, relationship="headOfHousehold", age=34)
         add_income(parent, amount=1_496)
         add_member(screen, member_id=2, relationship="child", age=3)
-        program = make_program("tx", "tx_head_start", year="2025")
+        program = make_program("tx", "tx_head_start", year="2026")
 
         eligibility = calc_pe_program(screen, TxHeadStart, program)
 
         self.assertTrue(eligibility.eligible)
-        self.assertEqual(screener_value(eligibility), 12_076)
+        self.assertEqual(screener_value(eligibility), 12_320)
 ```
 
 Three rules make a PolicyEngine cassette replayable — the helpers enforce them, don't work around them:

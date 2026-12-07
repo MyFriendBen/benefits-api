@@ -9,8 +9,11 @@ that renames {subject} to {sujeto}, or drops it, never renders the value.
 import re
 from typing import Iterator, Optional
 
-_NAME_ONLY_RE = re.compile(r"\s*(\w+)\s*$")
-_ICU_RE = re.compile(r"\s*(\w+)\s*,\s*(?:plural|select|selectordinal)\s*,(.*)$", re.DOTALL)
+# The spaces ICU allows around an argument name (Pattern_White_Space). Python's \s also matches
+# no-break and ideographic spaces, which react-intl rejects there.
+_SPACE = "[\t-\r \u0085\u200e\u200f\u2028\u2029]"
+_NAME_ONLY_RE = re.compile(rf"{_SPACE}*(\w+){_SPACE}*$")
+_ICU_RE = re.compile(rf"{_SPACE}*(\w+){_SPACE}*,{_SPACE}*(?:plural|select|selectordinal){_SPACE}*,(.*)$", re.DOTALL)
 
 
 def _top_level_groups(text: str) -> Iterator[str]:

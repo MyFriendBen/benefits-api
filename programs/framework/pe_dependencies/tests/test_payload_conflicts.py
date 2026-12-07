@@ -22,6 +22,7 @@ from benefits.tests.cache_override import LOCAL_CACHE
 from programs.framework.pe_dependencies.base import ConflictingDependencyError, Household, Member
 from programs.framework.pe_dependencies.payload import (
     Contribution,
+    PayloadPlan,
     Slot,
     _values_for,
     bucket_payload,
@@ -480,6 +481,62 @@ class TestSchoolMealsAndCsfpIncome(PayloadConflictTestBase):
     def test_the_split_is_a_known_pairing(self):
         IncomeStream.objects.create(
             screen=self.screen, household_member=self.head, type="alimony", amount=250, frequency="monthly"
+        )
+
+        plan = self.plan()
+
+        self.assertEqual(len(plan.conflicts), 1)
+        self.assertEqual(plan.unexpected_conflicts, [])
+
+
+class TestSelfEmploymentWithRentalIncome(PayloadConflictTestBase):
+    """NC Work First counts rental, boarder and roomer income as earned, so it sends them in
+    ``self_employment_income`` while every other program sends self-employment alone. When a
+    household has such income, Work First is served by its own request carrying the larger
+    total, and the disagreement is expected rather than a surprise."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        IncomeStream.objects.create(
+            screen=self.screen, household_member=self.head, type="selfEmployment", amount=1000, frequency="monthly"
+        )
+
+    def plan(self) -> PayloadPlan:
+        return build_pe_input(
+            self.screen,
+            [
+                fake_program("nc_medicaid", [dependency.member.SelfEmploymentIncomeDependency]),
+                fake_program("nc_tanf", [dependency.member.SelfEmploymentWithRentalAndBoarderIncomeDependency]),
+            ],
+        )
+
+    def self_employment(self, payload: dict) -> dict:
+        return payload["household"]["people"][self.head_id]["self_employment_income"]
+
+    def test_without_rental_income_both_share_one_request(self) -> None:
+        plan = self.plan()
+
+        self.assertEqual([bucket.program_indexes for bucket in plan.buckets], [[0, 1]])
+        self.assertEqual(plan.conflicts, [])
+        self.assertEqual(self.self_employment(plan.payload), {PERIOD: 12000})
+
+    def test_rental_income_splits_work_first_out_with_rent_counted(self) -> None:
+        IncomeStream.objects.create(
+            screen=self.screen, household_member=self.head, type="rental", amount=500, frequency="monthly"
+        )
+
+        plan = self.plan()
+
+        self.assertEqual(len(plan.buckets), 2)
+        self.assertEqual(plan.dropped_program_indexes, [])
+        other_bucket = next(bucket for bucket in plan.buckets if 0 in bucket.program_indexes)
+        work_first_bucket = next(bucket for bucket in plan.buckets if 1 in bucket.program_indexes)
+        self.assertEqual(self.self_employment(bucket_payload(plan, other_bucket)), {PERIOD: 12000})
+        self.assertEqual(self.self_employment(bucket_payload(plan, work_first_bucket)), {PERIOD: 18000})
+
+    def test_the_split_is_a_known_pairing(self) -> None:
+        IncomeStream.objects.create(
+            screen=self.screen, household_member=self.head, type="boarder", amount=300, frequency="monthly"
         )
 
         plan = self.plan()

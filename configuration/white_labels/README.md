@@ -232,6 +232,15 @@ backs the state-agnostic `/select-state` route rather than any one partner. The 
 bare `/?referrer=code` link cannot narrow the dropdown — a referrer that needs one should be given
 state-scoped links instead.
 
+### `noResultMessage` and the Immediate Help tab
+
+`noResultMessage` is the text shown when a household has no eligible programs. The base default
+(`noResultMessage.noImmediateHelp`) does not mention the Immediate Help tab, because most states
+hide it with `no_results_more_help` in `uiOptions`. A config whose referrers show the tab should
+override `noResultMessage` with text that points at it. Both keys resolve per referrer, with a
+referrer-code key overriding `default`. `TestNoResultMessageMatchesImmediateHelp` in
+`configuration/tests.py` fails any referrer that hides the tab but resolves to a message naming it.
+
 The dropdown's catalog of states is not hand-maintained — `add_config` derives the `state_options`
 config from the white label registry, using each state's `state["name"]`, `is_state` and
 `publicly_launched`. It writes an identical copy of that catalog to **every** white label's row,

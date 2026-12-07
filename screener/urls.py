@@ -2,6 +2,7 @@ from django.urls import include, path
 from rest_framework import routers
 from . import views
 from . import assistant
+from . import benji_sms_inbound, benji_sms_status
 
 router = routers.DefaultRouter()
 router.register(r"screens", views.ScreenViewSet)
@@ -45,6 +46,26 @@ urlpatterns = [
         "<uuid:message_id>/rating/",
         assistant.AssistantMessageRatingView.as_view(),
         name="assistant-message-rating",
+    ),
+    # Benji over SMS (MFB-2439): where Twilio posts inbound texts. Authenticated by
+    # Twilio's request signature, nothing else. The fallback URL is the one Twilio
+    # tries after the first fails. Both are set on the number: docs/BENJI_SMS_INBOUND.md.
+    path(
+        "assistant/sms/inbound/",
+        benji_sms_inbound.BenjiSmsInboundView.as_view(),
+        name="benji-sms-inbound",
+    ),
+    path(
+        "assistant/sms/inbound/fallback/",
+        benji_sms_inbound.BenjiSmsInboundView.as_view(fallback=True),
+        name="benji-sms-inbound-fallback",
+    ),
+    # Where Twilio reports each Benji text's delivery status (MFB-2441). Every send asks
+    # for it by this name (benji_sms.status_callback_url), so it is never set on the number.
+    path(
+        "assistant/sms/status/",
+        benji_sms_status.BenjiSmsStatusView.as_view(),
+        name="benji-sms-status",
     ),
     path(
         "screener-options/<str:white_label>/has-benefits-programs/",

@@ -67,7 +67,7 @@ TEST_PE_TOKEN = "pe-integration-test-token"
 # The PolicyEngine version every PeIntegrationTestCase records and replays at unless its module
 # sets ``PE_VERSION`` (see module_pe_pin). Adopting a new version is a bump here plus a re-record of
 # every module that doesn't pin. Must be one PolicyEngine currently serves (see docs/TESTING.md).
-PE_TEST_VERSION = "2.116.16"
+PE_TEST_VERSION = "2.153.8"
 
 # Used by the record_and_diff management command. The override replaces every test case's
 # version for the run, so the whole suite can be recorded at a new version without editing any
@@ -327,7 +327,7 @@ def capture_result(eligible: Optional[bool] = None, value: Optional[int] = None,
 def screener_value(eligibility: Eligibility) -> int:
     """The whole-dollar value the screener reports for this eligibility.
 
-    PolicyEngine returns fractional dollars (a member value can be 12076.413) and the API
+    PolicyEngine returns fractional dollars (a member value can be 12320.268) and the API
     truncates before serving it (``screener/views.py`` ``clean_program``). Asserting the
     truncated value lets expectations stay in whole dollars — the number a QA run or a user
     actually sees — instead of encoding sub-cent noise into every test.

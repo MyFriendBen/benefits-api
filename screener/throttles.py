@@ -107,19 +107,20 @@ class AssistantHistoryRateThrottle(HashedIPAnonRateThrottle):
     scope = "assistant_history"
 
 
-def save_results_phone(data: Any) -> Optional[str]:
-    """The E.164 number a Save My Results request asks to text, or None for no text.
+def save_results_phone(data: Any, field: str = "phone") -> Optional[str]:
+    """The E.164 number a results-sending request asks to text, or None for no text.
 
-    The one place the request's `phone` becomes a number, so the throttle keys on
-    exactly the number `MessageViewSet` sends to. Parsing reuses the Benji SMS
-    normalizer, which reads numbers without a `+` as US numbers: "+1 (303) 555-0100",
-    "3035550100" and "+13035550100" are one number to the throttle and to Twilio.
+    The one place the request's `field` (`phone` for Save My Results, `cell` for the
+    sign-up step) becomes a number, so the throttle keys on exactly the number the
+    view sends to. Parsing reuses the Benji SMS normalizer, which reads numbers
+    without a `+` as US numbers: "+1 (303) 555-0100", "3035550100" and
+    "+13035550100" are one number to the throttle and to Twilio.
 
-    Raises `InvalidPhoneNumber` for a `phone` that is present but not a phone number,
-    including a non-string such as a JSON number; the view refuses those with a 400
+    Raises `InvalidPhoneNumber` for a value that is present but not a phone number,
+    including a non-string such as a JSON number; the views refuse those with a 400
     rather than handing them to Twilio.
     """
-    phone = data.get("phone") if isinstance(data, Mapping) else None
+    phone = data.get(field) if isinstance(data, Mapping) else None
     if phone is None:
         return None
     if not isinstance(phone, str):
@@ -240,8 +241,11 @@ class SaveResultsRateThrottle(throttling.BaseThrottle):
       correcting a typo never spends this budget twice. Requests without a phone
       (email-only sends) have no phone limits.
 
-    Only POST is throttled: it is the only method that sends anything, and a GET or
-    OPTIONS from a shared address shouldn't use up that address's budget.
+    Only `METHOD` (POST) is throttled: it is the only method that sends anything,
+    and a GET or OPTIONS from a shared address shouldn't use up that address's
+    budget. `PHONE_FIELD` is the request field holding the number to text.
+    `SignUpRateThrottle` changes both for the sign-up step, which sends the same
+    results text, and shares these counters.
 
     Every limit takes its slot before the request goes on (see `RateWindow`), so
     concurrent requests are counted exactly. If the cache doesn't answer, the request
@@ -271,6 +275,10 @@ class SaveResultsRateThrottle(throttling.BaseThrottle):
     so they never need to match a stored hash.
     """
 
+    METHOD = "POST"
+    PHONE_FIELD = "phone"
+    # Names the endpoint in the log lines, which both throttles write.
+    NAME = "Save My Results"
     IP_SCOPES = ("message_ip", "message_ip_day")
     PHONE_SCOPES = ("message_phone", "message_phone_day")
     # Where `allow_request` leaves the phone slots it took, for `release_text`.
@@ -280,7 +288,7 @@ class SaveResultsRateThrottle(throttling.BaseThrottle):
         self.blocked: list[RateWindow] = []
 
     def allow_request(self, request: Request, view: APIView) -> bool:
-        if request.method != "POST":
+        if request.method != self.METHOD:
             return True
         ip_windows = self._windows(self.IP_SCOPES, self.ip_ident(request))
         phone_windows = self._windows(self.PHONE_SCOPES, self.phone_ident(request))
@@ -296,7 +304,7 @@ class SaveResultsRateThrottle(throttling.BaseThrottle):
             # Allowed, with no further cache calls. Slots already taken stay taken:
             # the request goes on to send, so they are what happened, and giving
             # them back would mean more calls to a cache that just failed.
-            logger.warning("Save My Results throttle skipped: the cache did not answer")
+            logger.warning("%s throttle skipped: the cache did not answer", self.NAME)
             self.blocked = []
             setattr(request, self.PHONE_SLOTS, [window for window in reserved if window in phone_windows])
             return True
@@ -305,7 +313,7 @@ class SaveResultsRateThrottle(throttling.BaseThrottle):
             self._release(reserved)
             # Which limit fired, and nothing about who hit it: the way to tell real
             # households being blocked from a script, and to tune the rates.
-            logger.warning("Save My Results throttled by %s", ", ".join(window.scope for window in self.blocked))
+            logger.warning("%s throttled by %s", self.NAME, ", ".join(window.scope for window in self.blocked))
             return False
 
         setattr(request, self.PHONE_SLOTS, phone_windows)
@@ -337,7 +345,7 @@ class SaveResultsRateThrottle(throttling.BaseThrottle):
         An invalid phone has no key: the view refuses it with a 400 before sending.
         """
         try:
-            phone = save_results_phone(request.data)
+            phone = save_results_phone(request.data, self.PHONE_FIELD)
         except InvalidPhoneNumber:
             return None
         return None if phone is None else salted_hmac(PHONE_KEY_SALT, phone, algorithm="sha256").hexdigest()
@@ -345,3 +353,24 @@ class SaveResultsRateThrottle(throttling.BaseThrottle):
     @staticmethod
     def _windows(scopes: tuple[str, ...], ident: Optional[str]) -> list[RateWindow]:
         return [] if ident is None else [RateWindow(scope, ident) for scope in scopes]
+
+
+class SignUpRateThrottle(SaveResultsRateThrottle):
+    """The sign-up step's results email and text (`PUT /api/users/<screen_uuid>/`).
+
+    A new sign-up gets the same results message Save My Results sends, to the
+    `cell` and `email` it submits, behind the same shared frontend token (MFB-2553).
+    Same rules and the same four counters as `SaveResultsRateThrottle`, not a
+    second set: with separate counters a script could text a number twice its
+    budget by alternating endpoints. A household that uses both spends from one
+    budget, which the rates leave room for.
+
+    Every PUT counts against the IP, including a returning user's update that
+    sends nothing; that is one request per sign-up step. Only a text Twilio
+    accepted counts against the number (`UserViewSet.update` calls `release_text`
+    otherwise).
+    """
+
+    METHOD = "PUT"
+    PHONE_FIELD = "cell"
+    NAME = "Sign-up"

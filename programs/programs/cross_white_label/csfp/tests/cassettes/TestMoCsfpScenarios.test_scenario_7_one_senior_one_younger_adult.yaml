@@ -7,7 +7,7 @@ interactions:
       "households": {"household": {"members": ["701", "702"], "state_code": {"2026":
       "MO"}}}, "spm_units": {"spm_unit": {"members": ["701", "702"], "school_meal_countable_income":
       {"2026": 14400.0}, "csfp_countable_income": {"2026": 14400.0}}}, "marital_units":
-      {}}, "version": "2.145.6"}'
+      {}}, "version": "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -33,7 +33,7 @@ interactions:
         "households": {"household": {"members": ["701", "702"], "state_code": {"2026":
         "MO"}}}, "spm_units": {"spm_unit": {"members": ["701", "702"], "school_meal_countable_income":
         {"2026": 14400.0}, "csfp_countable_income": {"2026": 14400.0}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.145.6", "data_version": null,
+        {}}, "policyengine_bundle": {"model_version": "2.153.8", "data_version": null,
         "dataset": null}}'
     headers:
       Alt-Svc:
@@ -45,15 +45,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Mon, 23 Nov 2026 23:57:32 GMT
+      - Mon, 30 Nov 2026 20:24:05 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-fb3720098dacc010de573341b365c18f-716c8c7c868f1079-00
+      - 00-32543147eb6a7158739703fcf8543e6a-57feb3d738bc88b4-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - fb3720098dacc010de573341b365c18f
+      - 32543147eb6a7158739703fcf8543e6a
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -61,7 +61,7 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 4b1909b7-b70c-46c6-ab30-9c69189d66e4
+      - 4d63bee7-9c3e-4e10-956e-2d5712d6bf34
       x-policyengine-route-channel:
       - frontier
     status:

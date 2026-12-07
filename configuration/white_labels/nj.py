@@ -914,4 +914,11 @@ class NjConfigurationData(ConfigurationData):
         # The lockup already says "New Jersey", so the label the header puts under the logo would
         # repeat it.
         "stateName": {"default": "New Jersey", "211nj": ""},
+        # Standard partner page layout; see base.py and _template.py.
+        "headerStyle": {**ConfigurationData.referrer_data["headerStyle"], "211nj": "light"},
+        # Copied from the referrer's logo-size CSS class in the screener's Header.css.
+        "logoSize": {
+            **ConfigurationData.referrer_data["logoSize"],
+            "211nj": {"maxHeight": "80%", "maxWidth": "100%", "mobileMaxWidth": "55vw"},
+        },
     }
