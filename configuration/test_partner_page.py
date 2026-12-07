@@ -7,14 +7,17 @@ default rather than merging with it. So a malformed or partial entry would reach
 as a broken header or a missing panel, with no other check in between.
 """
 
+import json
 import re
-from typing import Any
+from pathlib import Path
+from typing import Any, Iterator
 from urllib.parse import parse_qs, urlparse
 
 from django.test import SimpleTestCase
 
 from configuration.white_labels import white_label_config
 from configuration.white_labels.base import ConfigurationData
+from translations.management.commands.bulk_add_translations import entry_errors
 
 PARTNER_PAGE_KEYS = ("headerStyle", "logoSize", "headerLinks", "partnerInfo")
 
@@ -25,12 +28,6 @@ NOT_ON_PARTNER_LAYOUT = {"_default", "cesn"}
 # A referrer listed under any of these keys has its own branding today. Partner page settings list
 # only referrers that differ from the default, so these are the codes they can legitimately name.
 BRANDING_KEYS = ("theme", "logoSource", "logoAlt", "logoClass")
-
-# Light-header partners whose co-branded logo is still hardcoded in a custom header component.
-# Their migration registers the image in the screener and sets logoSource; until then the shared
-# layout would show the default MyFriendBen logo, whose white wordmark vanishes on a white header.
-# Remove each entry as its logoSource lands.
-LIGHT_HEADER_LOGO_PENDING = {("co", "211co"), ("nc", "211nc")}
 
 # The uiOptions flags that give a referrer a white header today: "white_header" on the standard
 # header, and the flags that pick a custom white header component (BrandedHeader in the screener's
@@ -864,19 +861,12 @@ class TestPartnerPageConfiguration(SimpleTestCase):
                     continue
 
                 with self.subTest(white_label=code, referrer=referrer):
-                    has_logo = referrer in referrer_data.get("logoSource", {})
-                    if (code, referrer) in LIGHT_HEADER_LOGO_PENDING:
-                        self.assertFalse(
-                            has_logo,
-                            f'"{referrer}" in white label "{code}" now has a logoSource; remove it from '
-                            "LIGHT_HEADER_LOGO_PENDING.",
-                        )
-                    else:
-                        self.assertTrue(
-                            has_logo,
-                            f'"{referrer}" in white label "{code}" has a light header but no logoSource, so it '
-                            "would show the default logo, whose white wordmark is invisible on a white header.",
-                        )
+                    self.assertIn(
+                        referrer,
+                        referrer_data.get("logoSource", {}),
+                        f'"{referrer}" in white label "{code}" has a light header but no logoSource, so it '
+                        "would show the default logo, whose white wordmark is invisible on a white header.",
+                    )
 
     def test_header_style_matches_todays_header(self) -> None:
         """
@@ -905,3 +895,43 @@ class TestPartnerPageConfiguration(SimpleTestCase):
                         'to "light" for a white header, or leave the referrer out of headerStyle for the default '
                         "dark one.",
                     )
+
+
+# Translations for partner page text IDs that today's pages don't have, loaded with bulk_add_translations.
+PARTNER_PAGE_TRANSLATIONS = Path(__file__).parent / "partner_page_translations.json"
+
+
+def _messages(value: Any) -> Iterator[dict[str, str]]:
+    """Every {"id", "defaultMessage"} text in a config value."""
+    if isinstance(value, dict):
+        if set(value) == {"id", "defaultMessage"}:
+            yield value
+            return
+        for item in value.values():
+            yield from _messages(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _messages(item)
+
+
+class TestPartnerPageTranslations(SimpleTestCase):
+    """The translations file stays loadable and matches the partner page text it translates."""
+
+    def setUp(self) -> None:
+        self.translations = json.loads(PARTNER_PAGE_TRANSLATIONS.read_text(encoding="utf-8"))
+        self.english = {}
+        for code, white_label_data in white_label_config.items():
+            if code in NOT_ON_PARTNER_LAYOUT:
+                continue
+            for key in ("partnerInfo", "headerLinks"):
+                for message in _messages(white_label_data.referrer_data[key]):
+                    self.english[message["id"]] = message["defaultMessage"]
+
+    def test_bulk_add_translations_accepts_it(self) -> None:
+        self.assertEqual(entry_errors(self.translations), [])
+
+    def test_its_english_is_the_config_text(self) -> None:
+        for label, details in self.translations.items():
+            with self.subTest(label=label):
+                self.assertIn(label, self.english, f"{label} is not partner page text in any white label.")
+                self.assertEqual(details["langs"]["en-us"][0], self.english[label])

@@ -1770,9 +1770,12 @@ class CoConfigurationData(ConfigurationData):
             "cudenver": "CUDenver_Logo",
             "denver-public-schools": "DPS_MFBLogo",
             "dpp": "DPP_MFBLogo",
+            "211co": "CO211_MFBLogo",
         },
         "logoAlt": {
             "default": {"id": "referrerHook.logoAlts.default", "defaultMessage": "MyFriendBen home page button"},
+            # The description today's 2-1-1 Colorado header gives its logo, already translated.
+            "211co": {"id": "211Header.logo.alt", "defaultMessage": "211 and myfriendben logo"},
             "bia": {
                 "id": "referrerHook.logoAlts.bia",
                 "defaultMessage": "Benefits in Action and MyFriendBen home page button",
@@ -1915,6 +1918,9 @@ class CoConfigurationData(ConfigurationData):
             "pueblo": COUNTY_LOGO_SIZE,
             "tellercounty": COUNTY_LOGO_SIZE,
             "theactioncenter": COUNTY_LOGO_SIZE,
+            # A wide lockup (about 7:1) shown 20rem wide by its old header: this height gives the same
+            # width on desktop, and phones cap it so the language and menu buttons still fit.
+            "211co": {"maxHeight": "58%", "mobileMaxWidth": "50vw"},
         },
         "headerLinks": {
             **ConfigurationData.referrer_data["headerLinks"],
@@ -1944,6 +1950,81 @@ class CoConfigurationData(ConfigurationData):
                     "url": "https://search.211colorado.org/users/sign_in",
                 },
             ],
+        },
+        # Copied from 2-1-1 Colorado's page today; the partner confirms the final wording. Text that reads
+        # the same as today reuses today's IDs, which are already translated. Sentences that today's page
+        # builds from pieces around its links get new IDs; see the PR for their translations.
+        "partnerInfo": {
+            **ConfigurationData.referrer_data["partnerInfo"],
+            "211co": {
+                "helpPanel": {
+                    "heading": {
+                        "id": "footer-header",
+                        "defaultMessage": "Not finding what you are looking for? Try these other ways to get help:",
+                    },
+                    "items": [
+                        {
+                            "type": "phone",
+                            "label": {"id": "footer-dial-text", "defaultMessage": "Dial"},
+                            "text": {
+                                "id": "partnerInfo.211co.dial",
+                                "defaultMessage": "Dial {dial211} or {phone} toll free",
+                            },
+                            "links": {"dial211": {"tel": "2-1-1"}},
+                        },
+                        {
+                            "type": "text",
+                            "label": {"id": "footer-text-text", "defaultMessage": "Text"},
+                            "text": {"id": "partnerInfo.211co.text", "defaultMessage": "Text ZIP CODE to {textNumber}"},
+                            "note": {
+                                "id": "footer-standardMsg-text",
+                                "defaultMessage": "*Standard message and data rates may apply.",
+                            },
+                            "links": {"textNumber": {"sms": "898-211*"}},
+                        },
+                        {
+                            "type": "chat",
+                            "label": {"id": "footer-chat-text", "defaultMessage": "Chat"},
+                            "text": {"id": "partnerInfo.211co.chat", "defaultMessage": "{chat}"},
+                            "links": {
+                                "chat": {
+                                    "url": "https://www.211colorado.org/chat/#english",
+                                    "text": {
+                                        "id": "footer-liveChat-text",
+                                        "defaultMessage": "Click to live chat with a 2-1-1 Navigator",
+                                    },
+                                }
+                            },
+                        },
+                    ],
+                },
+                "blocks": [
+                    {
+                        "type": "text",
+                        "text": {
+                            "id": "footer-first-paragraph",
+                            "defaultMessage": "Services found within search results may involve eligibility criteria. Please contact the resource directly to find out more information about how to obtain these services. This site contains links to other sites. All of the information provided is believed to be accurate and reliable. However, 2-1-1 Colorado assumes no responsibility for any errors appearing, nor for the use of the information provided.",
+                        },
+                    },
+                    {
+                        "type": "text",
+                        "text": {
+                            "id": "footer-second-paragraph",
+                            "defaultMessage": "2-1-1 Colorado is committed to helping Colorado citizens connect with the services they need. Whether by phone or internet, our goal is to present accurate, well-organized and easy-to-find information from state and local health and human services programs. We accomplish this through the work of our four Area Information Centers across the state. No matter where you live in Colorado, you can dial 2-1-1 and find information about resources in your local community. Whether you need help finding food or housing, child care, crisis counseling or substance abuse treatment, one number is all you need to know.",
+                        },
+                    },
+                    {
+                        "type": "link",
+                        "text": {"id": "partnerInfo.211co.termsLink", "defaultMessage": "2-1-1 Terms of Service"},
+                        "url": "https://www.211colorado.org/terms-of-service/",
+                    },
+                    {
+                        "type": "link",
+                        "text": {"id": "partnerInfo.211co.privacyLink", "defaultMessage": "2-1-1 Privacy Policy"},
+                        "url": "https://www.211colorado.org/privacy-policy/",
+                    },
+                ],
+            },
         },
     }
 

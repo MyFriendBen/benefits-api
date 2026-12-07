@@ -1,0 +1,792 @@
+{
+  "partnerInfo.211co.dial": {
+    "active": true,
+    "no_auto": false,
+    "langs": {
+      "en-us": [
+        "Dial {dial211} or {phone} toll free",
+        false
+      ],
+      "es": [
+        "Marcar {dial211} o {phone} llamada gratuita",
+        false
+      ],
+      "vi": [
+        "Quay số {dial211} hoặc {phone} miễn phí",
+        false
+      ],
+      "fr": [
+        "Cadran {dial211} ou {phone} sans frais",
+        false
+      ],
+      "am": [
+        "ደውል {dial211} ወይም {phone} ከክፍያ ነጻ",
+        false
+      ],
+      "so": [
+        "garaac {dial211} ama {phone} lacag la'aan",
+        false
+      ],
+      "ru": [
+        "Набрать номер {dial211} или {phone} бесплатный номер",
+        false
+      ],
+      "ne": [
+        "डायल गर्नुहोस् {dial211} वा {phone} टोल फ्री",
+        false
+      ],
+      "my": [
+        "ဒိုင်ခွက် {dial211} သို့မဟုတ် {phone} အခမဲ့",
+        false
+      ],
+      "zh-hans": [
+        "拨号 {dial211} 或者 {phone} 免费",
+        false
+      ],
+      "ar": [
+        "الاتصال الهاتفي {dial211} أو {phone} رقم مجاني",
+        false
+      ],
+      "sw": [
+        "Piga {dial211} au {phone} bila malipo",
+        false
+      ],
+      "pl": [
+        "Cyferblat {dial211} Lub {phone} bezpłatny numer",
+        false
+      ],
+      "tl": [
+        "I-dial {dial211} o {phone} walang bayad",
+        false
+      ],
+      "ko": [
+        "다이얼 {dial211} 또는 {phone} 무료 전화",
+        false
+      ],
+      "ur": [
+        "ڈائل کریں۔ {dial211} یا {phone} ٹول فری",
+        false
+      ],
+      "pt-br": [
+        "Discar {dial211} ou {phone} ligação gratuita",
+        false
+      ],
+      "ht": [
+        "Rele {dial211} oubyen {phone} nimewo gratis",
+        false
+      ]
+    }
+  },
+  "partnerInfo.211co.text": {
+    "active": true,
+    "no_auto": false,
+    "langs": {
+      "en-us": [
+        "Text ZIP CODE to {textNumber}",
+        false
+      ],
+      "es": [
+        "Textee ZIP CODE a {textNumber}",
+        false
+      ],
+      "vi": [
+        "Văn bản ZIP CODE đến {textNumber}",
+        false
+      ],
+      "fr": [
+        "Texte ZIP CODE à {textNumber}",
+        false
+      ],
+      "am": [
+        "ጽሑፍ ZIP CODE ወደ {textNumber}",
+        false
+      ],
+      "so": [
+        "Qoraal ZIP CODE ku {textNumber}",
+        false
+      ],
+      "ru": [
+        "Текст ZIP CODE к {textNumber}",
+        false
+      ],
+      "ne": [
+        "पाठ ZIP CODE को {textNumber}",
+        false
+      ],
+      "my": [
+        "စာသား ZIP CODE ရန် {textNumber}",
+        false
+      ],
+      "zh-hans": [
+        "文本 ZIP CODE 到 {textNumber}",
+        false
+      ],
+      "ar": [
+        "نص ZIP CODE ل {textNumber}",
+        false
+      ],
+      "sw": [
+        "Maandishi ZIP CODE kwa {textNumber}",
+        false
+      ],
+      "pl": [
+        "Tekst ZIP CODE Do {textNumber}",
+        false
+      ],
+      "tl": [
+        "Text ZIP CODE sa {textNumber}",
+        false
+      ],
+      "ko": [
+        "텍스트 ZIP CODE 에게 {textNumber}",
+        false
+      ],
+      "ur": [
+        "متن ZIP CODE کو {textNumber}",
+        false
+      ],
+      "pt-br": [
+        "Texto ZIP CODE para {textNumber}",
+        false
+      ],
+      "ht": [
+        "Tèks ZIP CODE pou {textNumber}",
+        false
+      ]
+    }
+  },
+  "partnerInfo.211co.chat": {
+    "active": true,
+    "no_auto": false,
+    "langs": {
+      "en-us": [
+        "{chat}",
+        false
+      ],
+      "es": [
+        "{chat}",
+        false
+      ],
+      "vi": [
+        "{chat}",
+        false
+      ],
+      "fr": [
+        "{chat}",
+        false
+      ],
+      "am": [
+        "{chat}",
+        false
+      ],
+      "so": [
+        "{chat}",
+        false
+      ],
+      "ru": [
+        "{chat}",
+        false
+      ],
+      "ne": [
+        "{chat}",
+        false
+      ],
+      "my": [
+        "{chat}",
+        false
+      ],
+      "zh-hans": [
+        "{chat}",
+        false
+      ],
+      "ar": [
+        "{chat}",
+        false
+      ],
+      "sw": [
+        "{chat}",
+        false
+      ],
+      "pl": [
+        "{chat}",
+        false
+      ],
+      "tl": [
+        "{chat}",
+        false
+      ],
+      "ko": [
+        "{chat}",
+        false
+      ],
+      "ur": [
+        "{chat}",
+        false
+      ],
+      "pt-br": [
+        "{chat}",
+        false
+      ],
+      "ht": [
+        "{chat}",
+        false
+      ]
+    }
+  },
+  "partnerInfo.211co.termsLink": {
+    "active": true,
+    "no_auto": false,
+    "langs": {
+      "en-us": [
+        "2-1-1 Terms of Service",
+        false
+      ],
+      "es": [
+        "2-1-1 Condiciones de Servicio",
+        false
+      ],
+      "vi": [
+        "Điều khoản dịch vụ 2-1-1",
+        false
+      ],
+      "fr": [
+        "Conditions d'utilisation 2-1-1",
+        false
+      ],
+      "am": [
+        "2-1-1 የአገልግሎት ውል",
+        false
+      ],
+      "so": [
+        "2-1-1 Shuruudaha Adeegga",
+        false
+      ],
+      "ru": [
+        "2-1-1 Условия обслуживания",
+        false
+      ],
+      "ne": [
+        "2-1-1 सेवा सर्तहरू",
+        false
+      ],
+      "my": [
+        "2-1-1 ဝန်ဆောင်မှုစည်းမျဉ်းများ",
+        false
+      ],
+      "zh-hans": [
+        "2-1-1 服务条款",
+        false
+      ],
+      "ar": [
+        "2-1-1 شروط الخدمة",
+        false
+      ],
+      "sw": [
+        "2-1-1 Sheria na Masharti",
+        false
+      ],
+      "pl": [
+        "Warunki korzystania z usługi 2-1-1",
+        false
+      ],
+      "tl": [
+        "2-1-1 Mga Tuntunin ng Serbisyo",
+        false
+      ],
+      "ko": [
+        "2-1-1 서비스 약관",
+        false
+      ],
+      "ur": [
+        "2-1-1 سروس کی شرائط",
+        false
+      ],
+      "pt-br": [
+        "Termos de Serviço 2-1-1",
+        false
+      ],
+      "ht": [
+        "Kondisyon Sèvis 2-1-1",
+        false
+      ]
+    }
+  },
+  "partnerInfo.211co.privacyLink": {
+    "active": true,
+    "no_auto": false,
+    "langs": {
+      "en-us": [
+        "2-1-1 Privacy Policy",
+        false
+      ],
+      "es": [
+        "Póliza de Privacidad de 2-1-1",
+        false
+      ],
+      "vi": [
+        "Chính sách bảo mật 2-1-1",
+        false
+      ],
+      "fr": [
+        "2-1-1 Politique de confidentialité",
+        false
+      ],
+      "am": [
+        "2-1-1 የግላዊነት ፖሊሲ",
+        false
+      ],
+      "so": [
+        "2-1-1 Siyaasadda Qarsoonnimada",
+        false
+      ],
+      "ru": [
+        "2-1-1 Политика конфиденциальности",
+        false
+      ],
+      "ne": [
+        "2-1-1 गोपनीयता नीति",
+        false
+      ],
+      "my": [
+        "2-1-1 ကိုယ်ရေးကိုယ်တာမူဝါဒ",
+        false
+      ],
+      "zh-hans": [
+        "2-1-1 隐私政策",
+        false
+      ],
+      "ar": [
+        "2-1-1 سياسة الخصوصية",
+        false
+      ],
+      "sw": [
+        "2-1-1 Sera ya Faragha",
+        false
+      ],
+      "pl": [
+        "Polityka prywatności 2-1-1",
+        false
+      ],
+      "tl": [
+        "2-1-1 Patakaran sa Privacy",
+        false
+      ],
+      "ko": [
+        "2-1-1 개인정보 보호정책",
+        false
+      ],
+      "ur": [
+        "2-1-1 رازداری کی پالیسی",
+        false
+      ],
+      "pt-br": [
+        "Política de Privacidade 2-1-1",
+        false
+      ],
+      "ht": [
+        "Règleman sou enfòmasyon prive 2-1-1",
+        false
+      ]
+    }
+  },
+  "partnerInfo.211nc.dial": {
+    "active": true,
+    "no_auto": false,
+    "langs": {
+      "en-us": [
+        "Dial {dial211} or {phone} toll free",
+        false
+      ],
+      "es": [
+        "Marcar {dial211} o {phone} llamada gratuita",
+        false
+      ],
+      "vi": [
+        "Quay số {dial211} hoặc {phone} miễn phí",
+        false
+      ],
+      "fr": [
+        "Cadran {dial211} ou {phone} sans frais",
+        false
+      ],
+      "am": [
+        "ደውል {dial211} ወይም {phone} ከክፍያ ነጻ",
+        false
+      ],
+      "so": [
+        "garaac {dial211} ama {phone} lacag la'aan",
+        false
+      ],
+      "ru": [
+        "Набрать номер {dial211} или {phone} бесплатный номер",
+        false
+      ],
+      "ne": [
+        "डायल गर्नुहोस् {dial211} वा {phone} टोल फ्री",
+        false
+      ],
+      "my": [
+        "ဒိုင်ခွက် {dial211} သို့မဟုတ် {phone} အခမဲ့",
+        false
+      ],
+      "zh-hans": [
+        "拨号 {dial211} 或者 {phone} 免费",
+        false
+      ],
+      "ar": [
+        "الاتصال الهاتفي {dial211} أو {phone} رقم مجاني",
+        false
+      ],
+      "sw": [
+        "Piga {dial211} au {phone} bila malipo",
+        false
+      ],
+      "pl": [
+        "Cyferblat {dial211} Lub {phone} bezpłatny numer",
+        false
+      ],
+      "tl": [
+        "I-dial {dial211} o {phone} walang bayad",
+        false
+      ],
+      "ko": [
+        "다이얼 {dial211} 또는 {phone} 무료 전화",
+        false
+      ],
+      "ur": [
+        "ڈائل کریں۔ {dial211} یا {phone} ٹول فری",
+        false
+      ],
+      "pt-br": [
+        "Discar {dial211} ou {phone} ligação gratuita",
+        false
+      ],
+      "ht": [
+        "Rele {dial211} oubyen {phone} nimewo gratis",
+        false
+      ]
+    }
+  },
+  "partnerInfo.211nc.privacyLink": {
+    "active": true,
+    "no_auto": false,
+    "langs": {
+      "en-us": [
+        "2-1-1 Privacy Policy",
+        false
+      ],
+      "es": [
+        "Política de privacidad 2-1-1",
+        false
+      ],
+      "vi": [
+        "Chính sách bảo mật 2-1-1",
+        false
+      ],
+      "fr": [
+        "Politique de confidentialité 2-1-1",
+        false
+      ],
+      "am": [
+        "2-1-1 የግላዊነት ፖሊሲ",
+        false
+      ],
+      "so": [
+        "2-1-1 Siyaasadda Qarsoonnimada",
+        false
+      ],
+      "ru": [
+        "2-1-1 Политика конфиденциальности",
+        false
+      ],
+      "ne": [
+        "२-१-१ गोपनीयता नीति",
+        false
+      ],
+      "my": [
+        "2-1-1 ကိုယ်ရေးကိုယ်တာမူဝါဒ",
+        false
+      ],
+      "zh-hans": [
+        "2-1-1 隐私政策",
+        false
+      ],
+      "ar": [
+        "سياسة الخصوصية 2-1-1",
+        false
+      ],
+      "sw": [
+        "2-1-1 Sera ya Faragha",
+        false
+      ],
+      "pl": [
+        "Polityka prywatności 2-1-1",
+        false
+      ],
+      "tl": [
+        "2-1-1 Patakaran sa Privacy",
+        false
+      ],
+      "ko": [
+        "2-1-1 개인정보 보호정책",
+        false
+      ],
+      "ur": [
+        "2-1-1 رازداری کی پالیسی",
+        false
+      ],
+      "pt-br": [
+        "Política de Privacidade 2-1-1",
+        false
+      ],
+      "ht": [
+        "Règleman sou enfòmasyon prive 2-1-1",
+        false
+      ]
+    }
+  },
+  "partnerInfo.211kc.dial": {
+    "active": true,
+    "no_auto": false,
+    "langs": {
+      "en-us": [
+        "Dial {dial211}",
+        false
+      ],
+      "es": [
+        "Marcar {dial211}",
+        false
+      ],
+      "vi": [
+        "Quay số {dial211}",
+        false
+      ],
+      "fr": [
+        "Cadran {dial211}",
+        false
+      ],
+      "am": [
+        "ደውል {dial211}",
+        false
+      ],
+      "so": [
+        "garaac {dial211}",
+        false
+      ],
+      "ru": [
+        "Набрать номер {dial211}",
+        false
+      ],
+      "ne": [
+        "डायल गर्नुहोस् {dial211}",
+        false
+      ],
+      "my": [
+        "ဒိုင်ခွက် {dial211}",
+        false
+      ],
+      "zh-hans": [
+        "拨号 {dial211}",
+        false
+      ],
+      "ar": [
+        "الاتصال الهاتفي {dial211}",
+        false
+      ],
+      "sw": [
+        "Piga {dial211}",
+        false
+      ],
+      "pl": [
+        "Cyferblat {dial211}",
+        false
+      ],
+      "tl": [
+        "I-dial {dial211}",
+        false
+      ],
+      "ko": [
+        "다이얼 {dial211}",
+        false
+      ],
+      "ur": [
+        "ڈائل کریں۔ {dial211}",
+        false
+      ],
+      "pt-br": [
+        "Discar {dial211}",
+        false
+      ],
+      "ht": [
+        "Rele {dial211}",
+        false
+      ]
+    }
+  },
+  "partnerInfo.hfed.helpline": {
+    "active": true,
+    "no_auto": false,
+    "langs": {
+      "en-us": [
+        "Call the Helpline at {phone}",
+        false
+      ],
+      "es": [
+        "Llama a la línea de ayuda al {phone}",
+        false
+      ],
+      "vi": [
+        "Gọi Đường dây trợ giúp tại {phone}",
+        false
+      ],
+      "fr": [
+        "Appelez la ligne d'assistance au {phone}",
+        false
+      ],
+      "am": [
+        "የእገዛ መስመሩን በ ላይ ይደውሉ {phone}",
+        false
+      ],
+      "so": [
+        "Ka wac khadka caawinta {phone}",
+        false
+      ],
+      "ru": [
+        "Позвоните на горячую линию по номеру {phone}",
+        false
+      ],
+      "ne": [
+        "हेल्पलाइनमा कल गर्नुहोस् {phone}",
+        false
+      ],
+      "my": [
+        "Helpline ကို ခေါ်ပါ။ {phone}",
+        false
+      ],
+      "zh-hans": [
+        "拨打帮助热线 {phone}",
+        false
+      ],
+      "ar": [
+        "اتصل بخط المساعدة على {phone}",
+        false
+      ],
+      "sw": [
+        "Piga Simu ya Msaada kwa {phone}",
+        false
+      ],
+      "pl": [
+        "Zadzwoń na infolinię pod numer {phone}",
+        false
+      ],
+      "tl": [
+        "Tawagan ang Helpline sa {phone}",
+        false
+      ],
+      "ko": [
+        "헬프라인으로 전화하세요 {phone}",
+        false
+      ],
+      "ur": [
+        "ہیلپ لائن پر کال کریں۔ {phone}",
+        false
+      ],
+      "pt-br": [
+        "Ligue para a linha de ajuda em {phone}",
+        false
+      ],
+      "ht": [
+        "Rele liy asistans lan nan {phone}",
+        false
+      ]
+    }
+  },
+  "partnerInfo.hfed.form": {
+    "active": true,
+    "no_auto": false,
+    "langs": {
+      "en-us": [
+        "Fill out the {form}",
+        false
+      ],
+      "es": [
+        "Rellene el formulario {form}",
+        false
+      ],
+      "vi": [
+        "Điền vào {form}",
+        false
+      ],
+      "fr": [
+        "Remplissez le {form}",
+        false
+      ],
+      "am": [
+        "መሙላት {form}",
+        false
+      ],
+      "so": [
+        "Buuxi {form}",
+        false
+      ],
+      "ru": [
+        "Заполните {form}",
+        false
+      ],
+      "ne": [
+        "भर्नुहोस् {form}",
+        false
+      ],
+      "my": [
+        "ဖြည့်စွက်ပါ။ {form}",
+        false
+      ],
+      "zh-hans": [
+        "填写 {form}",
+        false
+      ],
+      "ar": [
+        "املأ النموذج {form}",
+        false
+      ],
+      "sw": [
+        "Jaza {form}",
+        false
+      ],
+      "pl": [
+        "Wypełnij {form}",
+        false
+      ],
+      "tl": [
+        "Punan ang {form}",
+        false
+      ],
+      "ko": [
+        "작성하세요 {form}",
+        false
+      ],
+      "ur": [
+        "کو پُر کریں۔ {form}",
+        false
+      ],
+      "pt-br": [
+        "Preencha o {form}",
+        false
+      ],
+      "ht": [
+        "Ranpli a {form}",
+        false
+      ]
+    }
+  },
+  "partnerInfo.hfed.formLink": {
+    "active": true,
+    "no_auto": false,
+    "langs": {
+      "en-us": [
+        "Salud NC referral form",
+        false
+      ]
+    }
+  }
+}

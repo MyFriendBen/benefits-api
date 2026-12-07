@@ -1781,6 +1781,7 @@ class NcConfigurationData(ConfigurationData):
             "hfed": "HispanicFederation_MFBLogo",
             "ccla": "CCLA_MFBLogo",
             "lanc": "LANC_MFBLogo",
+            "211nc": "NC211_MFBLogo",
         },
         "logoAlt": {
             "default": {
@@ -1796,6 +1797,8 @@ class NcConfigurationData(ConfigurationData):
                 "defaultMessage": "Charlotte Center for Legal Advocacy and MyFriendBen logo",
             },
             "lanc": {"id": "lancHeader.logo.alt", "defaultMessage": "LANC and myfriendben logo"},
+            # The description today's NC 211 header gives its logo, already translated.
+            "211nc": {"id": "211Header.logo.alt", "defaultMessage": "211 and myfriendben logo"},
         },
         "logoFooterSource": {"default": "MFB_NCFooterLogo"},
         "logoFooterAlt": {"default": {"id": "footer.logo.alt", "defaultMessage": "MFB Logo"}},
@@ -1874,6 +1877,8 @@ class NcConfigurationData(ConfigurationData):
             # give the same width on desktop, and phones cap them so the language menu still fits.
             "ccla": {"maxHeight": "56%", "mobileMaxWidth": "55vw"},
             "lanc": {"maxHeight": "50%", "mobileMaxWidth": "55vw"},
+            # About 5.5:1, also 20rem wide today; phones leave room for the language and menu buttons.
+            "211nc": {"maxHeight": "73%", "mobileMaxWidth": "50vw"},
         },
         "headerLinks": {
             **ConfigurationData.referrer_data["headerLinks"],
@@ -1893,10 +1898,102 @@ class NcConfigurationData(ConfigurationData):
                 },
             ],
         },
-        # Copied from each partner's page today; the partner confirms the final wording. The privacy
-        # link labels reuse the IDs the old pages give them, which are already translated.
+        # Copied from each partner's page today; the partner confirms the final wording. Text that reads
+        # the same as today reuses today's IDs, which are already translated. Sentences that today's page
+        # builds from pieces around its links get new IDs; see the PR for their translations.
         "partnerInfo": {
             **ConfigurationData.referrer_data["partnerInfo"],
+            "211nc": {
+                "helpPanel": {
+                    "heading": {
+                        "id": "footer-header-nc",
+                        "defaultMessage": "Not finding what you are looking for? Try calling 211 for help:",
+                    },
+                    "items": [
+                        {
+                            "type": "phone",
+                            "label": {"id": "footer-dial-text-nc", "defaultMessage": "Dial"},
+                            "text": {
+                                "id": "partnerInfo.211nc.dial",
+                                "defaultMessage": "Dial {dial211} or {phone} toll free",
+                            },
+                            "links": {"dial211": {"tel": "2-1-1"}},
+                        },
+                    ],
+                },
+                "blocks": [
+                    {
+                        "type": "text",
+                        "text": {
+                            "id": "footer-first-paragraph-nc",
+                            "defaultMessage": "Services found within search results may involve eligibility criteria. Please contact the resource directly to find out more information about how to obtain these services. This site contains links to other sites. All of the information provided is believed to be accurate and reliable. However, NC 211 assumes no responsibility for any errors appearing, nor for the use of the information provided.",
+                        },
+                    },
+                    {
+                        "type": "text",
+                        "text": {
+                            "id": "footer-second-paragraph-nc-phone",
+                            "defaultMessage": "NC 211 is an information and referral service provided by United Way of North Carolina and powered by local United Ways of North Carolina. Families and individuals can call 2-1-1 or {phone} to receive free and confidential information on health and human services within their community. Offered in multiple languages and available 24 hours a day, 7 days a week, and 365 days a year.",
+                        },
+                    },
+                    {
+                        "type": "link",
+                        "text": {"id": "partnerInfo.211nc.privacyLink", "defaultMessage": "2-1-1 Privacy Policy"},
+                        # The policy nc211.org's own footer links to, on its https address.
+                        "url": "https://nc211.org/wp-content/uploads/2020/06/PRIVACY-POLICY.pdf",
+                    },
+                ],
+            },
+            "hfed": {
+                "helpPanel": {
+                    # Today's heading has an ID with no translations, so it shows in English; this is the
+                    # 2-1-1 Colorado heading with the same English, translated in every language.
+                    "heading": {
+                        "id": "footer-header",
+                        "defaultMessage": "Not finding what you are looking for? Try these other ways to get help:",
+                    },
+                    "items": [
+                        {
+                            "type": "phone",
+                            "label": {"id": "partnerInfo.hfed.helplineLabel", "defaultMessage": "Helpline"},
+                            "text": {
+                                "id": "partnerInfo.hfed.helpline",
+                                "defaultMessage": "Call the Helpline at {phone}",
+                            },
+                        },
+                        {
+                            "type": "form",
+                            "label": {"id": "partnerInfo.hfed.formLabel", "defaultMessage": "Referral form"},
+                            "text": {"id": "partnerInfo.hfed.form", "defaultMessage": "Fill out the {form}"},
+                            "links": {
+                                "form": {
+                                    "url": "https://forms.office.com/r/TzwDbk2ixY",
+                                    "text": {
+                                        "id": "partnerInfo.hfed.formLink",
+                                        "defaultMessage": "Salud NC referral form",
+                                    },
+                                }
+                            },
+                        },
+                    ],
+                },
+                "blocks": [
+                    {
+                        "type": "text",
+                        "text": {
+                            "id": "footer-first-paragraph-nc-hfed",
+                            "defaultMessage": "Services found within search results may involve eligibility criteria. Please contact the resource directly to find out more information about how to obtain these services. This site contains links to other sites. All of the information provided is believed to be accurate and reliable. However, Salud NC and the Hispanic Federation assume no responsibility for any errors appearing, nor for the use of the information provided.",
+                        },
+                    },
+                    {
+                        "type": "text",
+                        "text": {
+                            "id": "footer-second-paragraph-nc-hfed-phone",
+                            "defaultMessage": "Salud NC is a project of the Hispanic Federation, a nonprofit organization dedicated to the well-being of the Latino community. The free and confidential Salud NC Health Line connects individuals and families in North Carolina with assistance in Spanish and English for a wide range of health-related needs. Support is available for navigating Medicaid and Marketplace insurance, locating free or low-cost clinics, accessing prescription assistance, and finding community resources such as food banks or legal aid for health issues. Call {phone} to get connected.",
+                        },
+                    },
+                ],
+            },
             "ccla": {
                 "helpPanel": None,
                 "blocks": [
