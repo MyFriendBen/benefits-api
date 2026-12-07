@@ -900,6 +900,14 @@ class TestPartnerPageConfiguration(SimpleTestCase):
 # Translations for partner page text IDs that today's pages don't have, loaded with bulk_add_translations.
 PARTNER_PAGE_TRANSLATIONS = Path(__file__).parent / "partner_page_translations.json"
 
+# Legal notices shown in English, as on today's pages, until legal approves translations.
+ENGLISH_ONLY_PARTNER_TEXT = {
+    "partnerInfo.ccla.disclaimer",
+    "partnerInfo.ccla.legalNotice",
+    "partnerInfo.lanc.disclaimer",
+    "partnerInfo.lanc.legalNotice",
+}
+
 
 def _messages(value: Any) -> Iterator[dict[str, str]]:
     """Every {"id", "defaultMessage"} text in a config value."""
@@ -929,6 +937,15 @@ class TestPartnerPageTranslations(SimpleTestCase):
 
     def test_bulk_add_translations_accepts_it(self) -> None:
         self.assertEqual(entry_errors(self.translations), [])
+
+    def test_it_has_every_new_partner_page_text(self) -> None:
+        """New partner page text gets a partnerInfo.* ID; text reused from today's pages keeps its own ID."""
+        for label in sorted(self.english):
+            if label.startswith("partnerInfo.") and label not in ENGLISH_ONLY_PARTNER_TEXT:
+                with self.subTest(label=label):
+                    self.assertIn(
+                        label, self.translations, f"{label} has no entry in {PARTNER_PAGE_TRANSLATIONS.name}."
+                    )
 
     def test_its_english_is_the_config_text(self) -> None:
         for label, details in self.translations.items():

@@ -788,5 +788,25 @@
         false
       ]
     }
+  },
+  "partnerInfo.hfed.helplineLabel": {
+    "active": true,
+    "no_auto": false,
+    "langs": {
+      "en-us": [
+        "Helpline",
+        false
+      ]
+    }
+  },
+  "partnerInfo.hfed.formLabel": {
+    "active": true,
+    "no_auto": false,
+    "langs": {
+      "en-us": [
+        "Referral form",
+        false
+      ]
+    }
   }
 }
