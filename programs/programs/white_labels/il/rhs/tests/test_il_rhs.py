@@ -15,13 +15,18 @@ from programs.programs.testing_fixtures.custom_calculator import CustomCalculato
 from programs.programs.white_labels.il.rhs.calculator import (
     INCOME_LIMITS_30_PERCENT,
     MAXIMUM_RENTS,
+    TENANT_CONTRIBUTION_BANDS,
     IlRhs,
 )
+from configuration.white_labels.il import IlConfigurationData
 from screener.models import Screen
 from screener.serializers import _write_current_benefits
 from screener.tests.helpers import seed_program
 
 ADAMS = ("62301", "Adams")
+# The screener asks the full-time question only once "student" is ticked, and clears it when
+# "student" is unticked, so a full-time student always carries both flags.
+STUDENT = {"student": True, "student_full_time": True}
 
 
 class IlRhsTestCase(CustomCalculatorTestCase):
@@ -46,10 +51,11 @@ class IlRhsTestCase(CustomCalculatorTestCase):
     def single(self, wages: int, location: tuple[str, str] = ADAMS) -> Screen:
         return self.household(("headOfHousehold", 40, wages), location=location)
 
-    def family(self, size: int, head_wages: int) -> Screen:
-        """A head earning `head_wages`, a spouse with no income, and children."""
-        members = [("headOfHousehold", 45, head_wages), ("spouse", 43, 0)]
-        members += [("child", 17 - i, 0) for i in range(size - 2)]
+    def family(self, head: tuple[int, int], spouse_age: int, *child_ages: int) -> Screen:
+        """A head `(age, yearly_wages)`, a spouse with no income, and children of the given ages."""
+        head_age, head_wages = head
+        members = [("headOfHousehold", head_age, head_wages), ("spouse", spouse_age, 0)]
+        members += [("child", age, 0) for age in child_ages]
         return self.household(*members)
 
     def assert_monthly(self, e: Eligibility, monthly: int) -> None:
@@ -74,10 +80,12 @@ class TestStructure(IlRhsTestCase):
         self.assertTrue(all(len(rents) == 5 for rents in MAXIMUM_RENTS.values()))
 
     def test_county_names_match_the_screener(self) -> None:
-        # An exact-match test on a misspelt name would silently drop the county.
-        self.assertIn("La Salle", INCOME_LIMITS_30_PERCENT)
-        self.assertIn("St. Clair", INCOME_LIMITS_30_PERCENT)
-        self.assertIn("Jo Daviess", INCOME_LIMITS_30_PERCENT)
+        # The service-area check is an exact match on `Screen.county`, so a name the IL ZIP map
+        # never produces (`LaSalle` for `La Salle`) would silently leave that county unserved.
+        screener_counties = {
+            county for counties in IlConfigurationData.counties_by_zipcode.values() for county in counties
+        }
+        self.assertEqual(set(INCOME_LIMITS_30_PERCENT) - screener_counties, set())
 
     def test_missing_county_drops_the_program(self) -> None:
         screen = self.single(9_000)
@@ -119,13 +127,13 @@ class TestSpecScenarios(IlRhsTestCase):
         self.assert_monthly(self.calculate(self.single(9_000, location=("60004", "Cook"))), 1_897 - 117)
 
     def test_scenario_09_six_people_three_bedrooms(self) -> None:
-        self.assert_monthly(self.calculate(self.family(6, 25_000)), 1_592 - 667)
+        self.assert_monthly(self.calculate(self.family((38, 25_000), 36, 14, 12, 9, 6)), 1_592 - 667)
 
     def test_scenario_10_seven_people_four_bedrooms(self) -> None:
-        self.assert_monthly(self.calculate(self.family(7, 20_000)), 1_800 - 567)
+        self.assert_monthly(self.calculate(self.family((40, 20_000), 38, 15, 13, 11, 8, 5)), 1_800 - 567)
 
     def test_scenario_11_eleven_people_above_the_published_tables(self) -> None:
-        self.assert_monthly(self.calculate(self.family(11, 36_000)), 2_070 - 875)
+        self.assert_monthly(self.calculate(self.family((45, 36_000), 43, 17, 16, 15, 14, 12, 11, 9, 7, 5)), 2_070 - 875)
 
     def test_scenario_12_no_income(self) -> None:
         self.assert_monthly(self.calculate(self.single(0)), 1_025)
@@ -144,7 +152,7 @@ class TestSpecScenarios(IlRhsTestCase):
         self.assert_monthly(self.calculate(screen), 1_025 - 467)
 
     def test_scenario_17_student_over_18_counts_480(self) -> None:
-        screen = self.household(("headOfHousehold", 45, 18_000), ("child", 19, 5_000, {"student_full_time": True}))
+        screen = self.household(("headOfHousehold", 45, 18_000), ("child", 19, 5_000, STUDENT))
         self.assert_monthly(self.calculate(screen), 1_025 - 350)
 
     def test_scenario_18_member_aged_18_adds_no_income(self) -> None:
@@ -152,10 +160,10 @@ class TestSpecScenarios(IlRhsTestCase):
         self.assert_monthly(self.calculate(screen), 1_025 - 350)
 
     def test_scenario_19_nine_people_under_their_own_limit(self) -> None:
-        self.assert_monthly(self.calculate(self.family(9, 38_000)), 2_070 - 875)
+        self.assert_monthly(self.calculate(self.family((45, 38_000), 43, 17, 15, 13, 11, 9, 7, 5)), 2_070 - 875)
 
     def test_scenario_20_nine_people_over_their_own_limit(self) -> None:
-        self.assert_ineligible(self.calculate(self.family(9, 38_500)))
+        self.assert_ineligible(self.calculate(self.family((45, 38_500), 43, 17, 15, 13, 11, 9, 7, 5)))
 
 
 class TestCountableIncome(IlRhsTestCase):
@@ -167,11 +175,13 @@ class TestCountableIncome(IlRhsTestCase):
         self.assertEqual(self.income(screen), Decimal(23_000))
 
     def test_unanswered_student_question_counts_as_not_a_student(self) -> None:
-        screen = self.household(("headOfHousehold", 45, 18_000), ("child", 19, 5_000, {"student_full_time": None}))
+        screen = self.household(
+            ("headOfHousehold", 45, 18_000), ("child", 19, 5_000, {"student": True, "student_full_time": None})
+        )
         self.assertEqual(self.income(screen), Decimal(23_000))
 
     def test_student_keeps_unearned_income_and_earnings_under_the_cap(self) -> None:
-        screen = self.household(("headOfHousehold", 45, 18_000), ("child", 20, 300, {"student_full_time": True}))
+        screen = self.household(("headOfHousehold", 45, 18_000), ("child", 20, 300, STUDENT))
         student = screen.household_members.get(relationship="child")
         self.add_income(student, 1_000, income_type="sSI", frequency="yearly")
 
@@ -179,8 +189,8 @@ class TestCountableIncome(IlRhsTestCase):
 
     def test_student_head_or_spouse_counts_in_full(self) -> None:
         screen = self.household(
-            ("headOfHousehold", 25, 9_000, {"student_full_time": True}),
-            ("spouse", 24, 6_000, {"student_full_time": True}),
+            ("headOfHousehold", 25, 9_000, STUDENT),
+            ("spouse", 24, 6_000, STUDENT),
         )
         self.assertEqual(self.income(screen), Decimal(15_000))
 
@@ -234,6 +244,10 @@ class TestValue(IlRhsTestCase):
 
     def test_value_is_positive_for_every_county_size_and_band(self) -> None:
         # The frontend hides a program worth 0, so an eligible household must never land there.
-        for rents in MAXIMUM_RENTS.values():
+        band_incomes = [Decimal(0), Decimal("0.01")] + [Decimal(lower) for lower, _ in TENANT_CONTRIBUTION_BANDS]
+        for county, rents in MAXIMUM_RENTS.items():
             for bedrooms in range(1, 6):
-                self.assertGreater(rents[bedrooms - 1] - IlRhs.tenant_contribution(Decimal(30_000), bedrooms), 0)
+                for income in band_incomes:
+                    with self.subTest(county=county, bedrooms=bedrooms, income=income):
+                        contribution = IlRhs.tenant_contribution(income, bedrooms)
+                        self.assertGreater(rents[bedrooms - 1] - contribution, 0)
