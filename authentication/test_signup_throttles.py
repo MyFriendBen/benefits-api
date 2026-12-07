@@ -165,6 +165,20 @@ class SignUpThrottleTests(APITestCase):
         self.assertEqual(statuses, [OK] * (PHONE_DAY + 1))
         self.assertEqual(self._sign_up(ip="198.51.100.200"), OK)
 
+    def test_a_blank_cell_is_an_email_only_sign_up(self, message_user, get_cms_integration):
+        """`User.save` stores a blank cell as NULL, so it is no number: saved, emailed,
+        not texted, and no phone budget is spent."""
+        self._integration(get_cms_integration)
+        screen = self._screen()
+
+        self.assertEqual(self._sign_up(screen=str(screen.uuid), cell="", email="graciela@example.com"), OK)
+
+        message_user.return_value.email.assert_called_once_with("graciela@example.com")
+        message_user.return_value.send_text.assert_not_called()
+        screen.refresh_from_db()
+        self.assertIsNotNone(screen.user)
+        self.assertEqual(self._sign_ups(PHONE_HOUR), [OK] * PHONE_HOUR)
+
     # Shared with Save My Results
 
     def test_save_my_results_texts_spend_the_sign_up_budget(self, message_user, get_cms_integration):

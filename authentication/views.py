@@ -1,4 +1,5 @@
-from typing import Optional
+from collections.abc import Mapping
+from typing import Any, Optional
 
 from sentry_sdk import capture_exception
 from authentication.models import User
@@ -47,9 +48,10 @@ class UserViewSet(mixins.UpdateModelMixin, viewsets.GenericViewSet):
             # request's `cell`, and an existing user's stored number may differ.
             new_user = user is None
 
-            if new_user:
+            if new_user and not self._blank_cell(request.data):
                 # The throttle keys on this parse of `cell`. A number it can't read has
-                # no phone budget, so it isn't saved or texted either.
+                # no phone budget, so it isn't saved or texted either. A blank `cell` is
+                # no number at all (`User.save` stores it as NULL), as `null` is.
                 try:
                     save_results_phone(request.data, SignUpRateThrottle.PHONE_FIELD)
                 except InvalidPhoneNumber:
@@ -100,3 +102,7 @@ class UserViewSet(mixins.UpdateModelMixin, viewsets.GenericViewSet):
                 SignUpRateThrottle.release_text(request)
 
         return Response(status=204)
+
+    @staticmethod
+    def _blank_cell(data: Any) -> bool:
+        return isinstance(data, Mapping) and data.get(SignUpRateThrottle.PHONE_FIELD) == ""
