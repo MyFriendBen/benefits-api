@@ -1904,7 +1904,7 @@ class NcConfigurationData(ConfigurationData):
                         "type": "text",
                         "text": {
                             "id": "partnerInfo.ccla.disclaimer",
-                            "defaultMessage": "<i>Services found within search results may involve eligibility criteria. Please contact the resource directly to find out more information about how to obtain these services. This site contains links to other sites. All of the information provided is believed to be accurate and reliable. However, Charlotte Center for Legal Advocacy assumes no responsibility for any errors appearing, nor for the use of the information provided.</i>",
+                            "defaultMessage": "Services found within search results may involve eligibility criteria. Please contact the resource directly to find out more information about how to obtain these services. This site contains links to other sites. All of the information provided is believed to be accurate and reliable. However, Charlotte Center for Legal Advocacy assumes no responsibility for any errors appearing, nor for the use of the information provided.",
                         },
                     },
                     {
@@ -1931,7 +1931,7 @@ class NcConfigurationData(ConfigurationData):
                         "type": "text",
                         "text": {
                             "id": "partnerInfo.lanc.disclaimer",
-                            "defaultMessage": "<i>Services found within search results may involve eligibility criteria. Please contact the resource directly to find out more information about how to obtain these services. This site contains links to other sites. All of the information provided is believed to be accurate and reliable. However, Legal Aid of North Carolina assumes no responsibility for any errors appearing, nor for the use of the information provided.</i>",
+                            "defaultMessage": "Services found within search results may involve eligibility criteria. Please contact the resource directly to find out more information about how to obtain these services. This site contains links to other sites. All of the information provided is believed to be accurate and reliable. However, Legal Aid of North Carolina assumes no responsibility for any errors appearing, nor for the use of the information provided.",
                         },
                     },
                     {
