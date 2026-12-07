@@ -1779,6 +1779,8 @@ class NcConfigurationData(ConfigurationData):
         "logoSource": {
             "default": "MFB_NCLogo",
             "hfed": "HispanicFederation_MFBLogo",
+            "ccla": "CCLA_MFBLogo",
+            "lanc": "LANC_MFBLogo",
         },
         "logoAlt": {
             "default": {
@@ -1789,6 +1791,11 @@ class NcConfigurationData(ConfigurationData):
                 "id": "referrerHook.logoAlts.hfed",
                 "defaultMessage": "Hispanic Federation and MyFriendBen home page button",
             },
+            "ccla": {
+                "id": "cclaHeader.logo.alt",
+                "defaultMessage": "Charlotte Center for Legal Advocacy and MyFriendBen logo",
+            },
+            "lanc": {"id": "lancHeader.logo.alt", "defaultMessage": "LANC and myfriendben logo"},
         },
         "logoFooterSource": {"default": "MFB_NCFooterLogo"},
         "logoFooterAlt": {"default": {"id": "footer.logo.alt", "defaultMessage": "MFB Logo"}},
@@ -1860,7 +1867,14 @@ class NcConfigurationData(ConfigurationData):
             "lanc": "light",
         },
         # Copied from the referrer's logo-size CSS class in the screener's Header.css.
-        "logoSize": {**ConfigurationData.referrer_data["logoSize"], "hfed": {"maxHeight": "90%"}},
+        "logoSize": {
+            **ConfigurationData.referrer_data["logoSize"],
+            "hfed": {"maxHeight": "90%"},
+            # Wide lockups (about 7:1 and 8:1) shown 20rem wide by their old headers: these heights
+            # give the same width on desktop, and phones cap them so the language menu still fits.
+            "ccla": {"maxHeight": "56%", "mobileMaxWidth": "55vw"},
+            "lanc": {"maxHeight": "50%", "mobileMaxWidth": "55vw"},
+        },
         "headerLinks": {
             **ConfigurationData.referrer_data["headerLinks"],
             "211nc": [
@@ -1878,6 +1892,62 @@ class NcConfigurationData(ConfigurationData):
                     "url": "https://nc211.org/",
                 },
             ],
+        },
+        # Copied from each partner's page today; the partner confirms the final wording. The privacy
+        # link labels reuse the IDs the old pages give them, which are already translated.
+        "partnerInfo": {
+            **ConfigurationData.referrer_data["partnerInfo"],
+            "ccla": {
+                "helpPanel": None,
+                "blocks": [
+                    {
+                        "type": "text",
+                        "text": {
+                            "id": "partnerInfo.ccla.disclaimer",
+                            "defaultMessage": "Services found within search results may involve eligibility criteria. Please contact the resource directly to find out more information about how to obtain these services. This site contains links to other sites. All of the information provided is believed to be accurate and reliable. However, Charlotte Center for Legal Advocacy assumes no responsibility for any errors appearing, nor for the use of the information provided.",
+                        },
+                    },
+                    {
+                        "type": "text",
+                        "text": {
+                            "id": "partnerInfo.ccla.legalNotice",
+                            "defaultMessage": "MyFriendBen is for informational and educational purposes only. It does not provide legal advice and is not an application for services or benefits. Using the benefit screener or submitting information through MyFriendBen does not create an attorney-client relationship with Charlotte Center for Legal Advocacy. Charlotte Center for Legal Advocacy is not responsible for any errors or for how the information is used. If you need legal advice about your specific situation, please contact Charlotte Center for Legal Advocacy at 704-376-1600 or visit charlottelegaladvocacy.org.",
+                        },
+                    },
+                    {
+                        "type": "link",
+                        "text": {
+                            "id": "cclaFooter.cclaPrivacyPolicyAL",
+                            "defaultMessage": "Charlotte Center for Legal Advocacy Privacy Policy",
+                        },
+                        "url": "https://charlottelegaladvocacy.org/privacy-policy-2/",
+                    },
+                ],
+            },
+            "lanc": {
+                "helpPanel": None,
+                "blocks": [
+                    {
+                        "type": "text",
+                        "text": {
+                            "id": "partnerInfo.lanc.disclaimer",
+                            "defaultMessage": "Services found within search results may involve eligibility criteria. Please contact the resource directly to find out more information about how to obtain these services. This site contains links to other sites. All of the information provided is believed to be accurate and reliable. However, Legal Aid of North Carolina assumes no responsibility for any errors appearing, nor for the use of the information provided.",
+                        },
+                    },
+                    {
+                        "type": "text",
+                        "text": {
+                            "id": "partnerInfo.lanc.legalNotice",
+                            "defaultMessage": "MyFriendBen is for informational and educational purposes only. It does not provide legal advice and is not an application for services or benefits. Using the benefit screener or submitting information through MyFriendBen does not create an attorney-client relationship with Legal Aid of North Carolina. Legal Aid of North Carolina is not responsible for any errors or for how the information is used. If you need legal advice about your specific situation, please contact Legal Aid of North Carolina or a private attorney.",
+                        },
+                    },
+                    {
+                        "type": "link",
+                        "text": {"id": "lancFooter.lancPrivacyPolicyAL", "defaultMessage": "LANC Privacy Policy"},
+                        "url": "https://legalaidnc.org/privacy-policy-2/",
+                    },
+                ],
+            },
         },
     }
 

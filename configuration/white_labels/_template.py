@@ -359,23 +359,30 @@ class {{code_capitalize}}ConfigurationData(ConfigurationData):
     #   - Format: [{"label": {"id": ..., "defaultMessage": ...}, "url": "https://..."}]
     #
     # partnerInfo: The partner information section between the screener and the footer
+    #   - All text here is plain: no HTML or other tags. Styling lives in the screener, and calls,
+    #     texts and web links are declared in "links" and placed in the text with {name}, so a
+    #     translation can reword around them but can't break them.
+    #   - "links": {name: link}, where a link is {"tel": "2-1-1"} (call), {"sms": "898-211"} (text),
+    #     or {"url": link, "text": text} (web link). Every link must be placed, and every {name} in
+    #     the text must be a link. The name "phone" is taken: {phone} shows the referrer's
+    #     footerPhone as a call link.
     #   - "helpPanel": None, or {"heading": text, "items": [...]}. Each item is
-    #     {"type": ..., "label": text, "text": text} plus an optional "url": link and "note": text.
-    #     The type picks the icon; the label is the small heading above the item's text.
-    #     * "phone": text wraps each number to call in <tel>...</tel>: "<tel>Dial 2-1-1</tel> or
-    #       <tel>{phone}</tel> toll free". The call link uses the digits it wraps.
-    #     * "text": text wraps the number to text in <sms>...</sms>: "Text <b>ZIP CODE</b> to
-    #       <sms>898-211*</sms>"
-    #     * "chat" and "form": text wraps the link text in <link>...</link>, which opens "url"
+    #     {"type": ..., "label": text, "text": text} plus optional "note": text and "links".
+    #     The type picks the icon; the label is the small heading above the item's text. The item's
+    #     text must place a link of its kind:
+    #     * "phone": a "tel" link or {phone}: "Dial {dial211} or call {phone} toll free" with
+    #       "links": {"dial211": {"tel": "2-1-1"}}
+    #     * "text": an "sms" link: "Text ZIP CODE to {textNumber}" with
+    #       "links": {"textNumber": {"sms": "898-211*"}}
+    #     * "chat" and "form": a web link: "Fill out the {form}" with
+    #       "links": {"form": {"url": "https://...", "text": {"id": ..., "defaultMessage": "referral form"}}}
     #   - "blocks": shown below the panel, in order. Each is one of
-    #     * {"type": "text", "text": text}
+    #     * {"type": "text", "text": text}, plus optional "links"
     #     * {"type": "link", "text": text, "url": link}
     #     * {"type": "image", "source": "<registered image name>", "alt": text}, where the name is a
     #       key of logoMap in the screener's src/Components/Referrer/referrerDataInfo.tsx
-    #   - Text here can say {phone} to show the referrer's footerPhone, and use <b>...</b> for bold
-    #     and <i>...</i> for italics. Item text, notes and text blocks can also hold <tel>/<sms>
-    #     numbers; only item text takes <link>. A <tel>/<sms> holds only text and {phone}, so bold
-    #     goes outside it: <b><tel>2-1-1</tel></b>. Image "alt" is plain. No other placeholders or tags.
+    #   - Only item text, notes and text blocks take placeholders. Headings, labels, link text and
+    #     image "alt" hold none.
     # ==========================================================================================
 
     # TODO: Configure branding, step flow, and features

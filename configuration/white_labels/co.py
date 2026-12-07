@@ -1872,7 +1872,7 @@ class CoConfigurationData(ConfigurationData):
         },
         "shareLink": {
             "default": "https://screener.myfriendben.org",
-            "211co": "https://screener.myfriendben.org?referrer=211co",
+            "211co": "https://screener.myfriendben.org/co/step-1?referrer=211co",
         },
         "stepDirectory": {
             "default": [
