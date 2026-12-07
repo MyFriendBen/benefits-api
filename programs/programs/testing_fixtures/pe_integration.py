@@ -327,7 +327,7 @@ def capture_result(eligible: Optional[bool] = None, value: Optional[int] = None,
 def screener_value(eligibility: Eligibility) -> int:
     """The whole-dollar value the screener reports for this eligibility.
 
-    PolicyEngine returns fractional dollars (a member value can be 12076.413) and the API
+    PolicyEngine returns fractional dollars (a member value can be 12320.268) and the API
     truncates before serving it (``screener/views.py`` ``clean_program``). Asserting the
     truncated value lets expectations stay in whole dollars — the number a QA run or a user
     actually sees — instead of encoding sub-cent noise into every test.

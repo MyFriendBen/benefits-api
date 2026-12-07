@@ -20,13 +20,11 @@ from urllib.parse import urlencode
 import requests
 from twilio.base.exceptions import TwilioRestException
 from django.db import connection
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpResponse
 from django.test import TestCase, TransactionTestCase, override_settings
-from django.urls import path
 from django.utils import timezone
 
 from integrations.management.commands.fake_benji_sms_inbound import build_params, sign
-from benefits.urls import urlpatterns as project_urlpatterns
 from integrations.services.communications import benji_sms
 from integrations.services.communications import benji_sms_inbound as inbound_service
 from integrations.services.communications import benji_sms_replies as replies
@@ -61,14 +59,6 @@ LOGGER = "screener.benji_sms_inbound"
 SERVICE_LOGGER = "integrations.services.communications.benji_sms_inbound"
 STATUS_PATH = "/api/assistant/sms/status/"
 
-
-def _status_callback_stub(request: HttpRequest) -> HttpResponse:
-    return HttpResponse()
-
-
-# The project's routes plus a stand-in for the status callback route (MFB-2441), for
-# the test that shows sends ask for delivery status once that route exists.
-urlpatterns = [*project_urlpatterns, path(STATUS_PATH.lstrip("/"), _status_callback_stub, name="benji-sms-status")]
 
 SETTINGS: dict[str, Any] = {
     "DEBUG": False,
@@ -207,11 +197,13 @@ class SignatureTest(InboundMixin, TestCase):
         )
         self.assert_rejected(response)
 
-    def test_a_json_body_is_not_twilio(self) -> None:
-        response = self.client.post(
-            INBOUND_PATH, data={"From": PHONE}, content_type="application/json", HTTP_X_TWILIO_SIGNATURE="x"
-        )
-        self.assertIn(response.status_code, (403, 415))
+    def test_a_json_body_is_not_twilio_and_alarms(self) -> None:
+        with self.assertLogs("integrations.services.communications.twilio_signature", level="ERROR") as logs:
+            response = self.client.post(
+                INBOUND_PATH, data={"From": PHONE}, content_type="application/json", HTTP_X_TWILIO_SIGNATURE="x"
+            )
+        self.assertEqual(response.status_code, 403)
+        self.assertIn("reason=not_a_form", logs.output[0])
         self.assert_nothing_sent_or_queued()
 
     def test_a_signed_request_without_a_message_sid_is_a_400(self) -> None:
@@ -438,14 +430,14 @@ class SendFailureTest(InboundMixin, TestCase):
         self.post("hello?", sid=OTHER_SID)
         self.assertEqual(self.create.call_count, 1)
 
-    def test_no_status_callback_until_its_route_exists(self) -> None:
-        self.post()
-        self.assertNotIn("status_callback", self.create.call_args.kwargs)
-
-    @override_settings(ROOT_URLCONF=__name__)
-    def test_sends_ask_for_delivery_status_once_the_callback_route_exists(self) -> None:
+    def test_sends_ask_for_delivery_status(self) -> None:
         self.post()
         self.assertEqual(self.create.call_args.kwargs["status_callback"], ORIGIN + STATUS_PATH)
+
+    def test_the_segments_twilio_reports_are_stored(self) -> None:
+        self.create.side_effect = lambda **_: MagicMock(sid="SM" + "f6" * 16, num_segments="2")
+        self.post()
+        self.assertEqual(BenjiSmsDelivery.objects.get(outbound_sid="SM" + "f6" * 16).segments, 2)
 
 
 @override_settings(**SETTINGS)
