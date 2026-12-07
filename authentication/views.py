@@ -105,4 +105,6 @@ class UserViewSet(mixins.UpdateModelMixin, viewsets.GenericViewSet):
 
     @staticmethod
     def _blank_cell(data: Any) -> bool:
-        return isinstance(data, Mapping) and data.get(SignUpRateThrottle.PHONE_FIELD) == ""
+        cell = data.get(SignUpRateThrottle.PHONE_FIELD) if isinstance(data, Mapping) else None
+        # DRF trims a CharField's whitespace, so "  " saves as blank too.
+        return isinstance(cell, str) and not cell.strip()

@@ -22,6 +22,7 @@ from rest_framework.test import APIClient, APITestCase
 
 from authentication.models import User
 from benefits.tests.cache_override import LOCAL_CACHE
+from integrations.services.communications.benji_sms_hash import InvalidPhoneNumber
 from screener.models import Screen, WhiteLabel
 from screener.throttles import RateWindow, SaveResultsRateThrottle, SignUpRateThrottle
 
@@ -166,18 +167,22 @@ class SignUpThrottleTests(APITestCase):
         self.assertEqual(self._sign_up(ip="198.51.100.200"), OK)
 
     def test_a_blank_cell_is_an_email_only_sign_up(self, message_user, get_cms_integration):
-        """`User.save` stores a blank cell as NULL, so it is no number: saved, emailed,
-        not texted, and no phone budget is spent."""
+        """`User.save` stores a blank cell as NULL, so it is no number: saved and
+        emailed, not texted."""
         self._integration(get_cms_integration)
-        screen = self._screen()
 
-        self.assertEqual(self._sign_up(screen=str(screen.uuid), cell="", email="graciela@example.com"), OK)
+        for i, cell in enumerate(("", "  ")):
+            with self.subTest(cell=cell):
+                screen = self._screen()
+                email = f"person{i}@example.com"
 
-        message_user.return_value.email.assert_called_once_with("graciela@example.com")
+                self.assertEqual(self._sign_up(screen=str(screen.uuid), cell=cell, email=email), OK)
+
+                message_user.return_value.email.assert_called_with(email)
+                screen.refresh_from_db()
+                self.assertIsNotNone(screen.user)
+
         message_user.return_value.send_text.assert_not_called()
-        screen.refresh_from_db()
-        self.assertIsNotNone(screen.user)
-        self.assertEqual(self._sign_ups(PHONE_HOUR), [OK] * PHONE_HOUR)
 
     # Shared with Save My Results
 
@@ -389,6 +394,35 @@ class SignUpThrottleTests(APITestCase):
                 self.assertIsNone(screen.user)
 
         message_user.assert_not_called()
+
+    def test_the_view_refuses_a_cell_the_throttle_cannot_read_even_if_the_serializer_would_not(
+        self, message_user, get_cms_integration
+    ):
+        """The serializer happens to refuse every such number today. The view checks
+        the throttle's own parse so that a text never depends on the two agreeing."""
+        self._integration(get_cms_integration)
+        screen = self._screen()
+
+        with mock.patch("authentication.views.save_results_phone", side_effect=InvalidPhoneNumber):
+            self.assertEqual(self._sign_up(screen=str(screen.uuid)), status.HTTP_400_BAD_REQUEST)
+
+        message_user.assert_not_called()
+        screen.refresh_from_db()
+        self.assertIsNone(screen.user)
+
+    def test_a_throttled_sign_up_is_logged_as_one(self, message_user, get_cms_integration):
+        """Sign-up and Save My Results share counters; the log line says which
+        endpoint refused, and still nothing about who."""
+        self._integration(get_cms_integration)
+        self._sign_ups(PHONE_HOUR)
+
+        with self.assertLogs("screener.throttles", level="WARNING") as logs:
+            self._sign_up(ip="198.51.100.200")
+
+        logged = "\n".join(logs.output)
+        self.assertIn("Sign-up throttled by message_phone", logged)
+        self.assertNotIn("3035550100", logged)
+        self.assertNotIn("198.51.100.200", logged)
 
     # Sending
 

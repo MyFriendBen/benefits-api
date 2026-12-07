@@ -277,6 +277,8 @@ class SaveResultsRateThrottle(throttling.BaseThrottle):
 
     METHOD = "POST"
     PHONE_FIELD = "phone"
+    # Names the endpoint in the log lines, which both throttles write.
+    NAME = "Save My Results"
     IP_SCOPES = ("message_ip", "message_ip_day")
     PHONE_SCOPES = ("message_phone", "message_phone_day")
     # Where `allow_request` leaves the phone slots it took, for `release_text`.
@@ -302,7 +304,7 @@ class SaveResultsRateThrottle(throttling.BaseThrottle):
             # Allowed, with no further cache calls. Slots already taken stay taken:
             # the request goes on to send, so they are what happened, and giving
             # them back would mean more calls to a cache that just failed.
-            logger.warning("Save My Results throttle skipped: the cache did not answer")
+            logger.warning("%s throttle skipped: the cache did not answer", self.NAME)
             self.blocked = []
             setattr(request, self.PHONE_SLOTS, [window for window in reserved if window in phone_windows])
             return True
@@ -311,7 +313,7 @@ class SaveResultsRateThrottle(throttling.BaseThrottle):
             self._release(reserved)
             # Which limit fired, and nothing about who hit it: the way to tell real
             # households being blocked from a script, and to tune the rates.
-            logger.warning("Save My Results throttled by %s", ", ".join(window.scope for window in self.blocked))
+            logger.warning("%s throttled by %s", self.NAME, ", ".join(window.scope for window in self.blocked))
             return False
 
         setattr(request, self.PHONE_SLOTS, phone_windows)
@@ -371,3 +373,4 @@ class SignUpRateThrottle(SaveResultsRateThrottle):
 
     METHOD = "PUT"
     PHONE_FIELD = "cell"
+    NAME = "Sign-up"
