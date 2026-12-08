@@ -303,12 +303,22 @@ process that queues it, and tests run eager too (`pytest.ini`). Eager jobs behav
 they would on a worker: retried, then dead-lettered, with the failure on the result
 rather than raised (`CELERY_TASK_EAGER_PROPAGATES` is off).
 
-To run a real worker against a local Redis, use a database the cache and the tests do
-not use:
+To run a real worker against a local Redis, give the broker its own `redis-server`. A
+different database number on the cache's server is not enough: `maxmemory` and the
+eviction policy apply to the whole server, and the Redis that `runserver` auto-starts
+(see the README) is 25 MB with `allkeys-lru`, so queued jobs would be evicted once the
+cache fills. Start one on a port your `REDIS_URL` does not use, with `noeviction` like
+the broker add-on:
 
 ```bash
-export CELERY_BROKER_URL=redis://127.0.0.1:6379/9 CELERY_TASK_ALWAYS_EAGER=False
+redis-server --port 6380 --bind 127.0.0.1 -::1 --maxmemory-policy noeviction --save '' --appendonly no --daemonize yes
 ```
+
+```bash
+export CELERY_BROKER_URL=redis://127.0.0.1:6380/0 CELERY_TASK_ALWAYS_EAGER=False
+```
+
+Stop it with `redis-cli -p 6380 shutdown`.
 
 ```bash
 FORKED_BY_MULTIPROCESSING=1 celery --app benefits worker --queues benji_sms --concurrency 2 --loglevel INFO
