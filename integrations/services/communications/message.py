@@ -5,9 +5,39 @@ import sendgrid
 from sendgrid.helpers.mail import Mail, Email, To, Content
 from decouple import config
 from django.conf import settings
+from twilio.base.exceptions import TwilioRestException
 from twilio.rest import Client
 from django.utils import timezone
 from configuration.white_labels import white_label_config
+
+# Twilio errors that say the recipient's number can't take a text from us: invalid,
+# unreachable, not a mobile (a landline), or a number that replied STOP. Retrying the
+# same number won't help. Errors that can be about our own account or sender stay
+# unexpected errors, so they reach Sentry: auth, the From number, rate limiting,
+# Twilio being down, and also 21407 (often our From number lacking SMS), 21408 (a
+# region our account hasn't enabled) and 21612 (a To/From combination Twilio can't
+# route, which can be our sender).
+# https://www.twilio.com/docs/api/errors
+UNTEXTABLE_NUMBER_CODES = frozenset(
+    {
+        21211,  # Invalid 'To' phone number
+        21214,  # 'To' phone number cannot be reached
+        21217,  # Phone number does not appear to be valid
+        21610,  # The number replied STOP (unsubscribed)
+        21614,  # 'To' number is not a valid mobile number
+    }
+)
+
+
+class UntextableNumber(Exception):
+    """Twilio refused a text because of the recipient's number (`UNTEXTABLE_NUMBER_CODES`).
+
+    Carries Twilio's error code and never the number: Twilio's own message quotes it.
+    """
+
+    def __init__(self, code: int) -> None:
+        super().__init__(f"Twilio refused the number (error {code})")
+        self.code = code
 
 
 class MessageUser:
@@ -75,15 +105,24 @@ class MessageUser:
         screen unless `send_tests`. Separate from `text` so a caller can act on
         Twilio's acceptance before the database writes in `log`, which can fail after
         the text has already gone.
+
+        Raises `UntextableNumber` when Twilio refuses the number itself; any other
+        Twilio error propagates unchanged.
         """
         if not self.should_send() and not send_tests:
             return False
 
-        self._cell_client().messages.create(
-            from_=self.cell_from_phone_number,
-            body=self._text_body(),
-            to=cell,
-        )
+        try:
+            self._cell_client().messages.create(
+                from_=self.cell_from_phone_number,
+                body=self._text_body(),
+                to=cell,
+            )
+        except TwilioRestException as e:
+            if e.code not in UNTEXTABLE_NUMBER_CODES:
+                raise
+            # `from None`: the Twilio error's message quotes the number.
+            raise UntextableNumber(e.code) from None
         return True
 
     def _text_body(self):

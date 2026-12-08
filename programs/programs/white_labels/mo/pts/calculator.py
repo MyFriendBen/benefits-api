@@ -11,7 +11,7 @@ class MoPts(PolicyEngineTaxUnitCalulator):
     See ``programs/programs/white_labels/mo/pts/spec.md`` for the rule and the scenarios. PolicyEngine
     models it in full, so this supplies inputs and reads the result.
 
-    Six inputs replace or supplement the usual ones, each because a shared dependency sends
+    Five inputs replace or supplement the usual ones, each because a shared dependency sends
     the right dollars to a PolicyEngine variable this formula does not read. The reason is
     on each dependency class; ``spec.md`` records which scenario caught it.
 
@@ -35,7 +35,7 @@ class MoPts(PolicyEngineTaxUnitCalulator):
         dependency.member.RentDependency,
         dependency.member.Ssi,
         dependency.member.VeteransBenefitsDependency,
-        dependency.member.PensionIncomeWithoutVeteranDependency,
+        dependency.member.PensionIncomeDependency,
         dependency.member.EmploymentIncomeDependency,
         dependency.member.SelfEmploymentIncomeDependency,
         dependency.member.RentalIncomeDependency,
