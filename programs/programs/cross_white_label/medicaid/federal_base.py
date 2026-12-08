@@ -67,7 +67,7 @@ MAGI_INCOME_INPUTS = [
     dependency.member.EmploymentIncomeDependency,
     dependency.member.SelfEmploymentIncomeDependency,
     dependency.member.RentalAndBoarderIncomeDependency,
-    dependency.member.PensionIncomeWithoutVeteranDependency,
+    dependency.member.PensionIncomeDependency,
     dependency.member.SocialSecurityIncomeDependency,
     dependency.member.UnemploymentIncomeDependency,
     dependency.member.InvestmentIncomeDependency,
