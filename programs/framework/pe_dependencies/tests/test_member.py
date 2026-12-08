@@ -466,8 +466,8 @@ class TestPensionIncomeDependency(TestCase):
         self.assertEqual(dep.value(), 30000)  # $2500/month * 12
         self.assertEqual(dep.field, "taxable_pension_income")
 
-    def test_value_includes_veteran_income(self):
-        """Test value() includes veteran income as part of pension income."""
+    def test_value_excludes_veteran_income(self):
+        """Veteran income is not taxable pension income; it goes out as ``veterans_benefits``."""
         IncomeStream.objects.create(
             screen=self.screen,
             household_member=self.head,
@@ -477,10 +477,11 @@ class TestPensionIncomeDependency(TestCase):
         )
 
         dep = member.PensionIncomeDependency(self.screen, self.head, {})
-        self.assertEqual(dep.value(), 12000)  # $1000/month * 12
+        self.assertEqual(dep.value(), 0)
 
-    def test_value_combines_pension_and_veteran_income(self):
-        """Test value() combines both pension and veteran income."""
+    def test_value_counts_only_pension_when_both_are_reported(self):
+        """Pension is sent as ``taxable_pension_income``; the veteran stream is left to
+        ``VeteransBenefitsDependency``."""
         IncomeStream.objects.create(
             screen=self.screen,
             household_member=self.head,
@@ -496,8 +497,10 @@ class TestPensionIncomeDependency(TestCase):
             frequency="monthly",
         )
 
-        dep = member.PensionIncomeDependency(self.screen, self.head, {})
-        self.assertEqual(dep.value(), 30000)  # ($2000 + $500) * 12
+        pension = member.PensionIncomeDependency(self.screen, self.head, {})
+        veterans = member.VeteransBenefitsDependency(self.screen, self.head, {})
+        self.assertEqual(pension.value(), 24000)  # $2000 * 12
+        self.assertEqual(veterans.value(), 6000)  # $500 * 12
 
     def test_value_returns_zero_when_no_pension_income(self):
         """Test value() returns 0 when member has no pension or veteran income."""

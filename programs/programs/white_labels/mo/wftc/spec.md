@@ -17,7 +17,7 @@
 1. **Allowed a federal Earned Income Credit (EIC) for the same tax year.**
    - **Screener fields:** `has_income`, `income_streams`, `HouseholdMember.birth_year`, `HouseholdMember.birth_month`, `HouseholdMember.relationship`
    - Federal EITC eligibility is delegated to the existing federal EITC calculator ([MFB-1264](https://linear.app/myfriendben/issue/MFB-1264)). This gate is satisfied whenever PE's `eitc` variable is `> $0`.
-   - **Qualifying-child inputs are the tax year's, not the screening date's.** Age is sent as of December 31 of the tax year (`AgeAtEndOfClaimYearDependency`), so a child who was 18 at the end of the tax year still qualifies after turning 19 (Scenario 19). Full-time college student status is declared on this program (`FullTimeCollegeStudentDependency`), so a student under 24 qualifies (Scenario 18). Both are needed because the program runs on the prior tax year while the SNAP, TANF and Medicaid inputs that also send the student flag run on the current one; measured at PE 2.9.0, either gap alone took a $285 credit to $0.
+   - **Qualifying-child inputs are the tax year's, not the screening date's.** Age is sent as of December 31 of the tax year (`AgeAtEndOfClaimYearDependency`), so a child who was 18 at the end of the tax year still qualifies after turning 19 (Scenario 19). Full-time college student status is declared on this program (`FullTimeCollegeStudentDependency`), so a student under 24 qualifies (Scenario 18). Both are needed because the program runs on the prior tax year while the SNAP, TANF and Medicaid inputs that also send the student flag run on the current one; measured at PE 2.9.0, either gap alone took the credit to $0.
    - **Committed basis:** PE's tax-year `eitc` calculation is MFB's proxy for the federal EIC amount Form MO-WFTC Line 5 asks the filer to enter (Line 27 for TY2023–TY2024; Line 27a for TY2025). This is a calculated proxy, since MFB has no access to a taxpayer's filed federal return.
    - **Operative quote (Form MO-WFTC 2025, Line 1):** "Did you qualify for the Federal Earned Income Credit (EIC) on Federal Form 1040 or 1040-SR? ... No - STOP. You do not qualify for the Missouri Working Family Tax Credit."
    - **Source:** RSMo 143.177; Form MO-WFTC, Line 1
@@ -92,6 +92,7 @@ None. MO WFTC is a non-competitive tax credit.
    | TY2024 and forward | 20% | "Multiply Line 5 by 20% and enter the result." |
 
 3. **Remaining Missouri liability** = MO-1040 Line 36 (Total Tax) − Line 42 (assumed $0) − Line 43 (Property Tax Credit), floored at $0.
+   - **Line 36 already nets out the EIC.** The MO-1040 instructions for Line 9 (tax from federal return) say a filer with an earned income credit must subtract it from the federal tax before the federal income tax deduction (Line 13, capped at $5,000) is computed. For a household whose EIC exceeds its federal tax, that deduction is $0, so Missouri taxable income is not reduced further and Line 36 is higher than it would be if the EIC were left in.
    - **Operative quotes (Lines 7–9):** "Total Tax from Form MO-1040, Line 36." / "Add Line 42 and Line 43 from Form MO-1040 and enter the result." / "Subtract Line 8 from Line 7, if less than 0, enter 0."
 4. **Final credit** = the smaller of (rate × federal EIC) or (remaining Missouri liability).
    - **Operative quote (Line 10):** "Enter the smaller amount of Line 6 or Line 9 here and on Form MO-1040, Line 44."
@@ -108,7 +109,7 @@ None. MO WFTC is a non-competitive tax credit.
 Binding directives not already fully stated above:
 
 - **Read PE's `mo_wftc` as the binding result.** PolicyEngine models the whole chain — `mo_wftc_eligible` for the gate, `mo_wftc_potential` for `eligible × eitc × rate`, `mo_wftc_liability_cap` for the Form MO-WFTC Lines 7-9 netting (including the Property Tax Credit), and `mo_wftc` for the final smaller-of result. The calculator is a thin `PolicyEngineTaxUnitCalulator` wrapper: `pe_name = "mo_wftc"`, the shared `eitc_inputs` set (the federal EITC's inputs) with the age input swapped for the tax-year age, plus the full-time student flag (Criterion 1), real estate taxes and rent (Criterion 6), and `MoStateCodeDependency`.
-  - Verified at PE 2.9.0 (PolicyEngine's `current` on 2026-10-05): all 19 scenarios below match to the dollar, including all four investment-income boundary pairs, the three Property-Tax-Credit netting cases, the TY2023 10% rate, and the Joint path. Scenario 15 is the one place PE departs from Missouri's own test, and its expectation reflects PE's behavior. Scenarios 1–16 were first verified at PE 1.786.5 and returned the same values at 2.9.0, apart from Scenarios 14 and 16, which were rebuilt.
+  - Verified at PE 2.153.8 (the suite pin; first verified at 2.9.0 on 2026-10-05): all 19 scenarios below match to the dollar, including all four investment-income boundary pairs, the three Property-Tax-Credit netting cases, the TY2023 10% rate, and the Joint path. Scenario 15 is the one place PE departs from Missouri's own test, and its expectation reflects PE's behavior. Scenarios 1–16 were first verified at PE 1.786.5 and returned the same values at 2.9.0, apart from Scenarios 14 and 16, which were rebuilt. Scenarios 18 and 19 moved from $285 to $292 when PE began subtracting the EIC on MO-1040 Line 9 (Benefit Value item 3); the new value was worked by hand from the 2025 MO-1040 instructions.
   - An earlier draft of this section directed building the credit from parts — PE's `eitc`, the rate, remaining liability, and the Property Tax Credit — with an MFB-computed investment gate. That was reversed: it would have duplicated arithmetic PE already performs correctly, and it required overriding PE's eligibility gate to preserve a rental exemption we cannot actually substantiate (criterion 5).
   - Note `mo_income_tax_before_credits` is a **person**-level variable, not tax-unit; requesting it on `tax_units` returns HTTP 500. The thin wrapper never reads it, but anyone reconstructing the liability cap by hand needs to sum it across people.
 - **Rent is sent, though it cannot change a TY2025 result.** PolicyEngine's property tax credit counts 20% of gross rent alongside real estate taxes. At TY2025 a renter's credit phases out before Missouri liability turns positive: Missouri's renter income limit is $27,500 against $30,000 for an owner-occupied homestead, and liability for a 66-year-old head of household with one child turns positive between $28,000 and $28,500 of wages. Measured at PE 2.9.0 across wages from $26,000 to $36,000 with $12,000 annual rent: the renter's credit fell from $107 to $0 by $28,000, and `mo_wftc` was identical with and without rent at every point.
@@ -447,7 +448,7 @@ How much room TY2025 allows is narrow and worth stating. Missouri liability for 
 
 ### Scenario 18: Full-Time Student Child
 **What this tests**: Verifies that a full-time college student under 24 is a qualifying child, which requires the student flag on the tax year (Criterion 1).
-**Expected**: Eligible, $285
+**Expected**: Eligible, $292
 
 **Household inputs**:
 - **Location**: Enter ZIP code `65101`, Select county `Cole County`
@@ -456,7 +457,7 @@ How much room TY2025 allows is narrow and worth stating. Missouri liability for 
 - **Person 2 (Child)**: Relationship: `Child`, Birth month/year: `June 2005` (age 20), Student: `Yes`, full-time, Has income: `No`
 - **Current Benefits**: Select `None`
 
-**Calculation or eligibility explanation**: The student counts as a qualifying child, so the federal EITC is $2,466.33 and 20% of it ($493.27) exceeds remaining Missouri liability; the credit is capped at liability, $285.39, shown as $285. Without the student flag on the tax year the child does not qualify, the federal EITC for this household is $0, and the result is not eligible. Measured at PE 2.9.0.
+**Calculation or eligibility explanation**: The student counts as a qualifying child, so the federal EITC is $2,466.33 and 20% of it ($493.27) exceeds remaining Missouri liability; the credit is capped at liability. Missouri taxable income is $9,975 ($35,000 less the $23,625 head-of-household standard deduction and the $1,400 exemption). The federal income tax deduction is $0 because the EIC is subtracted from federal tax on MO-1040 Line 9 (Benefit Value item 3). Line 36 is $256 + 4.7% × ($9,975 − $9,191) = $292.85, shown as $292 (the screener truncates; the paper form rounds to $293). PE 2.9.0 returned $285.39 because it did not subtract the EIC; PE corrected this by 2.30.0 and the $292 was worked from the 2025 MO-1040 instructions (MFB-1730). Without the student flag on the tax year the child does not qualify, the federal EITC for this household is $0, and the result is not eligible (measured at PE 2.9.0).
 
 **Relevant evidence or source**: Criterion 1; IRC §32(c)(3) (qualifying child age test).
 
@@ -464,7 +465,7 @@ How much room TY2025 allows is narrow and worth stating. Missouri liability for 
 
 ### Scenario 19: Child Turned 19 After the Tax Year
 **What this tests**: Verifies that a child's age is measured on December 31 of the tax year, not on the screening date (Criterion 1).
-**Expected**: Eligible, $285
+**Expected**: Eligible, $292
 
 **Household inputs**:
 - **Location**: Enter ZIP code `65101`, Select county `Cole County`
@@ -473,7 +474,7 @@ How much room TY2025 allows is narrow and worth stating. Missouri liability for 
 - **Person 2 (Child)**: Relationship: `Child`, Birth month/year: `January 2007` (age 18 on December 31, 2025; 19 on the February 2026 screening date), Student: `No`, Has income: `No`
 - **Current Benefits**: Select `None`
 
-**Calculation or eligibility explanation**: At 18 on December 31, 2025 the child is a qualifying child for TY2025, giving the same $285 as Scenario 18. Sent the screening-date age of 19, a non-student is not a qualifying child and the result is not eligible. Measured at PE 2.9.0.
+**Calculation or eligibility explanation**: At 18 on December 31, 2025 the child is a qualifying child for TY2025, giving the same $292 as Scenario 18. Sent the screening-date age of 19, a non-student is not a qualifying child and the result is not eligible. Measured at PE 2.9.0.
 
 **Relevant evidence or source**: Criterion 1; IRC §32(c)(3).
 

@@ -6,7 +6,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from integrations.clients.rewiring_america import RewiringAmericaClient
 from integrations.clients.google_places import GooglePlacesClient
-from integrations.services.communications import MessageUser
+from integrations.services.communications import MessageUser, UntextableNumber
 from integrations.clients.policyengine import versions as pe_versions
 from integrations.clients.policyengine.registry import all_calculators
 from programs.programs.cross_white_label.medicaid.base import Medicaid
@@ -83,6 +83,9 @@ from datetime import datetime, timezone
 from django.conf import settings
 from django.db.models import Prefetch
 from sentry_sdk import capture_exception, capture_message
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 def index(request):
@@ -301,6 +304,11 @@ class EligibilityTranslationView(views.APIView):
         return Response(results)
 
 
+# The `code` of Save My Results' 422 for a number Twilio won't text. The frontend
+# reads the status; the code names it for anyone reading the response.
+UNTEXTABLE_NUMBER = "untextable_number"
+
+
 class AnyContentTypeJSONParser(JSONParser):
     """Reads the body as JSON whatever Content-Type the caller declared.
 
@@ -351,7 +359,14 @@ class MessageViewSet(mixins.CreateModelMixin, viewsets.GenericViewSet):
             if "email" in body:
                 message.email(body["email"], send_tests=True)
             if phone is not None:
-                text_sent = message.send_text(phone, send_tests=True)
+                try:
+                    text_sent = message.send_text(phone, send_tests=True)
+                except UntextableNumber as e:
+                    # A landline, an unassigned number, one that replied STOP: trying
+                    # again can't work, so the popup says so instead of "try again".
+                    # Answered without raising, so it isn't a Sentry event per attempt.
+                    logger.info("Save My Results: %s", e)
+                    return Response({"code": UNTEXTABLE_NUMBER}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
                 message.log("textScreen")
         finally:
             if not text_sent:
