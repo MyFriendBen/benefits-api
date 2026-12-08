@@ -1,5 +1,18 @@
 from .base import ConfigurationData
+from ._two_one_one_kc import partner_info
 from screener.models import WhiteLabel
+
+# Today's 2-1-1 Kansas page text, already translated; the partner confirms the final wording.
+PARTNER_INFO = partner_info(
+    about={
+        "id": "footer-about-paragraph-ks",
+        "defaultMessage": "2-1-1 Kansas is a collaboration between United Way of the Plains and United Way of Greater Kansas City. 2-1-1 Kansas is committed to helping Kansas residents connect with the services they need. Whether by phone or internet, our goal is to present accurate, well-organized and easy-to-find information from state and local health and human services programs. No matter where you live in Kansas, you can dial 2-1-1 and find information about resources in your local community. Whether you need help finding food or housing, childcare, crisis counseling or substance abuse treatment, one number is all you need to know.",
+    },
+    disclaimer={
+        "id": "footer-disclaimer-paragraph-ks",
+        "defaultMessage": "Services found within search results may involve eligibility criteria. Please contact the resource directly to find out more information about how to obtain these services. This site contains links to other sites. All of the information provided is believed to be accurate and reliable. However, 2-1-1 Kansas assumes no responsibility for any errors appearing, nor for the use of the information provided.",
+    },
+)
 
 # The 2-1-1 + MyFriendBen lockup is unusually wide, so its width is capped on phones.
 TWO_ONE_ONE_LOGO_SIZE = {"maxHeight": "80%", "maxWidth": "100%", "mobileMaxWidth": "55vw"}
@@ -1269,5 +1282,10 @@ class KsConfigurationData(ConfigurationData):
             **ConfigurationData.referrer_data["logoSize"],
             "211ks": TWO_ONE_ONE_LOGO_SIZE,
             "uwgkc": TWO_ONE_ONE_LOGO_SIZE,
+        },
+        "partnerInfo": {
+            **ConfigurationData.referrer_data["partnerInfo"],
+            "211ks": PARTNER_INFO,
+            "uwgkc": PARTNER_INFO,
         },
     }

@@ -351,7 +351,8 @@ class {{code_capitalize}}ConfigurationData(ConfigurationData):
     #   - "maxHeight": share of the header height, e.g. "80%"
     #   - "maxWidth": share of the header width, e.g. "95%"
     #   - "mobileMaxWidth": width cap on phone-width screens, e.g. "55vw"
-    #   A key left out sets no limit. Use it for logos whose shape or built-in padding makes them
+    #   A width key left out falls back to the room the header leaves the logo; a left-out maxHeight
+    #   sets no limit. Use it for logos whose shape or built-in padding makes them
     #   too small or too wide at the standard size.
     #
     # headerLinks: Links to the partner's own website shown in the header (folded into a menu

@@ -8,6 +8,7 @@ irs_gross_income = [
     member.SelfEmploymentIncomeDependency,
     member.RentalIncomeDependency,
     member.PensionIncomeDependency,
+    member.VeteransBenefitsDependency,
     member.SocialSecurityIncomeDependency,
     member.UnemploymentIncomeDependency,
     member.InvestmentIncomeDependency,
@@ -62,8 +63,9 @@ tanf_income = [
 # them on 2023-10-01, and PolicyEngine 2.5.0 dropped them from the list. Military retirement pay
 # and dividend/interest income are absent too: the screener never asks for the first, and CCFA
 # exempts the capital gains our single `investment` stream becomes.
-# Veterans' benefits are a known overcount. CCFA excludes veterans disability, but our `veteran`
-# income stream rides `PensionIncomeDependency` into `taxable_pension_income`, which counts.
+# Veterans' benefits are not sent either: CCFA excludes veterans disability, and
+# `PensionIncomeDependency` carries only `pension`, so the `veteran` stream no longer reaches
+# `taxable_pension_income`, where it used to be counted.
 ma_ccfa_income = [
     member.EmploymentIncomeDependency,
     member.SelfEmploymentIncomeDependency,
