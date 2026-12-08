@@ -103,12 +103,17 @@ class TestIlEarlyHeadStartScenarios(PeIntegrationTestCase):
 
 
 def _scenario_test(number: int, reason: Optional[str]) -> Callable[[TestIlEarlyHeadStartScenarios], None]:
-    """One scenario's test, a strict xfail where PolicyEngine's answer is known to differ."""
+    """
+    One scenario's test, a strict xfail where PolicyEngine's answer is known to differ.
+
+    Only an assertion failure counts as the known discrepancy, so a cassette miss or a harness error
+    still fails the run.
+    """
 
     def test(self: TestIlEarlyHeadStartScenarios) -> None:
         self.check(number)
 
-    return pytest.mark.xfail(strict=True, reason=reason)(test) if reason else test
+    return pytest.mark.xfail(strict=True, raises=AssertionError, reason=reason)(test) if reason else test
 
 
 for _number in sorted(SCENARIOS):
