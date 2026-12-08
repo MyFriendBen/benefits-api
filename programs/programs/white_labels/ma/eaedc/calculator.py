@@ -16,6 +16,7 @@ class MaEaedc(PolicyEngineSpmCalulator):
         dependency.member.SelfEmploymentIncomeDependency,
         dependency.member.InvestmentIncomeDependency,
         dependency.member.PensionIncomeDependency,
+        dependency.member.VeteransBenefitsDependency,
         dependency.member.SocialSecurityIncomeDependency,
         dependency.member.AgeDependency,
         dependency.member.TaxUnitHeadDependency,

@@ -3,17 +3,17 @@ interactions:
     body: '{"household": {"people": {"1": {"age": {"2026": 35}, "is_pregnant": {"2026":
       false}, "ssi_countable_resources": {"2026": 0}, "is_disabled": {"2026": null},
       "employment_income": {"2026": 18780}, "self_employment_income": {"2026": 0},
-      "rental_income": {"2026": 0}, "taxable_pension_income": {"2026": 0}, "social_security":
-      {"2026": 0}, "unemployment_compensation": {"2026": 0}, "long_term_capital_gains":
-      {"2026": 0}, "taxable_ira_distributions": {"2026": 0}, "ssi": {"2026": null},
-      "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false},
-      "is_tax_unit_dependent": {"2026": false}, "is_tax_unit_head": {"2026": true},
-      "is_tax_unit_spouse": {"2026": false}, "has_esi": {"2026": false}}}, "tax_units":
-      {"main_tax_unit": {"members": ["1"], "aca_ptc": {"2026": null}}}, "families":
-      {"family": {"members": ["1"]}}, "households": {"household": {"members": ["1"],
-      "zip_code": {"2026": "66101"}, "state_code": {"2026": "KS"}, "county_str": {"2026":
-      "WYANDOTTE_COUNTY_KS"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf":
-      {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
+      "rental_income": {"2026": 0}, "taxable_pension_income": {"2026": 0}, "veterans_benefits":
+      {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation": {"2026":
+      0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions": {"2026":
+      0}, "ssi": {"2026": null}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
+      {"2026": false}, "is_tax_unit_dependent": {"2026": false}, "is_tax_unit_head":
+      {"2026": true}, "is_tax_unit_spouse": {"2026": false}, "has_esi": {"2026": false}}},
+      "tax_units": {"main_tax_unit": {"members": ["1"], "aca_ptc": {"2026": null}}},
+      "families": {"family": {"members": ["1"]}}, "households": {"household": {"members":
+      ["1"], "zip_code": {"2026": "66101"}, "state_code": {"2026": "KS"}, "county_str":
+      {"2026": "WYANDOTTE_COUNTY_KS"}}}, "spm_units": {"spm_unit": {"members": ["1"],
+      "tanf": {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
       {"2026": false}}}, "marital_units": {}}, "version": "2.153.8"}'
     headers:
@@ -24,7 +24,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '1260'
+      - '1294'
       Content-Type:
       - application/json
       User-Agent:
@@ -37,38 +37,39 @@ interactions:
         {"2026": 35}, "is_pregnant": {"2026": false}, "ssi_countable_resources": {"2026":
         0}, "is_disabled": {"2026": false}, "employment_income": {"2026": 18780},
         "self_employment_income": {"2026": 0}, "rental_income": {"2026": 0}, "taxable_pension_income":
-        {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation":
-        {"2026": 0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions":
-        {"2026": 0}, "ssi": {"2026": 0.0}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
-        {"2026": false}, "is_tax_unit_dependent": {"2026": false}, "is_tax_unit_head":
-        {"2026": true}, "is_tax_unit_spouse": {"2026": false}, "has_esi": {"2026":
-        false}}}, "tax_units": {"main_tax_unit": {"members": ["1"], "aca_ptc": {"2026":
-        6257.194}}}, "families": {"family": {"members": ["1"]}}, "households": {"household":
-        {"members": ["1"], "zip_code": {"2026": "66101"}, "state_code": {"2026": "KS"},
-        "county_str": {"2026": "WYANDOTTE_COUNTY_KS"}}}, "spm_units": {"spm_unit":
-        {"members": ["1"], "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false},
-        "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap": {"2026": false},
-        "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units": {}}, "policyengine_bundle":
-        {"model_version": "2.153.8", "data_version": null, "dataset": null}}'
+        {"2026": 0}, "veterans_benefits": {"2026": 0}, "social_security": {"2026":
+        0}, "unemployment_compensation": {"2026": 0}, "long_term_capital_gains": {"2026":
+        0}, "taxable_ira_distributions": {"2026": 0}, "ssi": {"2026": 0.0}, "receives_ssi":
+        {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false}, "is_tax_unit_dependent":
+        {"2026": false}, "is_tax_unit_head": {"2026": true}, "is_tax_unit_spouse":
+        {"2026": false}, "has_esi": {"2026": false}}}, "tax_units": {"main_tax_unit":
+        {"members": ["1"], "aca_ptc": {"2026": 6257.194}}}, "families": {"family":
+        {"members": ["1"]}}, "households": {"household": {"members": ["1"], "zip_code":
+        {"2026": "66101"}, "state_code": {"2026": "KS"}, "county_str": {"2026": "WYANDOTTE_COUNTY_KS"}}},
+        "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026": 0.0}, "receives_tanf":
+        {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap":
+        {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units":
+        {}}, "policyengine_bundle": {"model_version": "2.153.8", "data_version": null,
+        "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
       Content-Length:
-      - '1363'
+      - '1397'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Mon, 30 Nov 2026 20:22:33 GMT
+      - Wed, 02 Dec 2026 20:52:36 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-c845ae96518f50f7ba5fe1c4dd09edf2-a675690bf5d69e49-00
+      - 00-f19bf5fd8e80947bf4b67afae712a775-28a1a30bf1fd5c55-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - c845ae96518f50f7ba5fe1c4dd09edf2
+      - f19bf5fd8e80947bf4b67afae712a775;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -76,9 +77,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 61ed8d54-c0b7-4b1a-b5ed-80cc624a5daf
+      - 44d44f43-c75b-49bc-91f6-1c6b2dc93cbf
       x-policyengine-route-channel:
       - frontier
+      x-ratelimit-limit:
+      - '60'
+      x-ratelimit-remaining:
+      - '59'
+      x-ratelimit-reset:
+      - '1796244808'
     status:
       code: 200
       message: OK
