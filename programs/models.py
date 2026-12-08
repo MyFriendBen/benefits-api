@@ -524,6 +524,7 @@ class BaseProgram(models.TextChoices):
     CTC = "ctc", "CTC"
     EARLY_HEAD_START = "early_head_start", "Early Head Start"
     EITC = "eitc", "EITC"
+    ETV = "etv", "ETV"
     HEAD_START = "head_start", "Head Start"
     LIHEAP = "liheap", "LIHEAP"
     LIFELINE = "lifeline", "Lifeline"
