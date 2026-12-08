@@ -6,28 +6,30 @@ interactions:
       false}, "is_pregnant": {"2026": false}, "is_tax_unit_dependent": {"2026": false},
       "care_expenses": {"2026": 0}, "is_incapable_of_self_care": {"2026": null}, "employment_income":
       {"2026": 3600}, "self_employment_income": {"2026": 0}, "rental_income": {"2026":
-      0}, "taxable_pension_income": {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation":
-      {"2026": 0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions":
-      {"2026": 0}, "child_support_received": {"2026": 0}, "alimony_income": {"2026":
-      0}, "miscellaneous_income": {"2026": 0}, "financial_assistance": {"2026": 0},
-      "workers_compensation": {"2026": 0}}, "1502": {"age": {"2026": 6}, "is_full_time_college_student":
-      {"2026": false}, "is_in_secondary_school": {"2026": false}, "ssi": {"2026":
-      null}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible": {"2026":
-      false}, "is_pregnant": {"2026": false}, "is_tax_unit_dependent": {"2026": true},
-      "care_expenses": {"2026": 0}, "is_incapable_of_self_care": {"2026": null}, "employment_income":
-      {"2026": 0}, "self_employment_income": {"2026": 0}, "rental_income": {"2026":
-      0}, "taxable_pension_income": {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation":
-      {"2026": 0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions":
-      {"2026": 0}, "child_support_received": {"2026": 0}, "alimony_income": {"2026":
-      0}, "miscellaneous_income": {"2026": 0}, "financial_assistance": {"2026": 0},
-      "workers_compensation": {"2026": 0}}}, "tax_units": {"main_tax_unit": {"members":
-      ["1501", "1502"]}}, "families": {"family": {"members": ["1501", "1502"]}}, "households":
-      {"household": {"members": ["1501", "1502"], "state_code": {"2026": "MO"}}},
-      "spm_units": {"spm_unit": {"members": ["1501", "1502"], "tanf": {"2026": null},
-      "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false},
-      "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026": false},
-      "spm_unit_cash_assets": {"2026": 0}, "childcare_expenses": {"2026": 1200.0},
-      "mo_tanf": {"2026": null}}}, "marital_units": {}}, "version": "2.116.16"}'
+      0}, "taxable_pension_income": {"2026": 0}, "veterans_benefits": {"2026": 0},
+      "social_security": {"2026": 0}, "unemployment_compensation": {"2026": 0}, "long_term_capital_gains":
+      {"2026": 0}, "taxable_ira_distributions": {"2026": 0}, "child_support_received":
+      {"2026": 0}, "alimony_income": {"2026": 0}, "miscellaneous_income": {"2026":
+      0}, "financial_assistance": {"2026": 0}, "workers_compensation": {"2026": 0}},
+      "1502": {"age": {"2026": 6}, "is_full_time_college_student": {"2026": false},
+      "is_in_secondary_school": {"2026": false}, "ssi": {"2026": null}, "receives_ssi":
+      {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false}, "is_pregnant":
+      {"2026": false}, "is_tax_unit_dependent": {"2026": true}, "care_expenses": {"2026":
+      0}, "is_incapable_of_self_care": {"2026": null}, "employment_income": {"2026":
+      0}, "self_employment_income": {"2026": 0}, "rental_income": {"2026": 0}, "taxable_pension_income":
+      {"2026": 0}, "veterans_benefits": {"2026": 0}, "social_security": {"2026": 0},
+      "unemployment_compensation": {"2026": 0}, "long_term_capital_gains": {"2026":
+      0}, "taxable_ira_distributions": {"2026": 0}, "child_support_received": {"2026":
+      0}, "alimony_income": {"2026": 0}, "miscellaneous_income": {"2026": 0}, "financial_assistance":
+      {"2026": 0}, "workers_compensation": {"2026": 0}}}, "tax_units": {"main_tax_unit":
+      {"members": ["1501", "1502"]}}, "families": {"family": {"members": ["1501",
+      "1502"]}}, "households": {"household": {"members": ["1501", "1502"], "state_code":
+      {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["1501", "1502"], "tanf":
+      {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
+      {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
+      {"2026": false}, "spm_unit_cash_assets": {"2026": 0}, "childcare_expenses":
+      {"2026": 1200.0}, "mo_tanf": {"2026": null}}}, "marital_units": {}}, "version":
+      "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -36,7 +38,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '2330'
+      - '2397'
       Content-Type:
       - application/json
       User-Agent:
@@ -52,49 +54,49 @@ interactions:
         {"2026": false}, "care_expenses": {"2026": 0}, "is_incapable_of_self_care":
         {"2026": false}, "employment_income": {"2026": 3600}, "self_employment_income":
         {"2026": 0}, "rental_income": {"2026": 0}, "taxable_pension_income": {"2026":
-        0}, "social_security": {"2026": 0}, "unemployment_compensation": {"2026":
-        0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions": {"2026":
-        0}, "child_support_received": {"2026": 0}, "alimony_income": {"2026": 0},
-        "miscellaneous_income": {"2026": 0}, "financial_assistance": {"2026": 0},
-        "workers_compensation": {"2026": 0}}, "1502": {"age": {"2026": 6}, "is_full_time_college_student":
+        0}, "veterans_benefits": {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation":
+        {"2026": 0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions":
+        {"2026": 0}, "child_support_received": {"2026": 0}, "alimony_income": {"2026":
+        0}, "miscellaneous_income": {"2026": 0}, "financial_assistance": {"2026":
+        0}, "workers_compensation": {"2026": 0}}, "1502": {"age": {"2026": 6}, "is_full_time_college_student":
         {"2026": false}, "is_in_secondary_school": {"2026": false}, "ssi": {"2026":
         0.0}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible": {"2026":
         false}, "is_pregnant": {"2026": false}, "is_tax_unit_dependent": {"2026":
         true}, "care_expenses": {"2026": 0}, "is_incapable_of_self_care": {"2026":
         false}, "employment_income": {"2026": 0}, "self_employment_income": {"2026":
-        0}, "rental_income": {"2026": 0}, "taxable_pension_income": {"2026": 0}, "social_security":
-        {"2026": 0}, "unemployment_compensation": {"2026": 0}, "long_term_capital_gains":
-        {"2026": 0}, "taxable_ira_distributions": {"2026": 0}, "child_support_received":
-        {"2026": 0}, "alimony_income": {"2026": 0}, "miscellaneous_income": {"2026":
-        0}, "financial_assistance": {"2026": 0}, "workers_compensation": {"2026":
-        0}}}, "tax_units": {"main_tax_unit": {"members": ["1501", "1502"]}}, "families":
-        {"family": {"members": ["1501", "1502"]}}, "households": {"household": {"members":
-        ["1501", "1502"], "state_code": {"2026": "MO"}}}, "spm_units": {"spm_unit":
-        {"members": ["1501", "1502"], "tanf": {"2026": 0.0}, "receives_tanf": {"2026":
-        false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap": {"2026":
-        false}, "takes_up_snap_if_eligible": {"2026": false}, "spm_unit_cash_assets":
-        {"2026": 0}, "childcare_expenses": {"2026": 1200.0}, "mo_tanf": {"2026": 2569.0352}}},
-        "marital_units": {}}, "policyengine_bundle": {"model_version": "2.116.16",
-        "data_version": null, "dataset": null}}'
+        0}, "rental_income": {"2026": 0}, "taxable_pension_income": {"2026": 0}, "veterans_benefits":
+        {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation":
+        {"2026": 0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions":
+        {"2026": 0}, "child_support_received": {"2026": 0}, "alimony_income": {"2026":
+        0}, "miscellaneous_income": {"2026": 0}, "financial_assistance": {"2026":
+        0}, "workers_compensation": {"2026": 0}}}, "tax_units": {"main_tax_unit":
+        {"members": ["1501", "1502"]}}, "families": {"family": {"members": ["1501",
+        "1502"]}}, "households": {"household": {"members": ["1501", "1502"], "state_code":
+        {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["1501", "1502"],
+        "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
+        {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
+        {"2026": false}, "spm_unit_cash_assets": {"2026": 0}, "childcare_expenses":
+        {"2026": 1200.0}, "mo_tanf": {"2026": 2568.0}}}, "marital_units": {}}, "policyengine_bundle":
+        {"model_version": "2.153.8", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      - h3=":443"; ma=2592000
       Content-Length:
-      - '2434'
+      - '2498'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Mon, 23 Nov 2026 17:34:57 GMT
+      - Wed, 02 Dec 2026 21:14:48 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-6ab66381babded769e28fe55593d2f19-3b69ccc38c22c406-00
+      - 00-a8dd6691a07bd2034c60483a4ecd9e70-b8778c906cd44eba-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 6ab66381babded769e28fe55593d2f19
+      - a8dd6691a07bd2034c60483a4ecd9e70
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -102,9 +104,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 451edadb-e5ae-4e99-b59a-a37fa8cd4790
+      - 0df0335c-7dab-4522-b098-4c381d70b135
       x-policyengine-route-channel:
-      - current
+      - frontier
+      x-ratelimit-limit:
+      - '60'
+      x-ratelimit-remaining:
+      - '58'
+      x-ratelimit-reset:
+      - '1796246142'
     status:
       code: 200
       message: OK

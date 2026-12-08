@@ -3,27 +3,29 @@ interactions:
     body: '{"household": {"people": {"91131": {"is_tax_unit_spouse": {"2025": false},
       "is_tax_unit_dependent": {"2025": false}, "employment_income": {"2025": 45000},
       "self_employment_income": {"2025": 0}, "rental_income": {"2025": 0}, "taxable_pension_income":
-      {"2025": 0}, "social_security": {"2025": 0}, "unemployment_compensation": {"2025":
-      0}, "long_term_capital_gains": {"2025": 0}, "taxable_ira_distributions": {"2025":
-      0}, "age": {"2025": 35}, "is_full_time_college_student": {"2025": false}, "real_estate_taxes":
-      {"2025": 0}, "rent": {"2025": 0}}, "91132": {"is_tax_unit_spouse": {"2025":
-      true}, "is_tax_unit_dependent": {"2025": false}, "employment_income": {"2025":
-      0}, "self_employment_income": {"2025": 0}, "rental_income": {"2025": 0}, "taxable_pension_income":
-      {"2025": 0}, "social_security": {"2025": 0}, "unemployment_compensation": {"2025":
-      0}, "long_term_capital_gains": {"2025": 0}, "taxable_ira_distributions": {"2025":
+      {"2025": 0}, "veterans_benefits": {"2025": 0}, "social_security": {"2025": 0},
+      "unemployment_compensation": {"2025": 0}, "long_term_capital_gains": {"2025":
+      0}, "taxable_ira_distributions": {"2025": 0}, "age": {"2025": 35}, "is_full_time_college_student":
+      {"2025": false}, "real_estate_taxes": {"2025": 0}, "rent": {"2025": 0}}, "91132":
+      {"is_tax_unit_spouse": {"2025": true}, "is_tax_unit_dependent": {"2025": false},
+      "employment_income": {"2025": 0}, "self_employment_income": {"2025": 0}, "rental_income":
+      {"2025": 0}, "taxable_pension_income": {"2025": 0}, "veterans_benefits": {"2025":
+      0}, "social_security": {"2025": 0}, "unemployment_compensation": {"2025": 0},
+      "long_term_capital_gains": {"2025": 0}, "taxable_ira_distributions": {"2025":
       0}, "age": {"2025": 35}, "is_full_time_college_student": {"2025": false}, "real_estate_taxes":
       {"2025": 0}, "rent": {"2025": 0}}, "91133": {"is_tax_unit_spouse": {"2025":
       false}, "is_tax_unit_dependent": {"2025": true}, "employment_income": {"2025":
       0}, "self_employment_income": {"2025": 0}, "rental_income": {"2025": 0}, "taxable_pension_income":
-      {"2025": 0}, "social_security": {"2025": 0}, "unemployment_compensation": {"2025":
-      0}, "long_term_capital_gains": {"2025": 0}, "taxable_ira_distributions": {"2025":
-      0}, "age": {"2025": 10}, "is_full_time_college_student": {"2025": false}, "real_estate_taxes":
-      {"2025": 0}, "rent": {"2025": 0}}}, "tax_units": {"main_tax_unit": {"members":
-      ["91131", "91132", "91133"], "mo_wftc": {"2025": null}}}, "families": {"family":
-      {"members": ["91131", "91132", "91133"]}}, "households": {"household": {"members":
-      ["91131", "91132", "91133"], "state_code": {"2025": "MO"}}}, "spm_units": {"spm_unit":
-      {"members": ["91131", "91132", "91133"]}}, "marital_units": {"91131-91132":
-      {"members": ["91131", "91132"]}}}, "version": "2.9.0"}'
+      {"2025": 0}, "veterans_benefits": {"2025": 0}, "social_security": {"2025": 0},
+      "unemployment_compensation": {"2025": 0}, "long_term_capital_gains": {"2025":
+      0}, "taxable_ira_distributions": {"2025": 0}, "age": {"2025": 10}, "is_full_time_college_student":
+      {"2025": false}, "real_estate_taxes": {"2025": 0}, "rent": {"2025": 0}}}, "tax_units":
+      {"main_tax_unit": {"members": ["91131", "91132", "91133"], "mo_wftc": {"2025":
+      null}}}, "families": {"family": {"members": ["91131", "91132", "91133"]}}, "households":
+      {"household": {"members": ["91131", "91132", "91133"], "state_code": {"2025":
+      "MO"}}}, "spm_units": {"spm_unit": {"members": ["91131", "91132", "91133"]}},
+      "marital_units": {"91131-91132": {"members": ["91131", "91132"]}}}, "version":
+      "2.153.8"}'
     headers:
       Accept:
       - '*/*'
@@ -32,11 +34,11 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '1998'
+      - '2102'
       Content-Type:
       - application/json
       User-Agent:
-      - python-requests/2.32.4
+      - python-requests/2.33.0
     method: POST
     uri: https://household.api.policyengine.org/us/calculate
   response:
@@ -44,48 +46,50 @@ interactions:
       string: '{"status": "ok", "message": null, "result": {"people": {"91131": {"is_tax_unit_spouse":
         {"2025": false}, "is_tax_unit_dependent": {"2025": false}, "employment_income":
         {"2025": 45000}, "self_employment_income": {"2025": 0}, "rental_income": {"2025":
-        0}, "taxable_pension_income": {"2025": 0}, "social_security": {"2025": 0},
-        "unemployment_compensation": {"2025": 0}, "long_term_capital_gains": {"2025":
-        0}, "taxable_ira_distributions": {"2025": 0}, "age": {"2025": 35}, "is_full_time_college_student":
-        {"2025": false}, "real_estate_taxes": {"2025": 0}, "rent": {"2025": 0}}, "91132":
-        {"is_tax_unit_spouse": {"2025": true}, "is_tax_unit_dependent": {"2025": false},
-        "employment_income": {"2025": 0}, "self_employment_income": {"2025": 0}, "rental_income":
-        {"2025": 0}, "taxable_pension_income": {"2025": 0}, "social_security": {"2025":
-        0}, "unemployment_compensation": {"2025": 0}, "long_term_capital_gains": {"2025":
-        0}, "taxable_ira_distributions": {"2025": 0}, "age": {"2025": 35}, "is_full_time_college_student":
-        {"2025": false}, "real_estate_taxes": {"2025": 0}, "rent": {"2025": 0}}, "91133":
-        {"is_tax_unit_spouse": {"2025": false}, "is_tax_unit_dependent": {"2025":
-        true}, "employment_income": {"2025": 0}, "self_employment_income": {"2025":
-        0}, "rental_income": {"2025": 0}, "taxable_pension_income": {"2025": 0}, "social_security":
-        {"2025": 0}, "unemployment_compensation": {"2025": 0}, "long_term_capital_gains":
-        {"2025": 0}, "taxable_ira_distributions": {"2025": 0}, "age": {"2025": 10},
-        "is_full_time_college_student": {"2025": false}, "real_estate_taxes": {"2025":
-        0}, "rent": {"2025": 0}}}, "tax_units": {"main_tax_unit": {"members": ["91131",
-        "91132", "91133"], "mo_wftc": {"2025": 401.22125}}}, "families": {"family":
-        {"members": ["91131", "91132", "91133"]}}, "households": {"household": {"members":
-        ["91131", "91132", "91133"], "state_code": {"2025": "MO"}}}, "spm_units":
-        {"spm_unit": {"members": ["91131", "91132", "91133"]}}, "marital_units": {"91131-91132":
-        {"members": ["91131", "91132"]}}}, "policyengine_bundle": {"model_version":
-        "2.9.0", "data_version": null, "dataset": null}}'
+        0}, "taxable_pension_income": {"2025": 0}, "veterans_benefits": {"2025": 0},
+        "social_security": {"2025": 0}, "unemployment_compensation": {"2025": 0},
+        "long_term_capital_gains": {"2025": 0}, "taxable_ira_distributions": {"2025":
+        0}, "age": {"2025": 35}, "is_full_time_college_student": {"2025": false},
+        "real_estate_taxes": {"2025": 0}, "rent": {"2025": 0}}, "91132": {"is_tax_unit_spouse":
+        {"2025": true}, "is_tax_unit_dependent": {"2025": false}, "employment_income":
+        {"2025": 0}, "self_employment_income": {"2025": 0}, "rental_income": {"2025":
+        0}, "taxable_pension_income": {"2025": 0}, "veterans_benefits": {"2025": 0},
+        "social_security": {"2025": 0}, "unemployment_compensation": {"2025": 0},
+        "long_term_capital_gains": {"2025": 0}, "taxable_ira_distributions": {"2025":
+        0}, "age": {"2025": 35}, "is_full_time_college_student": {"2025": false},
+        "real_estate_taxes": {"2025": 0}, "rent": {"2025": 0}}, "91133": {"is_tax_unit_spouse":
+        {"2025": false}, "is_tax_unit_dependent": {"2025": true}, "employment_income":
+        {"2025": 0}, "self_employment_income": {"2025": 0}, "rental_income": {"2025":
+        0}, "taxable_pension_income": {"2025": 0}, "veterans_benefits": {"2025": 0},
+        "social_security": {"2025": 0}, "unemployment_compensation": {"2025": 0},
+        "long_term_capital_gains": {"2025": 0}, "taxable_ira_distributions": {"2025":
+        0}, "age": {"2025": 10}, "is_full_time_college_student": {"2025": false},
+        "real_estate_taxes": {"2025": 0}, "rent": {"2025": 0}}}, "tax_units": {"main_tax_unit":
+        {"members": ["91131", "91132", "91133"], "mo_wftc": {"2025": 401.22125}}},
+        "families": {"family": {"members": ["91131", "91132", "91133"]}}, "households":
+        {"household": {"members": ["91131", "91132", "91133"], "state_code": {"2025":
+        "MO"}}}, "spm_units": {"spm_unit": {"members": ["91131", "91132", "91133"]}},
+        "marital_units": {"91131-91132": {"members": ["91131", "91132"]}}}, "policyengine_bundle":
+        {"model_version": "2.153.8", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
       Content-Length:
-      - '2103'
+      - '2207'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Mon, 05 Oct 2026 20:02:18 GMT
+      - Wed, 02 Dec 2026 21:05:29 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-0bbce20000f9339da8881bd6692a00aa-f8b268ff2b7e0bd6-00
+      - 00-040ee5b9e1851bb802365d44707dc0f0-abffa7b629b08374-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 0bbce20000f9339da8881bd6692a00aa
+      - 040ee5b9e1851bb802365d44707dc0f0;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -93,9 +97,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 47f2f616-7112-48fe-b6e5-631202907c42
+      - 829d0235-e9f9-4802-9d1e-4fc24bd29e48
       x-policyengine-route-channel:
-      - current
+      - frontier
+      x-ratelimit-limit:
+      - '60'
+      x-ratelimit-remaining:
+      - '58'
+      x-ratelimit-reset:
+      - '1796245532'
     status:
       code: 200
       message: OK

@@ -855,20 +855,13 @@ class TaxableAlimonyIncomeDependency(IncomeDependency):
 
 
 class PensionIncomeDependency(IncomeDependency):
-    field = "taxable_pension_income"
-    income_types = ["pension", "veteran"]
-
-
-class PensionIncomeWithoutVeteranDependency(IncomeDependency):
     """
-    Pension income with the ``veteran`` income stream held back, for calculators that
-    also send ``VeteransBenefitsDependency``.
+    The ``pension`` income stream as PolicyEngine's ``taxable_pension_income``.
 
-    ``PensionIncomeDependency`` folds ``veteran`` into ``taxable_pension_income``. A
-    calculator that reads PolicyEngine's ``veterans_benefits`` variable needs the
-    veteran stream to arrive there instead; sending it in both places would double-count
-    it. Pairing this class with ``VeteransBenefitsDependency`` routes each stream to
-    exactly one PolicyEngine field.
+    The ``veteran`` stream is deliberately not part of this: veterans' benefits are not
+    taxable, and PolicyEngine has its own ``veterans_benefits`` variable, sent by
+    ``VeteransBenefitsDependency``. Any calculator that sends this class and should count
+    veteran income must also send that one.
     """
 
     field = "taxable_pension_income"
@@ -883,7 +876,8 @@ class VeteransBenefitsDependency(IncomeDependency):
     ``veterans_benefits`` specifically. Income routed through
     ``taxable_pension_income`` reaches those formulas by a different path
     (``adjusted_gross_income``) that the exclusion cannot see, so the exclusion never
-    fires. Use with ``PensionIncomeWithoutVeteranDependency`` to avoid double-counting.
+    fires. ``PensionIncomeDependency`` does not send the ``veteran`` stream, so the two
+    never double-count it.
     """
 
     field = "veterans_benefits"
