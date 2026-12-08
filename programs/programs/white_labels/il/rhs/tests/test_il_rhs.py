@@ -23,7 +23,7 @@ from screener.models import Screen
 from screener.serializers import _write_current_benefits
 from screener.tests.helpers import seed_program
 
-ADAMS = ("62301", "Adams")
+CHAMPAIGN = ("61820", "Champaign")
 # The screener asks the full-time question only once "student" is ticked, and clears it when
 # "student" is unticked, so a full-time student always carries both flags.
 STUDENT = {"student": True, "student_full_time": True}
@@ -33,13 +33,13 @@ class IlRhsTestCase(CustomCalculatorTestCase):
     calculator_class = IlRhs
     white_label_code = "il"
     state_code = "IL"
-    default_zipcode, default_county = ADAMS
+    default_zipcode, default_county = CHAMPAIGN
     # The calculator never reads `self.program`.
     needs_program_row = False
     # The calculator reads age only through `calc_age()`.
     stores_age = False
 
-    def household(self, *members: tuple, location: tuple[str, str] = ADAMS) -> Screen:
+    def household(self, *members: tuple, location: tuple[str, str] = CHAMPAIGN) -> Screen:
         """A household of `(relationship, age, yearly_wages, flags)` members."""
         zipcode, county = location
         screen = self.make_screen(household_size=len(members), zipcode=zipcode, county=county)
@@ -48,7 +48,7 @@ class IlRhsTestCase(CustomCalculatorTestCase):
 
         return screen
 
-    def single(self, wages: int, location: tuple[str, str] = ADAMS) -> Screen:
+    def single(self, wages: int, location: tuple[str, str] = CHAMPAIGN) -> Screen:
         return self.household(("headOfHousehold", 40, wages), location=location)
 
     def family(self, head: tuple[int, int], spouse_age: int, *child_ages: int) -> Screen:
@@ -73,8 +73,8 @@ class TestStructure(IlRhsTestCase):
     def test_paid_for_the_household(self) -> None:
         self.assertEqual(IlRhs.payment_unit, PaymentUnit.HOUSEHOLD)
 
-    def test_59_served_counties_with_both_tables(self) -> None:
-        self.assertEqual(len(INCOME_LIMITS_30_PERCENT), 59)
+    def test_21_served_counties_with_both_tables(self) -> None:
+        self.assertEqual(len(INCOME_LIMITS_30_PERCENT), 21)
         self.assertEqual(set(INCOME_LIMITS_30_PERCENT), set(MAXIMUM_RENTS))
         self.assertTrue(all(len(limits) == 8 for limits in INCOME_LIMITS_30_PERCENT.values()))
         self.assertTrue(all(len(rents) == 5 for rents in MAXIMUM_RENTS.values()))
@@ -96,20 +96,20 @@ class TestStructure(IlRhsTestCase):
 
 class TestSpecScenarios(IlRhsTestCase):
     def test_scenario_01_single_adult_below_the_limit(self) -> None:
-        self.assert_monthly(self.calculate(self.single(9_000)), 1_025 - 117)
+        self.assert_monthly(self.calculate(self.single(9_000)), 1_248 - 117)
 
     def test_scenario_02_single_adult_at_the_limit(self) -> None:
-        self.assert_monthly(self.calculate(self.single(19_140)), 1_025 - 350)
+        self.assert_monthly(self.calculate(self.single(23_310)), 1_248 - 467)
 
     def test_scenario_03_single_adult_one_dollar_over(self) -> None:
-        self.assert_ineligible(self.calculate(self.single(19_141)))
+        self.assert_ineligible(self.calculate(self.single(23_311)))
 
     def test_scenario_04_four_people_at_their_limit(self) -> None:
-        screen = self.household(("headOfHousehold", 35, 27_330), ("spouse", 33, 0), ("child", 10, 0), ("child", 6, 0))
-        self.assert_monthly(self.calculate(screen), 1_277 - 625)
+        screen = self.household(("headOfHousehold", 35, 33_270), ("spouse", 33, 0), ("child", 10, 0), ("child", 6, 0))
+        self.assert_monthly(self.calculate(screen), 1_498 - 750)
 
     def test_scenario_05_four_people_one_dollar_over(self) -> None:
-        screen = self.household(("headOfHousehold", 35, 27_331), ("spouse", 33, 0), ("child", 10, 0), ("child", 6, 0))
+        screen = self.household(("headOfHousehold", 35, 33_271), ("spouse", 33, 0), ("child", 10, 0), ("child", 6, 0))
         self.assert_ineligible(self.calculate(screen))
 
     def test_scenario_06_housing_choice_voucher(self) -> None:
@@ -127,43 +127,46 @@ class TestSpecScenarios(IlRhsTestCase):
         self.assert_monthly(self.calculate(self.single(9_000, location=("60004", "Cook"))), 1_897 - 117)
 
     def test_scenario_09_six_people_three_bedrooms(self) -> None:
-        self.assert_monthly(self.calculate(self.family((38, 25_000), 36, 14, 12, 9, 6)), 1_592 - 667)
+        self.assert_monthly(self.calculate(self.family((38, 25_000), 36, 14, 12, 9, 6)), 1_730 - 667)
 
     def test_scenario_10_seven_people_four_bedrooms(self) -> None:
-        self.assert_monthly(self.calculate(self.family((40, 20_000), 38, 15, 13, 11, 8, 5)), 1_800 - 567)
+        self.assert_monthly(self.calculate(self.family((40, 20_000), 38, 15, 13, 11, 8, 5)), 1_930 - 567)
 
     def test_scenario_11_eleven_people_above_the_published_tables(self) -> None:
-        self.assert_monthly(self.calculate(self.family((45, 36_000), 43, 17, 16, 15, 14, 12, 11, 9, 7, 5)), 2_070 - 875)
+        self.assert_monthly(self.calculate(self.family((45, 36_000), 43, 17, 16, 15, 14, 12, 11, 9, 7, 5)), 2_130 - 875)
 
     def test_scenario_12_no_income(self) -> None:
-        self.assert_monthly(self.calculate(self.single(0)), 1_025)
+        self.assert_monthly(self.calculate(self.single(0)), 1_248)
 
     def test_scenario_13_lowest_paid_band(self) -> None:
-        self.assert_monthly(self.calculate(self.single(3_000)), 1_025 - 29)
+        self.assert_monthly(self.calculate(self.single(3_000)), 1_248 - 29)
 
     def test_scenario_14_ten_thousand_band(self) -> None:
-        self.assert_monthly(self.calculate(self.single(12_000)), 1_025 - 233)
+        self.assert_monthly(self.calculate(self.single(12_000)), 1_248 - 233)
 
     def test_scenario_15_aurora_passes_on_its_county(self) -> None:
         self.assert_monthly(self.calculate(self.single(9_000, location=("60505", "Kane"))), 1_897 - 117)
 
     def test_scenario_16_minor_earnings_not_counted(self) -> None:
-        screen = self.household(("headOfHousehold", 45, 20_000), ("child", 16, 5_000))
-        self.assert_monthly(self.calculate(screen), 1_025 - 467)
+        screen = self.household(("headOfHousehold", 45, 22_000), ("child", 16, 5_000))
+        self.assert_monthly(self.calculate(screen), 1_248 - 467)
 
     def test_scenario_17_student_over_18_counts_480(self) -> None:
-        screen = self.household(("headOfHousehold", 45, 18_000), ("child", 19, 5_000, STUDENT))
-        self.assert_monthly(self.calculate(screen), 1_025 - 350)
+        screen = self.household(("headOfHousehold", 45, 22_000), ("child", 19, 5_000, STUDENT))
+        self.assert_monthly(self.calculate(screen), 1_248 - 467)
 
     def test_scenario_18_member_aged_18_adds_no_income(self) -> None:
-        screen = self.household(("headOfHousehold", 45, 18_000), ("child", 18, 5_000))
-        self.assert_monthly(self.calculate(screen), 1_025 - 350)
+        screen = self.household(("headOfHousehold", 45, 22_000), ("child", 18, 5_000))
+        self.assert_monthly(self.calculate(screen), 1_248 - 467)
 
     def test_scenario_19_nine_people_under_their_own_limit(self) -> None:
-        self.assert_monthly(self.calculate(self.family((45, 38_000), 43, 17, 15, 13, 11, 9, 7, 5)), 2_070 - 875)
+        self.assert_monthly(self.calculate(self.family((45, 46_000), 43, 17, 15, 13, 11, 9, 7, 5)), 2_130 - 875)
 
     def test_scenario_20_nine_people_over_their_own_limit(self) -> None:
-        self.assert_ineligible(self.calculate(self.family((45, 38_500), 43, 17, 15, 13, 11, 9, 7, 5)))
+        self.assert_ineligible(self.calculate(self.family((45, 47_000), 43, 17, 15, 13, 11, 9, 7, 5)))
+
+    def test_scenario_21_county_whose_agency_withdrew(self) -> None:
+        self.assert_ineligible(self.calculate(self.single(9_000, location=("62301", "Adams"))))
 
 
 class TestCountableIncome(IlRhsTestCase):
@@ -212,12 +215,12 @@ class TestIncomeLimit(IlRhsTestCase):
         return self.make_calculator(screen).income_limit()
 
     def test_published_sizes_read_the_table(self) -> None:
-        self.assertEqual(self.limit(1), Decimal(19_140))
-        self.assertEqual(self.limit(8), Decimal(36_090))
+        self.assertEqual(self.limit(1), Decimal(23_310))
+        self.assertEqual(self.limit(8), Decimal(43_920))
 
     def test_larger_households_extend_the_four_person_limit(self) -> None:
-        self.assertEqual(self.limit(9), Decimal("38262.00"))
-        self.assertEqual(self.limit(11), Decimal("42634.80"))
+        self.assertEqual(self.limit(9), Decimal("46578.00"))
+        self.assertEqual(self.limit(11), Decimal("51901.20"))
 
 
 class TestValue(IlRhsTestCase):
