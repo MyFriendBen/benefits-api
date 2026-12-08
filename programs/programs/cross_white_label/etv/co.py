@@ -11,8 +11,7 @@ class CoEtv(Etv):
     college or job training for Colorado youth who were in foster care.
 
     Everything is inherited from ``Etv`` except Colorado's ages: a youth must be at least 17
-    (``age_floor``, the only state in the set above the federal 14) and younger than 26
-    (``etv_age_limit``). A member is eligible when they ticked "Ever in foster care", are 17 to 25
+    (``age_floor``) and younger than 26 (``etv_age_limit``), per the spec. A member is eligible when they ticked "Ever in foster care", are 17 to 25
     and are a student. The value is $5,000 per eligible member, the yearly maximum and not a
     guaranteed award.
 

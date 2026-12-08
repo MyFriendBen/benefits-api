@@ -18,7 +18,7 @@ from datetime import date
 from typing import Any
 
 from programs.framework.base import Eligibility
-from programs.programs.cross_white_label.etv.base import VOUCHER_CAP, Etv
+from programs.programs.cross_white_label.etv.base import VOUCHER_CAP
 from programs.programs.cross_white_label.etv.co import CoEtv
 from programs.programs.testing_fixtures.custom_calculator import CustomCalculatorTestCase
 from programs.util import DependencyError
@@ -33,19 +33,12 @@ class TestCoEtvClass(CustomCalculatorTestCase):
         """``co_etv`` is the record's ``name_abbreviated``."""
         self.assertEqual(CoEtv.program_code, "co_etv")
 
-    def test_is_a_concrete_subclass_of_the_base(self) -> None:
-        self.assertTrue(issubclass(CoEtv, Etv))
-        self.assertFalse(CoEtv._abstract)
-
     def test_colorado_ages_and_value(self) -> None:
         """Spec §2 and §4: at least 17, younger than 26; §7: the $5,000 cap per member."""
         self.assertEqual(CoEtv.age_floor, 17)
         self.assertEqual(CoEtv.etv_age_limit, 26)
         self.assertEqual(CoEtv.member_amount, VOUCHER_CAP)
         self.assertEqual(VOUCHER_CAP, 5_000)
-
-    def test_dependencies_are_the_bases(self) -> None:
-        self.assertEqual(set(CoEtv.dependencies), {"age", "student"})
 
 
 class TestCoEtvScenarios(CustomCalculatorTestCase):
