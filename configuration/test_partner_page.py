@@ -26,12 +26,6 @@ NOT_ON_PARTNER_LAYOUT = {"_default", "cesn"}
 # only referrers that differ from the default, so these are the codes they can legitimately name.
 BRANDING_KEYS = ("theme", "logoSource", "logoAlt", "logoClass")
 
-# Light-header partners whose co-branded logo is still hardcoded in a custom header component.
-# Their migration registers the image in the screener and sets logoSource; until then the shared
-# layout would show the default MyFriendBen logo, whose white wordmark vanishes on a white header.
-# Remove each entry as its logoSource lands.
-LIGHT_HEADER_LOGO_PENDING = {("co", "211co"), ("nc", "211nc")}
-
 # The uiOptions flags that give a referrer a white header today: "white_header" on the standard
 # header, and the flags that pick a custom white header component (BrandedHeader in the screener's
 # src/Components/Referrer/Referrer.tsx). headerStyle has to agree with them until both are retired.
@@ -864,19 +858,12 @@ class TestPartnerPageConfiguration(SimpleTestCase):
                     continue
 
                 with self.subTest(white_label=code, referrer=referrer):
-                    has_logo = referrer in referrer_data.get("logoSource", {})
-                    if (code, referrer) in LIGHT_HEADER_LOGO_PENDING:
-                        self.assertFalse(
-                            has_logo,
-                            f'"{referrer}" in white label "{code}" now has a logoSource; remove it from '
-                            "LIGHT_HEADER_LOGO_PENDING.",
-                        )
-                    else:
-                        self.assertTrue(
-                            has_logo,
-                            f'"{referrer}" in white label "{code}" has a light header but no logoSource, so it '
-                            "would show the default logo, whose white wordmark is invisible on a white header.",
-                        )
+                    self.assertIn(
+                        referrer,
+                        referrer_data.get("logoSource", {}),
+                        f'"{referrer}" in white label "{code}" has a light header but no logoSource, so it '
+                        "would show the default logo, whose white wordmark is invisible on a white header.",
+                    )
 
     def test_header_style_matches_todays_header(self) -> None:
         """
