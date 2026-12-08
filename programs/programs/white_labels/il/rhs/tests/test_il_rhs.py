@@ -242,7 +242,7 @@ class TestValue(IlRhsTestCase):
             (Decimal(40_000), 700),
         )
         for income, contribution in cases:
-            with self.subTest(income=income):
+            with self.subTest(income=str(income)):
                 self.assertEqual(IlRhs.tenant_contribution(income, 1), contribution)
 
     def test_value_is_positive_for_every_county_size_and_band(self) -> None:
@@ -251,6 +251,6 @@ class TestValue(IlRhsTestCase):
         for county, rents in MAXIMUM_RENTS.items():
             for bedrooms in range(1, 6):
                 for income in band_incomes:
-                    with self.subTest(county=county, bedrooms=bedrooms, income=income):
+                    with self.subTest(county=county, bedrooms=bedrooms, income=str(income)):
                         contribution = IlRhs.tenant_contribution(income, bedrooms)
                         self.assertGreater(rents[bedrooms - 1] - contribution, 0)
