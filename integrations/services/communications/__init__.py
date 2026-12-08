@@ -1,3 +1,3 @@
-from .message import MessageUser
+from .message import MessageUser, UntextableNumber
 
-__all__ = ["MessageUser"]
+__all__ = ["MessageUser", "UntextableNumber"]

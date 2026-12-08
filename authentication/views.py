@@ -1,10 +1,11 @@
 from collections.abc import Mapping
+import logging
 from typing import Any, Optional
 
 from sentry_sdk import capture_exception
 from authentication.models import User
 from integrations.services.cms_integration import get_cms_integration
-from integrations.services.communications import MessageUser
+from integrations.services.communications import MessageUser, UntextableNumber
 from integrations.services.communications.benji_sms_hash import InvalidPhoneNumber
 from screener.models import Screen
 from screener.throttles import SignUpRateThrottle, save_results_phone
@@ -13,6 +14,8 @@ from rest_framework.generics import get_object_or_404
 from rest_framework.request import Request
 from rest_framework.response import Response
 from authentication.serializers import UserSerializer, UserOffersSerializer
+
+logger = logging.getLogger(__name__)
 
 
 class UserViewSet(mixins.UpdateModelMixin, viewsets.GenericViewSet):
@@ -83,6 +86,10 @@ class UserViewSet(mixins.UpdateModelMixin, viewsets.GenericViewSet):
                             text_sent = message.send_text(str(screen.user.cell))
                             if text_sent:
                                 message.log("textScreen")
+                    except UntextableNumber as e:
+                        # A landline or a number that replied STOP: nothing for us to fix,
+                        # so logged by Twilio code rather than sent to Sentry.
+                        logger.info("Sign-up: %s", e)
                     except Exception as e:
                         capture_exception(e, level="error")
                     finally:
