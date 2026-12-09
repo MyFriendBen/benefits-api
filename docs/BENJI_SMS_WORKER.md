@@ -271,12 +271,17 @@ whatever it ended in, except `in_progress` (another run holds the text), and so 
 turn's dead letter. Redaction keeps the envelope: a later run still reads `From`, and the
 blank body is never answered. With a reply stored, the rerun replays the exchange and does
 not use the body; with none (the first run ended before ai-service), it stops
-(`outcome=no_text`). The job is not behind the kill switch or the flag. A Twilio 429, 5xx,
-unreadable answer or network failure is retried; a message already gone (404) counts as
-done. A dead letter from it means the body may still be at Twilio: blank it from the
-console or the API. A redaction that cannot be queued is logged at ERROR and does not fail
-the turn. Keyword texts the webhook answers itself (STOP, HELP, START) are not redacted by
-this.
+(`outcome=no_text`). The job is not behind the kill switch or the flag. It runs 30 seconds
+after it is queued (`REDACTION_DELAY_SECONDS`): on staging Twilio answered 404 to a
+redaction two seconds after the text came in, and blanked the same message minutes later.
+A Twilio 429, 5xx, unreadable answer or network failure is retried; so is a 404, once, 45
+seconds later (`REDACTION_NOT_FOUND_RETRY_SECONDS`), logged as `Benji SMS redaction: Twilio
+answered 404 on attempt <n>` at WARNING. The job has one retry in all, so a 404 that
+follows a retried 5xx, or a second 404, is dead-lettered (`InboundNotFoundAtTwilio`) rather
+than taken as done. A dead letter from it means the body may still be at Twilio: blank it
+from the console or the API. A redaction that cannot be queued is logged at ERROR and does
+not fail the turn. Keyword texts the webhook answers itself (STOP, HELP, START) are not
+redacted by this.
 
 The disclosure is a fixed string with an in-code English default
 (`benji_sms_replies.py`), provisional until MFB-2444 adds the reviewed copy in every
