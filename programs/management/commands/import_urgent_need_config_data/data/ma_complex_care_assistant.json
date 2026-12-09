@@ -1,0 +1,30 @@
+{
+  "white_label": {
+    "code": "ma"
+  },
+  "need": {
+    "external_name": "ma_complex_care_assistant",
+    "category_type": {
+      "external_name": "free_low_cost_health_care"
+    },
+    "type_short": [
+      "free low cost medical care",
+      "disability resources"
+    ],
+    "phone_number": "+18008636068",
+    "translations": {
+      "name": "Complex Care Assistant (CCA) Services",
+      "description": "CCA services are paid in-home help for MassHealth Standard and CommonHealth members with complex medical needs. A CCA works for a nursing agency, and a parent, spouse or legal guardian can be hired for the role. You may qualify if you need more than two hours of nursing care in a row each day. Ask Community Case Management (CCM) for an assessment.",
+      "link": "https://www.mass.gov/info-details/complex-care-assistant-services",
+      "warning": "",
+      "website_description": "Paid in-home help for MassHealth members with complex medical needs, including from a family caregiver",
+      "notification_message": ""
+    },
+    "functions": [],
+    "counties": [],
+    "required_expense_types": [],
+    "active": true,
+    "low_confidence": false,
+    "show_on_current_benefits": true
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "white_label": {
+    "code": "il"
+  },
+  "need": {
+    "external_name": "il_project_hood",
+    "category_type": {
+      "external_name": "reentry_resources"
+    },
+    "type_short": [
+      "reentry resources"
+    ],
+    "phone_number": "+17739238270",
+    "translations": {
+      "name": "Project H.O.O.D.",
+      "description": "Woodlawn nonprofit whose reentry services include help getting IDs and driver's licenses, construction trades training, CDL classes, and job placement for people returning from incarceration.",
+      "link": "https://www.projecthood.org/",
+      "warning": "",
+      "website_description": "Get reentry support, trades training, and job placement on the South Side",
+      "notification_message": ""
+    },
+    "functions": [],
+    "counties": [
+      "Cook"
+    ],
+    "required_expense_types": [],
+    "active": true,
+    "low_confidence": false,
+    "show_on_current_benefits": true
+  }
+}

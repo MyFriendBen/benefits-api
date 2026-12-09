@@ -1,0 +1,28 @@
+{
+  "white_label": {
+    "code": "il"
+  },
+  "need": {
+    "external_name": "il_resources_for_returning_citizens",
+    "category_type": {
+      "external_name": "reentry_resources"
+    },
+    "type_short": [
+      "reentry resources"
+    ],
+    "translations": {
+      "name": "Resources for Returning Citizens (Illinois State Appellate Defender)",
+      "description": "State directory of reentry programs across Illinois, organized by region, covering housing, jobs, record clearing, health care, and more for people coming home from jail or prison.",
+      "link": "https://osad.illinois.gov/expungement/resources-for-returning-citizens.html",
+      "warning": "",
+      "website_description": "Find reentry programs for housing, jobs, and more anywhere in Illinois",
+      "notification_message": ""
+    },
+    "functions": [],
+    "counties": [],
+    "required_expense_types": [],
+    "active": true,
+    "low_confidence": false,
+    "show_on_current_benefits": true
+  }
+}

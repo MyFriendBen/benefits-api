@@ -1,0 +1,31 @@
+{
+  "white_label": {
+    "code": "il"
+  },
+  "need": {
+    "external_name": "il_michael_barlow_center",
+    "category_type": {
+      "external_name": "reentry_resources"
+    },
+    "type_short": [
+      "reentry resources"
+    ],
+    "phone_number": "+13128947975",
+    "translations": {
+      "name": "Michael Barlow Center (St. Leonard's Ministries)",
+      "description": "Free education, job training, and job placement for formerly incarcerated men and women. Start by attending orientation, held Wednesdays at 2:30pm.",
+      "link": "https://slministries.org/employment-education/michael-barlow-center/",
+      "warning": "",
+      "website_description": "Get free job training, education, and placement after incarceration",
+      "notification_message": ""
+    },
+    "functions": [],
+    "counties": [
+      "Cook"
+    ],
+    "required_expense_types": [],
+    "active": true,
+    "low_confidence": false,
+    "show_on_current_benefits": true
+  }
+}
