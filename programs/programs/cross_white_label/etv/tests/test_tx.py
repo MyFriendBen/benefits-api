@@ -11,9 +11,9 @@ own values.
 The value is the annual $5,000 maximum, not an award. The spec's "Known scenario gaps" (how and
 when foster care ended, the juvenile-justice route, the 6-semester-hour minimum, diploma, direct
 deposit, satisfactory progress, the five-year limit) are not evaluated by the calculator, so they
-have no test; scenario 1 asserts the approximations that follow from them. Citizenship is
-enforced by the program record's ``legal_status_required`` and is covered by the record check,
-not here.
+have no test; scenario 1 shows the end-to-end happy path, which approximates all of them.
+Citizenship is enforced by the program record's ``legal_status_required`` (program-ops
+``tx_etv_program_record.json``), not by the calculator, so it has no test here.
 """
 
 from datetime import date
@@ -194,7 +194,9 @@ class TestTxEtvBoundariesAndMissingAnswers(CustomCalculatorTestCase):
         screen = self.make_screen(1)
         self.add_member(screen, "headOfHousehold", age=19, student=True, was_in_foster_care=None)
 
-        self.assertFalse(self.calculate(screen, missing=screen.missing_fields()).eligible)
+        missing = screen.missing_fields()
+        self.assertNotIn("was_in_foster_care", missing)
+        self.assertFalse(self.calculate(screen, missing=missing).eligible)
 
     def test_blank_student_answer_drops_the_program(self) -> None:
         screen = self.make_screen(1)

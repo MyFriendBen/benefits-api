@@ -20,9 +20,10 @@ class TxEtv(Etv):
 
     - how and when the youth's foster care ended (in DFPS conservatorship at 16 or older, extended
       foster care, left at 18 or older or emancipated, adopted or in Permanency Care Assistance
-      after 16), and the juvenile-justice Title IV-E route. The first widens the result and the
-      description says so; the second narrows it, so a youth who qualifies only through it and did
-      not tick foster care is screened out
+      after 16), and the juvenile-justice Title IV-E route. The first widens the result; the
+      program record's description in program-ops (``tx_etv_program_record.json``) tells the user
+      how care must have ended. The second narrows it, so a youth who qualifies only through it
+      and did not tick foster care is screened out
     - the 6-semester-hour minimum (3 for summer or dual-credit students), which the screener cannot
       see: it records only that someone is a student
     - a high school diploma or equivalent, and a direct-deposit account
