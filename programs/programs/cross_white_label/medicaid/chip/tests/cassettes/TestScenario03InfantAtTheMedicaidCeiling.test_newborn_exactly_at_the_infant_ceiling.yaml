@@ -30,7 +30,7 @@ interactions:
       "tanf": {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
       {"2026": false}}}, "marital_units": {"301-302": {"members": ["301", "302"]}}},
-      "version": "2.153.8"}'
+      "version": "2.162.1"}'
     headers:
       Accept:
       - '*/*'
@@ -79,10 +79,10 @@ interactions:
         0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
         false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
         false}}}, "marital_units": {"301-302": {"members": ["301", "302"]}}}, "policyengine_bundle":
-        {"model_version": "2.153.8", "data_version": null, "dataset": null}}'
+        {"model_version": "2.162.1", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      - h3=":443"; ma=2592000
       Content-Length:
       - '2616'
       access-control-allow-origin:
@@ -90,15 +90,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 02 Dec 2026 20:54:43 GMT
+      - Wed, 09 Dec 2026 20:21:52 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-721c73477d3a6f21244369ce7a217ea1-5af8fb268a913ab5-01
+      - 00-e2feb0ccf324b5d11953ffaf3ec5232d-5bd9606ed13fba2a-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 721c73477d3a6f21244369ce7a217ea1;o=1
+      - e2feb0ccf324b5d11953ffaf3ec5232d
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -106,15 +106,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - bdb2a581-b1cd-4483-aeb3-6c646ea8b3ec
+      - 8fd01db6-59ab-43d2-a14d-8a4cc4162d56
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '56'
+      - '46'
       x-ratelimit-reset:
-      - '1796244883'
+      - '1796847742'
     status:
       code: 200
       message: OK
