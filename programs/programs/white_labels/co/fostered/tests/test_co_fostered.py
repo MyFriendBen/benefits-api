@@ -6,7 +6,7 @@ Value is "Varies": ``member_amount = 1`` per eligible member, so the figure asse
 placeholder that keeps the program visible, not a dollar estimate.
 """
 
-from programs.framework.base import PaymentUnit
+from programs.framework.base import Eligibility, PaymentUnit
 from programs.programs.testing_fixtures.custom_calculator import CustomCalculatorTestCase
 from programs.programs.white_labels.co.fostered.calculator import CoFostered
 
@@ -19,7 +19,7 @@ class TestCoFostered(CustomCalculatorTestCase):
     default_county = "Denver County"
     needs_program_row = False
 
-    def eligible_flags(self, e) -> list[bool]:
+    def eligible_flags(self, e: Eligibility) -> list[bool]:
         return [m.eligible for m in e.eligible_members]
 
     def test_registration_and_constants(self) -> None:
@@ -137,7 +137,7 @@ class TestCoFostered(CustomCalculatorTestCase):
 
     def test_missing_student_answer_drops_the_program(self) -> None:
         screen = self.make_screen(household_size=1)
-        self.add_member(screen, age=19, student=True, was_in_foster_care=True)
+        self.add_member(screen, age=19, student=None, was_in_foster_care=True)
 
         calculator = self.make_calculator(screen, missing=("student",))
 
