@@ -11,12 +11,14 @@ label's.
 
 from decimal import Decimal
 
+import programs.framework.eligibility_messages as messages
 from programs.framework.base import Eligibility
 from programs.programs.testing_fixtures.custom_calculator import CustomCalculatorTestCase
 from programs.programs.testing_fixtures.households import add_income
 from programs.programs.white_labels.tx.bccs.calculator import INCOME_STANDARD, TxBccs
 from screener.models import HouseholdMember, Screen
 from screener.serializers import _write_current_benefits
+from programs.util import DependencyError
 from screener.tests.helpers import seed_program
 
 UNDER_40 = 37  # ($89.39 + $20.26) ÷ 3 = $36.55
@@ -70,17 +72,36 @@ class TxBccsTestCase(CustomCalculatorTestCase):
 
 
 class TestRegistration(TxBccsTestCase):
-    def test_program_code_matches_the_record(self) -> None:
-        self.assertEqual(TxBccs.program_code, "tx_bccs")
-
     def test_income_standard_is_appendix_v(self) -> None:
         self.assertEqual(len(INCOME_STANDARD), 12)
         self.assertEqual(INCOME_STANDARD[1], 2_660)
         self.assertEqual(INCOME_STANDARD[12], 13_073)
 
     def test_declares_every_field_it_reads(self) -> None:
-        for field in ("pregnant", "disabled", "relationship", "insurance", "expense_amount", "expense_frequency"):
-            self.assertIn(field, TxBccs.dependencies)
+        """A blank answer to any of these drops the program rather than valuing it wrongly."""
+        self.assertEqual(
+            set(TxBccs.dependencies),
+            {
+                "age",
+                "relationship",
+                "pregnant",
+                "disabled",
+                "visually_impaired",
+                "long_term_disability",
+                "insurance",
+                "household_size",
+                "income_type",
+                "income_amount",
+                "income_frequency",
+                "expense_type",
+                "expense_amount",
+                "expense_frequency",
+            },
+        )
+
+    def test_an_unanswered_field_skips_the_program(self) -> None:
+        with self.assertRaises(DependencyError):
+            self.calculate(self.single(25, 3_000), missing=("pregnant",))
 
 
 class TestScenarios(TxBccsTestCase):
@@ -265,7 +286,7 @@ class TestIncome(TxBccsTestCase):
         e = self.calculate(screen)
 
         self.assert_ineligible(e)
-        self.assertTrue(e.fail_messages)
+        self.assertEqual(e.fail_messages, [messages.income_limit_unknown()])
 
     def test_pregnancy_reaches_the_largest_row(self) -> None:
         screen = self.make_screen(household_size=11)
@@ -278,9 +299,6 @@ class TestIncome(TxBccsTestCase):
         self.head(screen, 30, pregnant=True)
 
         self.assert_ineligible(self.calculate(screen))
-
-    def test_unanswered_pregnancy_counts_as_not_pregnant(self) -> None:
-        self.assert_ineligible(self.calculate(self.single(25, 3_000, pregnant=None)))
 
     def income_of(self, amount: int | Decimal, frequency: str, hours: int | None = None) -> Screen:
         screen = self.make_screen(household_size=1)

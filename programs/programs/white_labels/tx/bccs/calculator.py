@@ -113,7 +113,8 @@ class TxBccs(ProgramCalculator):
 
         limit = INCOME_STANDARD.get(self.bccs_household_size)
         if limit is None:
-            e.condition(False, messages.income(self.countable_income * 12, INCOME_STANDARD[12] * 12))
+            # No published standard for 13 or more, so there is no limit to quote.
+            e.condition(False, messages.income_limit_unknown())
             return
 
         e.condition(self.countable_income <= limit, messages.income(self.countable_income * 12, limit * 12))
@@ -178,6 +179,10 @@ class TxBccs(ProgramCalculator):
         Each eligible member's value, so the household total is the exact sum rounded half-up
         to the dollar: each member takes the change in the rounded running total, rather than
         rounding members one by one and letting the cents add up to an extra dollar.
+
+        So a member's value isn't that member's own worth: two identical members can carry
+        37 and 36. Nothing reads member values one by one today (the screener sums them);
+        revisit this if something starts to.
         """
         if not e.eligible:
             return
