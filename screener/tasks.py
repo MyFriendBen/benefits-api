@@ -113,6 +113,14 @@ REDACTION_NOT_FOUND_RETRY_SECONDS = 45
 # attempt. That is the longest countdown (AI_SERVICE_BUSY_SECONDS and
 # REDACTION_NOT_FOUND_RETRY_SECONDS, 45; REDACTION_DELAY_SECONDS is 30) +
 # 2 * TIME_LIMIT_SECONDS: 45 + 250 = 295s. Keep every countdown at 45s or less.
+# That bound is per job, not under a burst. The prefetch limit of one per child does not
+# cap countdown jobs: the worker holds every one it fetches, and each held one lets it
+# fetch one more message of any kind (every finished turn queues a redaction, so a burst
+# of texts means many). A job queued behind that backlog can outlast the timeout and be
+# handed out again. Both runs are safe: a turn's second run finds the inbound taken or
+# replays the stored reply (benji_sms_turn.py, ONE RUN AT A TIME), and redaction is
+# idempotent. `worker_eta_task_limit` would cap the backlog, but at the cap the worker
+# stops taking new texts too, so it is left unset at pilot volume (MFB-2648 review).
 SOFT_TIME_LIMIT_SECONDS = 115
 TIME_LIMIT_SECONDS = 125
 
