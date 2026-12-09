@@ -840,7 +840,7 @@ class TestBranches(WaWcccTestCase):
         screen = self.worker_with_child(3)
         self.assertFalse(self.make_calculator(screen, missing=("county",)).can_calc())
 
-    def test_income_message_is_yearly(self) -> None:
+    def test_income_and_limit_are_yearly(self) -> None:
         calculator = self.make_calculator(self.worker_with_child(3, wages=3_000))
 
         self.assertEqual(calculator.countable_income(), Decimal("36000.00"))

@@ -264,7 +264,11 @@ class WaWccc(Ccdf):
         return works or parent.student_full_time is True or parent.student_has_work_study is True
 
     def countable_income(self) -> Decimal:
-        """Yearly countable income, for the income message. The tests compare it monthly."""
+        """
+        Yearly countable income: the monthly figure, to the cent, times 12. The income test and its
+        message both compare it with the yearly ``income_limit()``, which matches comparing the
+        monthly figures, since both sides are scaled by 12.
+        """
         return self.monthly_countable_income() * 12
 
     def income_limit(self) -> int:
