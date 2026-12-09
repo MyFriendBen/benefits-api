@@ -1,0 +1,29 @@
+{
+  "white_label": {
+    "code": "il"
+  },
+  "need": {
+    "external_name": "il_tasc_community_reentry",
+    "category_type": {
+      "external_name": "reentry_resources"
+    },
+    "type_short": [
+      "reentry resources"
+    ],
+    "phone_number": "+18558272444",
+    "translations": {
+      "name": "TASC Community Reentry",
+      "description": "Statewide reentry case management, inside correctional facilities and in communities, connecting people to health care, public benefits, employment, housing, and IDs or vital records.",
+      "link": "https://www.tasc.org/services/community-reentry/",
+      "warning": "",
+      "website_description": "Get reentry case management and help with IDs, benefits, housing, and jobs",
+      "notification_message": ""
+    },
+    "functions": [],
+    "counties": [],
+    "required_expense_types": [],
+    "active": true,
+    "low_confidence": false,
+    "show_on_current_benefits": true
+  }
+}
