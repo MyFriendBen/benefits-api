@@ -74,6 +74,7 @@ SCREENER_ICONS = {
     "Transportation",
     "Medical_expenses_and_debt",
     "Drug_alcohol_use",
+    "Reentry_resources",
     "Military",
     "Aging",
     "Youth_development",

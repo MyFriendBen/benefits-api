@@ -400,6 +400,7 @@ class Command(BaseCommand):
             "screen.needs_transportation": "User indicated need for transportation assistance",
             "screen.needs_medical_expenses_and_debt": "User indicated need for help with medical expenses or debt",
             "screen.needs_drug_alcohol_use": "User indicated need for drug or alcohol use support",
+            "screen.needs_reentry_resources": "User indicated need for reentry resources after incarceration",
             # Screen fields - UTM tracking
             "screen.utm_id": "UTM tracking: unique identifier",
             "screen.utm_source": "UTM tracking: traffic source",
