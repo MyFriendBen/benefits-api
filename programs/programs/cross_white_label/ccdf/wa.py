@@ -8,7 +8,7 @@ from programs.framework.base import Eligibility, MemberEligibility
 from programs.framework.pe_dependencies.receipt import screen_reports_snap
 from programs.programs.cross_white_label.ccdf.base import PARTNER_RELATIONSHIPS, WORK_INCOME_TYPES, Ccdf
 from programs.programs.shared.age import age_in_months
-from screener.models import HouseholdMember
+from screener.models import EARNED_INCOME_TYPES, HouseholdMember
 
 #: Children the head of household, the head's spouse or domestic partner, and (for a grandchild)
 #: the head's child or stepchild can be raising.
@@ -41,6 +41,8 @@ def _rates(infant: str, toddler: str, preschool: str, school_age: str) -> Center
 
 
 #: WAC 110-15-0200(1), as amended by WSR 26-22-059, effective July 1, 2026.
+#: Recheck when a permanent rule replaces this emergency one, and each July 1, when past rate
+#: changes have taken effect.
 REGION_RATES = {
     "Region 1": _rates("95.45", "68.64", "53.18", "23.30"),
     "Spokane County": _rates("78.18", "65.00", "62.73", "25.00"),
@@ -109,6 +111,8 @@ COUNTY_REGIONS = {
 
 #: 60% of state median income a month, by household size. DCYF Family Copayment for Subsidized
 #: Child Care, effective October 1, 2026, the 55%-60% SMI column's upper bound.
+#: Recheck by October 1, 2027: the table follows the state median income, so replace it with
+#: DCYF's next table, together with ``COPAYMENTS`` and ``COPAYMENT_BANDS``.
 MONTHLY_INCOME_LIMITS = {
     1: 3_817,
     2: 4_991,
@@ -132,11 +136,12 @@ MONTHLY_INCOME_LIMITS = {
     20: 12_772,
 }
 
-#: The family's monthly copayments, lowest band first after the $0 band.
+#: The family's monthly copayments, lowest band first after the $0 band. Each is a share of the
+#: state median income for a household of two, so it changes with ``MONTHLY_INCOME_LIMITS``.
 COPAYMENTS = (Decimal(104), Decimal(160), Decimal(225), Decimal(297))
 
 #: The monthly countable income at which each of ``COPAYMENTS`` starts, by household size. Same
-#: DCYF table, effective October 1, 2026.
+#: DCYF table, effective October 1, 2026; recheck with ``MONTHLY_INCOME_LIMITS``.
 COPAYMENT_BANDS = {
     1: (1_591, 2_227, 2_863, 3_500),
     2: (2_080, 2_912, 3_744, 4_576),
@@ -159,11 +164,6 @@ COPAYMENT_BANDS = {
     19: (5_231, 7_323, 9_415, 11_507),
     20: (5_323, 7_451, 9_580, 11_709),
 }
-
-
-def _decimal(amount: float) -> Decimal:
-    """A screen total as a Decimal, by its shortest repr, so subtracting totals adds no float error."""
-    return Decimal(str(amount))
 
 
 class WaWccc(Ccdf):
@@ -280,19 +280,29 @@ class WaWccc(Ccdf):
         return MONTHLY_INCOME_LIMITS[self.screen.household_size] * 12
 
     def monthly_countable_income(self) -> Decimal:
-        """Everyone's monthly income, less left-out minors' earnings and child support paid, to the cent."""
-        income = _decimal(self.screen.calc_gross_income("monthly", ["all"]))
+        """
+        Everyone's monthly income, less left-out minors' earnings and child support paid, to the cent.
 
+        Summed from each income stream's and expense's own ``monthly()``, which are exact, rather than
+        the screen's float totals, so a half-cent income rounds the way the copayment bands expect.
+        """
         members = self.screen.household_members.all()
         has_young_grandchild = any(
             member.relationship == "grandChild" and self._is_younger_than(member, self.max_child_age)
             for member in members
         )
-        for member in members:
-            if self._minor_earnings_left_out(member, has_young_grandchild):
-                income -= _decimal(member.calc_gross_income("monthly", ["earned"]))
 
-        income -= _decimal(self.screen.calc_expenses("monthly", ["childSupport"]))
+        income = Decimal(0)
+        for member in members:
+            earnings_left_out = self._minor_earnings_left_out(member, has_young_grandchild)
+            for stream in member.income_streams.all():
+                if earnings_left_out and stream.type in EARNED_INCOME_TYPES:
+                    continue
+                income += Decimal(stream.monthly())
+
+        for expense in self.screen.expenses.all():
+            if expense.type == "childSupport":
+                income -= Decimal(expense.monthly())
 
         return income.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 

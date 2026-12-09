@@ -784,6 +784,18 @@ class TestBranches(WaWcccTestCase):
         self.assertEqual(self.make_calculator(screen).monthly_countable_income(), Decimal("3744.00"))
         self.assert_eligible(screen, "2231.86")
 
+    def test_member_incomes_are_summed_before_rounding_to_the_cent(self) -> None:
+        # 55,499.94 / 12 is exactly 4,624.995, which rounds to 4,625.00: the first dollar of the
+        # 225 band for 3. Summing the head's float total with the left-out minor's earnings
+        # gives 4,624.9949..., which would round down into the 160 band.
+        screen = self.home(3)
+        self.add_member(screen, "headOfHousehold", 30, yearly_income=Decimal("55499.94"))
+        self.person(screen, "child", 16, Decimal("749.19"))
+        self.person(screen, "child", 3)
+
+        self.assertEqual(self.make_calculator(screen).monthly_countable_income(), Decimal("4625.00"))
+        self.assert_eligible(screen, "2231.86")
+
     def test_a_minors_self_employment_is_left_out_like_wages(self) -> None:
         screen = self.home(3, SPOKANE)
         self.person(screen, "headOfHousehold", 40, 5_900)
