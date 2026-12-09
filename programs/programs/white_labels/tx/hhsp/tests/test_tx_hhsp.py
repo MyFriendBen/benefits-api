@@ -174,6 +174,15 @@ class TestTxHhsp(CustomCalculatorTestCase):
 
         self.assert_ineligible(self.calculate(screen))
 
+    def test_annualized_fraction_of_a_cent_under_the_line_passes(self) -> None:
+        """Weekly pay annualizes to fractions of a cent: 400.04 × 52.1429 + 990.75 = 21,849.9957."""
+        screen = self.make_screen(household_size=1)
+        head = self.add_member(screen, "headOfHousehold", 35)
+        self.add_income(head, 400.04, frequency="weekly")
+        self.add_income(head, 990.75, frequency="yearly")
+
+        self.assert_eligible(self.calculate(screen))
+
     def test_income_table_is_read_only(self) -> None:
         with self.assertRaises(TypeError):
             TxHhsp.income_limits["Lubbock"] = (1,) * 8

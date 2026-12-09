@@ -1,3 +1,4 @@
+import math
 from types import MappingProxyType
 
 from programs.framework.base import Eligibility, PaymentUnit, ProgramCalculator
@@ -73,12 +74,20 @@ class TxHhsp(ProgramCalculator):
         if limits is None:
             return
 
-        # income_limit: strictly below the line ("below 30 percent of median family income").
-        # Members' incomes are summed as floats, which can land a hair under the true total
-        # (28,099.999… for cents adding to 28,100); rounding to cents puts it back on the line.
-        gross_income = round(self.screen.calc_gross_income("yearly", ["all"]), 2)
+        # income_limit: strictly below the line ("below 30 percent of median family income")
+        gross_income = self.screen.calc_gross_income("yearly", ["all"])
         income_limit = self.income_limit(limits)
-        e.condition(gross_income < income_limit, messages.income(gross_income, income_limit))
+        e.condition(self.is_below(gross_income, income_limit), messages.income(gross_income, income_limit))
+
+    @staticmethod
+    def is_below(income: float, limit: int) -> bool:
+        """
+        Members' incomes are summed as floats, so cents adding to exactly the line can total a
+        hair under it (28,099.999…). Within float noise of the line counts as on it. Rounding
+        to cents would go too far: weekly pay is annualized with a fractional factor, so a real
+        total such as 21,849.9957 is below the line and must stay below it.
+        """
+        return income < limit and not math.isclose(income, limit, rel_tol=0, abs_tol=1e-6)
 
     def income_limit(self, limits: tuple[int, ...]) -> int:
         size = min(max(self.screen.household_size, 1), len(limits))
