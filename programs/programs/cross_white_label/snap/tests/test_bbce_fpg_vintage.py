@@ -31,11 +31,8 @@ class SnapMonthTestCase(TestCase):
         self.white_label, _ = WhiteLabel.objects.get_or_create(
             code="co", defaults={"name": "Colorado", "state_code": "CO"}
         )
-        self.screen = Screen.objects.create(
-            white_label=self.white_label, zipcode="80504", county="Boulder County", household_size=1, completed=False
-        )
 
-    def calculator(self, period, calculator=CoSnap):
+    def calculator(self, period: str, calculator: type[Snap] = CoSnap) -> Snap:
         fpl = FederalPoveryLimit.objects.filter(year=period).first()
         if fpl is None:
             # bulk_create bypasses FederalPoveryLimit.save()'s validation that `period`
@@ -53,7 +50,12 @@ class SnapMonthTestCase(TestCase):
             self._programs[calculator.program_code] = program
         program.year = fpl
         program.save()
-        return calculator(self.screen, program, {})
+        # A new screen each time: a screen fixes its date on first read, and these tests move
+        # the date between calls.
+        screen = Screen.objects.create(
+            white_label=self.white_label, zipcode="80504", county="Boulder County", household_size=1, completed=False
+        )
+        return calculator(screen, program, {})
 
 
 class TestMonthFollowsToday(SnapMonthTestCase):

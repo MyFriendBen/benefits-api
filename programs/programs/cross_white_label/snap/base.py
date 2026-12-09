@@ -4,7 +4,6 @@ import logging
 
 from programs.framework.pe_base import PolicyEngineSpmCalulator
 import programs.framework.pe_dependencies as dependency
-from screener import clock
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +79,9 @@ class Snap(PolicyEngineSpmCalulator):
         and `YYYY-MM` has to name a month that year had: a past year reads December, a
         future year January.
         """
-        today = clock.today()
+        # The screen's date, fixed for the request: the payload and the read-back must ask about
+        # the same month, even when a request crosses midnight at the end of a month.
+        today = self.screen.get_reference_date()
 
         try:
             requested_year = int(self.pe_period)

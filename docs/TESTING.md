@@ -20,7 +20,11 @@ use depends on what it asserts:
   is the current month. `screener/tests/test_clock.py` is an example.
 - **New eligibility code** that needs today's date reads `self.screen.get_reference_date()`,
   which holds one date for the whole request. Only code with no screen calls `clock.today()`,
-  as a module attribute so a pin can reach it. Timestamps (`timezone.now()`) are never pinned.
+  as a module attribute so a pin can reach it. The exception is the prior-tax-year warning,
+  which follows today as the results page does, not the date the screen was run. Timestamps
+  (`timezone.now()`) are never pinned.
+- **Pin with `screener.clock.today`, not `patch.object(Screen, "get_reference_date", …)`.** The
+  older pattern, still in a few tests, moves screen ages only, not SNAP's month or the warning.
 - **Pins apply from `setUp` on.** A screen fixes its date the first time it's read, which
   `add_member` does. So start a pin before building the household, and build households in
   `setUp` or the test, not in `setUpTestData` or `setUpClass`, which run before any pin.

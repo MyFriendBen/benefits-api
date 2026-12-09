@@ -148,7 +148,8 @@ class CustomCalculatorTestCase(TestCase):
     def setUp(self) -> None:
         """Set `screener.clock.today` to `reference_date` when the subclass pinned one. Patching
         the clock rather than `Screen.get_reference_date` keeps everything that reads today on
-        the one date: screen ages, SNAP's month, the prior-tax-year warning."""
+        the one date (screen ages, SNAP's month, the prior-tax-year warning) and lets a test move
+        it again. Screens built before this runs, in `setUpTestData`, keep the real date."""
         super().setUp()
 
         if self.reference_date is None:

@@ -113,9 +113,10 @@ class TestSpecScenarios(NjCtcTestCase):
         self.assertIneligible(self.parent_and_child(24_000, child_age=6, child_month=12)[0])
 
     def test_12_child_who_has_turned_6_since_the_tax_year_ended(self) -> None:
-        screen, _, child = self.parent_and_child(24_000, child_age=5, child_month=1)
-        # Pin the screening date after the January birthday that follows the tax year.
-        with patch.object(Screen, "get_reference_date", lambda _self: date(self.tax_year + 1, 10, 1)):
+        # Screened in October after the tax year, past the January birthday that follows it. Set
+        # before the household is built, since a screen fixes its date on first read.
+        with patch("screener.clock.today", return_value=date(self.tax_year + 1, 10, 1)):
+            screen, _, child = self.parent_and_child(24_000, child_age=5, child_month=1)
             self.assertEqual(child.calc_age(), 6)
             self.assertValue(screen, 1_000)
 
@@ -253,9 +254,9 @@ class TestChildren(NjCtcTestCase):
         self.add_income(relative, 5_199, "investment", "yearly")
         self.assertValue(screen, 1_000)
 
-    def test_22_child_born_after_the_tax_year(self):
+    def test_22_child_born_after_the_tax_year(self) -> None:
         screen, _, _ = self.parent_and_child(24_000, child_age=7)
-        self.add_member(screen, "child", None, birth_year_month=date(2026, 1, 1))
+        self.add_member(screen, "child", None, birth_year_month=date(self.tax_year + 1, 1, 1))
         self.assertIneligible(screen)
 
     def test_child_born_in_december_of_the_tax_year_counts(self):
