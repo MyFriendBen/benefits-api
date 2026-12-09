@@ -16,8 +16,11 @@ class KsEmergencyMedicaid(EmergencyMedicaid):
       computed without regard to immigration status (the base's test).
     - ``medically_needy_spenddown``: they are in a medically needy group (pregnant, under 19,
       65 or older, reported disabled or blind, or receiving SSI or SSDI of their own) and, unless
-      pregnant or under 21, the household's assets are within 2,000 dollars, or 3,000 where the
-      head and a spouse or domestic partner live together.
+      pregnant or under 21, the household's assets are within the member's limit: 3,000 dollars
+      for the head and their spouse or domestic partner, 2,000 for everyone else.
+
+    The KanCare gate is strict, as the base requires: if KanCare wasn't calculated, the program is
+    left out rather than judged on the medically needy route alone.
 
     Not evaluated, because the screener doesn't collect them: whether medical bills meet the
     spenddown, the emergency itself, organ transplants, Kansas's cooperation requirements,

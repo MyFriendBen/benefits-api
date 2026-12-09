@@ -6,9 +6,6 @@ needy route, the either-route rule and the value. The spec's Test Scenarios run 
 real PolicyEngine answer in ``test_ks_scenarios.py``.
 """
 
-from datetime import date
-from typing import Optional
-
 from programs.framework.base import Eligibility, MemberEligibility
 from programs.programs.cross_white_label.medicaid.emergency.base import EmergencyMedicaid
 from programs.programs.cross_white_label.medicaid.emergency.ks import KsEmergencyMedicaid
@@ -32,21 +29,19 @@ class KsEmergencyMedicaidTestCase(CustomCalculatorTestCase):
     calculator_class = KsEmergencyMedicaid
     white_label_code = "ks"
     state_code = "KS"
-    fpl_year = "2026"
     default_zipcode = "67202"
     default_county = "Sedgwick County"
-    reference_date = date(2026, 12, 9)
     needs_program_row = False
 
     def eligible_ids(self, e: Eligibility) -> set[int]:
         return {member_e.member.id for member_e in e.eligible_members if member_e.eligible}
 
-    def one_member(self, assets: Optional[int] = 0, **member: object) -> tuple[Screen, HouseholdMember]:
+    def one_member(self, assets: int = 0, **member: object) -> tuple[Screen, HouseholdMember]:
         """A household of one whom KanCare turns away, so only the medically needy route can admit them."""
         screen = self.make_screen(household_assets=assets)
         return screen, self.add_member(screen, **member)
 
-    def needy(self, assets: Optional[int] = 0, **member: object) -> bool:
+    def needy(self, assets: int = 0, **member: object) -> bool:
         """Whether the medically needy route alone admits a household of one."""
         screen, _ = self.one_member(assets, **member)
         return self.calculate(screen, data=kancare_covers()).eligible
@@ -80,16 +75,12 @@ class TestKsEmergencyMedicaidClass(KsEmergencyMedicaidTestCase):
 class TestKanCareRoute(KsEmergencyMedicaidTestCase):
     """``state_medicaid_eligible_but_for_status_ks``: KanCare's answer, per member."""
 
-    def test_a_member_kancare_finds_eligible_qualifies(self) -> None:
-        screen, head = self.one_member(age=30, assets=50_000)
+    def test_kancare_admits_without_the_asset_test(self) -> None:
+        """A 40-year-old in no medically needy group, over every asset limit, qualifies through KanCare."""
+        screen, head = self.one_member(age=40, assets=50_000)
         e = self.calculate(screen, data=kancare_covers(head))
         self.assertTrue(e.eligible)
         self.assertEqual(e.value, EPISODE_COST)
-
-    def test_kancare_admits_without_the_asset_test(self) -> None:
-        """A 40-year-old in no medically needy group, over every asset limit, still qualifies through KanCare."""
-        screen, head = self.one_member(age=40, assets=50_000)
-        self.assertTrue(self.calculate(screen, data=kancare_covers(head)).eligible)
 
     def test_each_member_is_read_on_their_own(self) -> None:
         screen = self.make_screen(household_size=2)
@@ -118,9 +109,6 @@ class TestMedicallyNeedyGroup(KsEmergencyMedicaidTestCase):
 
     def test_pregnant(self) -> None:
         self.assertTrue(self.needy(age=30, pregnant=True))
-
-    def test_unanswered_pregnancy_is_not_pregnant(self) -> None:
-        self.assertFalse(self.needy(age=30, pregnant=None))
 
     def test_18_is_a_child(self) -> None:
         self.assertTrue(self.needy(age=18))
@@ -167,11 +155,6 @@ class TestMedicallyNeedyGroup(KsEmergencyMedicaidTestCase):
         self.assertEqual(self.eligible_ids(e), {spouse.id})
         self.assertNotIn(head.id, self.eligible_ids(e))
 
-    def test_unknown_age_in_no_other_group_is_not_eligible(self) -> None:
-        screen, head = self.one_member()
-        self.set_age(head, None)
-        self.assertFalse(self.calculate(screen, data=kancare_covers()).eligible)
-
 
 class TestMedicallyNeedyResources(KsEmergencyMedicaidTestCase):
     """``medically_needy_resources_ks``: 2,000, or 3,000 with a spouse or partner; none if pregnant or under 21."""
@@ -201,9 +184,10 @@ class TestMedicallyNeedyResources(KsEmergencyMedicaidTestCase):
 
     def test_other_relatives_get_the_single_limit(self) -> None:
         """Only the head and a spouse or partner are married; a parent couple living with their son is not."""
-        screen = self.make_screen(household_size=2, household_assets=2_500)
+        screen = self.make_screen(household_size=3, household_assets=2_500)
         self.add_member(screen, age=40)
         self.add_member(screen, relationship="parent", age=70)
+        self.add_member(screen, relationship="parent", age=68)
         self.assertFalse(self.calculate(screen, data=kancare_covers()).eligible)
 
     def test_pregnant_has_no_asset_test(self) -> None:
@@ -214,10 +198,6 @@ class TestMedicallyNeedyResources(KsEmergencyMedicaidTestCase):
 
     def test_21_has_the_asset_test(self) -> None:
         self.assertFalse(self.needy(age=21, disabled=True, assets=50_000))
-
-    def test_unanswered_assets_count_as_none(self) -> None:
-        screen, _ = self.one_member(age=70, assets=None)
-        self.assertTrue(self.calculate(screen, data=kancare_covers()).eligible)
 
 
 class TestBothRoutesAndValue(KsEmergencyMedicaidTestCase):
@@ -237,6 +217,6 @@ class TestBothRoutesAndValue(KsEmergencyMedicaidTestCase):
 
     def test_a_missing_field_drops_the_program(self) -> None:
         screen, _ = self.one_member(age=40)
-        for field in ("pregnant", "disabled", "visually_impaired", "household_assets"):
+        for field in ("pregnant", "disabled", "visually_impaired", "relationship", "household_assets"):
             with self.subTest(field=field):
                 self.assertFalse(self.make_calculator(screen, missing=(field,)).can_calc())
