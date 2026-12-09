@@ -73,8 +73,10 @@ class TxHhsp(ProgramCalculator):
         if limits is None:
             return
 
-        # income_limit: strictly below the line ("below 30 percent of median family income")
-        gross_income = self.screen.calc_gross_income("yearly", ["all"])
+        # income_limit: strictly below the line ("below 30 percent of median family income").
+        # Members' incomes are summed as floats, which can land a hair under the true total
+        # (28,099.999… for cents adding to 28,100); rounding to cents puts it back on the line.
+        gross_income = round(self.screen.calc_gross_income("yearly", ["all"]), 2)
         income_limit = self.income_limit(limits)
         e.condition(gross_income < income_limit, messages.income(gross_income, income_limit))
 

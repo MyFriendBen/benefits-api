@@ -165,6 +165,15 @@ class TestTxHhsp(CustomCalculatorTestCase):
 
         self.assert_ineligible(self.calculate(screen))
 
+    def test_split_income_exactly_at_the_line_fails(self) -> None:
+        """Three incomes adding to the Harris 3-person line sum to 28,099.999… as floats."""
+        screen = self.make_screen(household_size=3)
+        for relationship, income in (("headOfHousehold", 3.69), ("spouse", 21_020.17), ("child", 7_076.14)):
+            member = self.add_member(screen, relationship, 30)
+            self.add_income(member, income, frequency="yearly")
+
+        self.assert_ineligible(self.calculate(screen))
+
     def test_income_table_is_read_only(self) -> None:
         with self.assertRaises(TypeError):
             TxHhsp.income_limits["Lubbock"] = (1,) * 8
