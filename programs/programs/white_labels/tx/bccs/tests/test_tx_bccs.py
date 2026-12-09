@@ -324,7 +324,7 @@ class TestIncome(TxBccsTestCase):
             (615, "weekly", None, False),  # ⌈615 × 4.33⌉ = 2,663
         ]
         for amount, frequency, hours, eligible in cases:
-            with self.subTest(amount=amount, frequency=frequency):
+            with self.subTest(amount=str(amount), frequency=frequency):
                 e = self.calculate(self.income_of(amount, frequency, hours))
 
                 self.assertEqual(e.eligible, eligible)
