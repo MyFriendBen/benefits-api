@@ -47,6 +47,7 @@ ACUTE_OPTION_FIELDS: dict[str, str] = {
     "transportation": "needs_transportation",
     "medicalExpensesAndDebt": "needs_medical_expenses_and_debt",
     "drugAlcoholUse": "needs_drug_alcohol_use",
+    "reentryResources": "needs_reentry_resources",
 }
 
 # Set by the screener for the first member, never offered as a choice. Calculators read it.

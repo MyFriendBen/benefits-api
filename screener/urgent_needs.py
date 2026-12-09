@@ -96,6 +96,7 @@ NEED_CATEGORY_FIELDS = {
     "transportation": "needs_transportation",
     "medical expenses and debt": "needs_medical_expenses_and_debt",
     "drug alcohol use": "needs_drug_alcohol_use",
+    "reentry resources": "needs_reentry_resources",
 }
 
 

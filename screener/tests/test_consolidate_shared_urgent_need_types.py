@@ -104,7 +104,14 @@ def test_every_urgent_need_config_names_a_shared_type() -> None:
     configs = sorted(data_dir.glob("*.json"))
     assert configs
 
+    # Shared types added by migrations after 0207 are valid config targets too.
+    later_types = {
+        importlib.import_module("programs.migrations.0209_add_drug_alcohol_use_urgent_need_type").EXTERNAL_NAME,
+        importlib.import_module("programs.migrations.0218_add_reentry_resources_urgent_need_type").EXTERNAL_NAME,
+    }
+    allowed = set(migration.SHARED_TYPES) | later_types
+
     for path in configs:
         category_type = json.loads(path.read_text(encoding="utf-8"))["need"]["category_type"]
         assert category_type == {"external_name": category_type["external_name"]}, path.name
-        assert category_type["external_name"] in migration.SHARED_TYPES, path.name
+        assert category_type["external_name"] in allowed, path.name

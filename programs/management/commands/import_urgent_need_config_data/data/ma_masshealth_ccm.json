@@ -1,0 +1,30 @@
+{
+  "white_label": {
+    "code": "ma"
+  },
+  "need": {
+    "external_name": "ma_masshealth_ccm",
+    "category_type": {
+      "external_name": "free_low_cost_health_care"
+    },
+    "type_short": [
+      "free low cost medical care",
+      "disability resources"
+    ],
+    "phone_number": "+18008636068",
+    "translations": {
+      "name": "MassHealth Community Case Management (CCM)",
+      "description": "CCM helps MassHealth Standard and CommonHealth members get approved nursing care at home. A CCM nurse (your clinical manager) assesses your needs, approves care and helps you find providers. You may qualify if you need more than two hours of skilled nursing in a row each day. If you're unsure, contact CCM.",
+      "link": "https://www.mass.gov/the-masshealth-community-case-management-ccm-program",
+      "warning": "",
+      "website_description": "In-home nursing for MassHealth members with complex medical needs, assessed and approved by CCM",
+      "notification_message": ""
+    },
+    "functions": [],
+    "counties": [],
+    "required_expense_types": [],
+    "active": true,
+    "low_confidence": false,
+    "show_on_current_benefits": true
+  }
+}
