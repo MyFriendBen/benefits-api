@@ -54,6 +54,9 @@ class IlCbrapTestBase(CustomCalculatorTestCase):
     fpl_year = AMI_VINTAGE
     default_zipcode = "60601"
     default_county = "Cook"
+    #: The spec gives each member a birth month and an age (head 40, spouse 38, children 10 and
+    #: 7). Both hold from June to December 2026.
+    reference_date = date(2026, 6, 15)
 
     def add_member(self, screen, relationship, birth_year, birth_month, age, **flags):
         """A member described by a literal birth month, which some scenarios pin."""

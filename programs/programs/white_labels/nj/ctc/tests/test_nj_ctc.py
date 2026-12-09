@@ -30,6 +30,12 @@ class NjCtcTestCase(CustomCalculatorTestCase):
     def tax_year(self) -> int:
         return int(self.fpl_year)
 
+    @property
+    def reference_date(self) -> date:
+        """Screened the year after the tax year, as a filer would. Members are dated from the tax
+        year, so a screening date before it would put their births in the future."""
+        return date(self.tax_year + 1, 3, 1)
+
     def member(self, screen: Screen, relationship: str, age: int, month: int = 6, **kwargs) -> HouseholdMember:
         """A member whose `age` is their age at the end of the tax year, born in `month`."""
         born = date(self.tax_year - age, month, 1)
