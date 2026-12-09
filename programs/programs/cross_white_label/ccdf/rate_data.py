@@ -13,11 +13,7 @@ Last Updated: 2025
 # Source: IDHS CCAP Rate Tables
 #
 # Format: (county_group, (min_age_months, max_age_months), monthly_rate)
-# County Groups:
-#   - GROUP_1A: Cook, DeKalb, DuPage, Kane, Kendall, Lake, McHenry
-#   - GROUP_1B: Boone, Champaign, Kankakee, Madison, McLean, Monroe, Ogle,
-#               Peoria, Rock Island, Sangamon, St. Clair, Tazewell, Whiteside, Will, Winnebago, Woodford
-#   - GROUP_2: All other Illinois counties
+# County groups: programs/programs/white_labels/il/ccap_county_groups.py
 
 SUBSIDY_RATE_TABLE = [
     ("GROUP_1A", (0, 23), 1474),  # Infants (0-23 months)

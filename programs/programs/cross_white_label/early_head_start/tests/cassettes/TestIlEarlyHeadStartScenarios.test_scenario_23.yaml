@@ -1,0 +1,86 @@
+interactions:
+- request:
+    body: '{"household": {"people": {"1": {"age": {"2026": 60}, "is_full_time_college_student":
+      {"2026": false}, "is_in_secondary_school": {"2026": false}, "ssi": {"2026":
+      null}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible": {"2026":
+      false}}, "2": {"age": {"2026": 0}, "is_full_time_college_student": {"2026":
+      false}, "is_in_secondary_school": {"2026": false}, "ssi": {"2026": null}, "receives_ssi":
+      {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false}}}, "tax_units":
+      {"main_tax_unit": {"members": ["1", "2"]}}, "families": {"family": {"members":
+      ["1", "2"]}}, "households": {"household": {"members": ["1", "2"], "state_code":
+      {"2026": "IL"}}}, "spm_units": {"spm_unit": {"members": ["1", "2"], "tanf":
+      {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
+      {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
+      {"2026": false}, "il_tanf_countable_gross_earned_income": {"2026": 90000}, "il_tanf_countable_unearned_income":
+      {"2026": 0}, "il_tanf": {"2026": null}}}, "marital_units": {}}, "version": "2.153.8"}'
+    headers:
+      Accept:
+      - '*/*'
+      Accept-Encoding:
+      - gzip, deflate
+      Connection:
+      - keep-alive
+      Content-Length:
+      - '1072'
+      Content-Type:
+      - application/json
+      User-Agent:
+      - python-requests/2.33.0
+    method: POST
+    uri: https://household.api.policyengine.org/us/calculate
+  response:
+    body:
+      string: '{"status": "ok", "message": null, "result": {"people": {"1": {"age":
+        {"2026": 60}, "is_full_time_college_student": {"2026": false}, "is_in_secondary_school":
+        {"2026": false}, "ssi": {"2026": 0.0}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
+        {"2026": false}}, "2": {"age": {"2026": 0}, "is_full_time_college_student":
+        {"2026": false}, "is_in_secondary_school": {"2026": false}, "ssi": {"2026":
+        0.0}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible": {"2026":
+        false}}}, "tax_units": {"main_tax_unit": {"members": ["1", "2"]}}, "families":
+        {"family": {"members": ["1", "2"]}}, "households": {"household": {"members":
+        ["1", "2"], "state_code": {"2026": "IL"}}}, "spm_units": {"spm_unit": {"members":
+        ["1", "2"], "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
+        {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
+        {"2026": false}, "il_tanf_countable_gross_earned_income": {"2026": 90000},
+        "il_tanf_countable_unearned_income": {"2026": 0}, "il_tanf": {"2026": 0.0}}},
+        "marital_units": {}}, "policyengine_bundle": {"model_version": "2.153.8",
+        "data_version": null, "dataset": null}}'
+    headers:
+      Alt-Svc:
+      - h3=":443"; ma=2592000
+      Content-Length:
+      - '1168'
+      access-control-allow-origin:
+      - '*'
+      content-type:
+      - application/json
+      date:
+      - Tue, 08 Dec 2026 20:11:03 GMT
+      server:
+      - Google Frontend
+      traceparent:
+      - 00-026e213ba1466037a92a9ed408c4734a-23c59a987d257f32-01
+      via:
+      - 1.1 google
+      x-cloud-trace-context:
+      - 026e213ba1466037a92a9ed408c4734a;o=1
+      x-policyengine-backend:
+      - modal
+      x-policyengine-primary-backend:
+      - modal
+      x-policyengine-primary-state:
+      - healthy
+      x-policyengine-request-id:
+      - 36e8d91b-19b8-4a1e-9473-2ceb9fe31273
+      x-policyengine-route-channel:
+      - current
+      x-ratelimit-limit:
+      - '60'
+      x-ratelimit-remaining:
+      - '57'
+      x-ratelimit-reset:
+      - '1796760710'
+    status:
+      code: 200
+      message: OK
+version: 1
