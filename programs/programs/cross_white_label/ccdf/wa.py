@@ -161,6 +161,11 @@ COPAYMENT_BANDS = {
 }
 
 
+def _decimal(amount: float) -> Decimal:
+    """A screen total as a Decimal, by its shortest repr, so subtracting totals adds no float error."""
+    return Decimal(str(amount))
+
+
 class WaWccc(Ccdf):
     """
     Washington's Working Connections Child Care, the state's CCDF subsidy. Inherits the federal
@@ -276,7 +281,7 @@ class WaWccc(Ccdf):
 
     def monthly_countable_income(self) -> Decimal:
         """Everyone's monthly income, less left-out minors' earnings and child support paid, to the cent."""
-        income = self.screen.calc_gross_income("monthly", ["all"])
+        income = _decimal(self.screen.calc_gross_income("monthly", ["all"]))
 
         members = self.screen.household_members.all()
         has_young_grandchild = any(
@@ -285,11 +290,11 @@ class WaWccc(Ccdf):
         )
         for member in members:
             if self._minor_earnings_left_out(member, has_young_grandchild):
-                income -= member.calc_gross_income("monthly", ["earned"])
+                income -= _decimal(member.calc_gross_income("monthly", ["earned"]))
 
-        income -= self.screen.calc_expenses("monthly", ["childSupport"])
+        income -= _decimal(self.screen.calc_expenses("monthly", ["childSupport"]))
 
-        return Decimal(str(income)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        return income.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     def payment_rate(self, child: HouseholdMember) -> Decimal:
         rates = REGION_RATES[COUNTY_REGIONS[self.screen.county]]

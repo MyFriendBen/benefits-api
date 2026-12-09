@@ -771,6 +771,19 @@ class TestBranches(WaWcccTestCase):
 
         self.assert_ineligible(screen)
 
+    def test_deductions_are_subtracted_before_rounding_to_the_cent(self) -> None:
+        # 4,096.19 - 4,226.34 / 12 is exactly 3,743.995, which rounds to 3,744.00: the first
+        # dollar of the 225 band for 2. Subtracting the float totals gives 3,743.9949..., which
+        # would round down into the 160 band.
+        screen = self.home(2)
+        head = self.add_member(screen, "headOfHousehold", 30)
+        self.add_income(head, Decimal("4096.19"))
+        self.add_expense(head, Decimal("4226.34"), "childSupport", frequency="yearly")
+        self.person(screen, "child", 3)
+
+        self.assertEqual(self.make_calculator(screen).monthly_countable_income(), Decimal("3744.00"))
+        self.assert_eligible(screen, "2231.86")
+
     def test_a_minors_self_employment_is_left_out_like_wages(self) -> None:
         screen = self.home(3, SPOKANE)
         self.person(screen, "headOfHousehold", 40, 5_900)
