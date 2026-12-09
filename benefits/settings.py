@@ -386,6 +386,9 @@ LOGGING["loggers"]["authentication.views"] = {"handlers": ["console"], "level": 
 # Cache Configuration
 # Uses Redis in production (REDIS_URL is set automatically by the Heroku Redis add-on).
 # Falls back to in-memory cache for local development when REDIS_URL is not set.
+# If you want `manage.py runserver` to auto-start a local Redis that mirrors
+# Heroku's config (see screener/management/commands/runserver.py), set
+# REDIS_URL to a loopback address (e.g. redis://127.0.0.1:6379/0) in your .env.
 REDIS_URL = config("REDIS_URL", default=None)
 
 if REDIS_URL:
@@ -538,10 +541,10 @@ CELERY_BROKER_TRANSPORT_OPTIONS = {
     # SIGKILL) is handed out again once this many seconds pass unacknowledged. A reply
     # that turns up an hour later (Celery's default) is worse than none, so it is short.
     # It must stay above the longest a fetched job can sit unacknowledged, or a slow job
-    # runs twice while still running: a retry is fetched at once and held through its
-    # countdown, may then wait up to one attempt for a free child, then runs its own
-    # attempt. That is about 5 + 95 + 95 s (screener/tasks.py); 300 leaves room for
-    # several retries fetched together and for kombu's coarse restore cadence.
+    # runs twice while still running: a delayed job or retry is fetched at once and held
+    # through its countdown, may then wait up to one attempt for a free child, then runs
+    # its own attempt. That is at most 45 + 125 + 125 = 295 s; the budget, and the cap on
+    # every countdown it implies, is kept in screener/tasks.py (TIME_LIMIT_SECONDS).
     "visibility_timeout": 300,
     "socket_timeout": BROKER_SOCKET_TIMEOUT,
     "socket_connect_timeout": BROKER_SOCKET_TIMEOUT,

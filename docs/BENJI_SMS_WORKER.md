@@ -271,12 +271,17 @@ whatever it ended in, except `in_progress` (another run holds the text), and so 
 turn's dead letter. Redaction keeps the envelope: a later run still reads `From`, and the
 blank body is never answered. With a reply stored, the rerun replays the exchange and does
 not use the body; with none (the first run ended before ai-service), it stops
-(`outcome=no_text`). The job is not behind the kill switch or the flag. A Twilio 429, 5xx,
-unreadable answer or network failure is retried; a message already gone (404) counts as
-done. A dead letter from it means the body may still be at Twilio: blank it from the
-console or the API. A redaction that cannot be queued is logged at ERROR and does not fail
-the turn. Keyword texts the webhook answers itself (STOP, HELP, START) are not redacted by
-this.
+(`outcome=no_text`). The job is not behind the kill switch or the flag. It runs 30 seconds
+after it is queued (`REDACTION_DELAY_SECONDS`): on staging Twilio answered 404 to a
+redaction two seconds after the text came in, and blanked the same message minutes later.
+A Twilio 429, 5xx, unreadable answer or network failure is retried; so is a 404, once, 45
+seconds later (`REDACTION_NOT_FOUND_RETRY_SECONDS`), logged as `Benji SMS redaction: Twilio
+answered 404 on attempt <n>` at WARNING. The job has one retry in all, so a 404 that
+follows a retried 5xx, or a second 404, is dead-lettered (`InboundNotFoundAtTwilio`) rather
+than taken as done. A dead letter from it means the body may still be at Twilio: blank it
+from the console or the API. A redaction that cannot be queued is logged at ERROR and does
+not fail the turn. Keyword texts the webhook answers itself (STOP, HELP, START) are not
+redacted by this.
 
 The disclosure is a fixed string with an in-code English default
 (`benji_sms_replies.py`), provisional until MFB-2444 adds the reviewed copy in every
@@ -303,12 +308,22 @@ process that queues it, and tests run eager too (`pytest.ini`). Eager jobs behav
 they would on a worker: retried, then dead-lettered, with the failure on the result
 rather than raised (`CELERY_TASK_EAGER_PROPAGATES` is off).
 
-To run a real worker against a local Redis, use a database the cache and the tests do
-not use:
+To run a real worker against a local Redis, give the broker its own `redis-server`. A
+different database number on the cache's server is not enough: `maxmemory` and the
+eviction policy apply to the whole server, and the Redis that `runserver` auto-starts
+(see the README) is 25 MB with `allkeys-lru`, so queued jobs would be evicted once the
+cache fills. Start one on a port your `REDIS_URL` does not use, with `noeviction` like
+the broker add-on:
 
 ```bash
-export CELERY_BROKER_URL=redis://127.0.0.1:6379/9 CELERY_TASK_ALWAYS_EAGER=False
+redis-server --port 6380 --bind 127.0.0.1 -::1 --maxmemory-policy noeviction --save '' --appendonly no --daemonize yes
 ```
+
+```bash
+export CELERY_BROKER_URL=redis://127.0.0.1:6380/0 CELERY_TASK_ALWAYS_EAGER=False
+```
+
+Stop it with `redis-cli -p 6380 shutdown`.
 
 ```bash
 FORKED_BY_MULTIPROCESSING=1 celery --app benefits worker --queues benji_sms --concurrency 2 --loglevel INFO

@@ -24,6 +24,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import requests
+from celery.exceptions import Retry
 from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from twilio.base.exceptions import TwilioRestException
@@ -52,8 +53,12 @@ from screener.tasks import (
     AI_SERVICE_BUSY_SECONDS,
     RETRY_BACKOFF_SECONDS,
     MAX_RETRIES,
+    REDACTION_DELAY_SECONDS,
+    REDACTION_NOT_FOUND_RETRY_SECONDS,
     AiServiceMayStillBeWorking,
+    InboundNotFoundAtTwilio,
     TransientTurnError,
+    benji_sms_redact_inbound,
     benji_sms_turn,
 )
 from screener.tests.assistant_helpers import make_conversation
@@ -1663,6 +1668,68 @@ class RedactionTest(TurnTestBase):
         self.assertEqual((dead_letter.conversation_id, dead_letter.inbound_sid), (self.conversation.pk, SID))
         # The reply was not held back, nor sent twice.
         self.assertEqual(self.bodies_sent(), [REPLY])
+
+    def test_a_redaction_twilio_answers_404_to_is_tried_again(self) -> None:
+        # Staging: an update seconds after the text came in got a 404, and the same update
+        # minutes later blanked it. The 404 is "not yet", not "gone" (MFB-2648).
+        not_found = TwilioRestException(404, "/Messages", msg="not found", code=20404)
+        self.redact.side_effect = [not_found, MagicMock()]
+
+        self.assertEqual(self.run_turn().get(), "sent")
+
+        self.assertEqual(self.redact.call_count, 2)
+        self.assertFalse(BenjiSmsDeadLetter.objects.exists())
+
+    def test_a_404_is_tried_again_on_the_longer_countdown_and_logged(self) -> None:
+        # Eager mode ignores countdowns, so the retry itself is caught here.
+        self.redact.side_effect = TwilioRestException(404, "/Messages", msg="not found", code=20404)
+        conversation_id = str(self.conversation.pk)
+        with (
+            patch.object(benji_sms_redact_inbound, "retry", side_effect=Retry()) as retry,
+            self.assertLogs(TASKS_LOGGER, level="WARNING") as logs,
+        ):
+            benji_sms_redact_inbound.apply(args=(SID, conversation_id))
+
+        self.assertEqual(retry.call_args.kwargs["countdown"], REDACTION_NOT_FOUND_RETRY_SECONDS)
+        self.assertIsInstance(retry.call_args.kwargs["exc"], InboundNotFoundAtTwilio)
+        output = "\n".join(logs.output)
+        self.assertIn(f"Twilio answered 404 on attempt 1 (conversation {conversation_id})", output)
+        self.assertNotIn(SID, output)
+
+    def test_a_redaction_that_404s_every_attempt_raises_the_alarm(self) -> None:
+        self.redact.side_effect = TwilioRestException(404, "/Messages", msg="not found", code=20404)
+
+        with self.assertLogs(TASKS_LOGGER, level="ERROR") as logs:
+            self.assertEqual(self.run_turn().get(), "sent")
+
+        dead_letter = BenjiSmsDeadLetter.objects.get()
+        self.assertEqual(dead_letter.task_name, "screener.benji_sms_redact_inbound")
+        self.assertEqual(dead_letter.error_type, "screener.tasks.InboundNotFoundAtTwilio")
+        self.assertEqual(dead_letter.attempts, MAX_RETRIES + 1)
+        self.assertEqual((dead_letter.conversation_id, dead_letter.inbound_sid), (self.conversation.pk, SID))
+        self.assertNotIn(SID, "\n".join(logs.output))
+
+    def test_a_404_after_a_retried_5xx_is_dead_lettered(self) -> None:
+        # One retry in all: the 5xx used it, so the 404 that follows raises the alarm.
+        self.redact.side_effect = [
+            TwilioRestException(503, "/Messages", msg="down", code=20503),
+            TwilioRestException(404, "/Messages", msg="not found", code=20404),
+        ]
+
+        with self.assertLogs(TASKS_LOGGER, level="ERROR"):
+            self.assertEqual(self.run_turn().get(), "sent")
+
+        self.assertEqual(self.redact.call_count, 2)
+        dead_letter = BenjiSmsDeadLetter.objects.get()
+        self.assertEqual(dead_letter.error_type, "screener.tasks.InboundNotFoundAtTwilio")
+
+    def test_the_redaction_waits_before_its_first_attempt(self) -> None:
+        with patch("screener.tasks.benji_sms_redact_inbound.apply_async") as apply_async:
+            self.assertEqual(self.run_turn().get(), "sent")
+
+        apply_async.assert_called_once()
+        self.assertEqual(apply_async.call_args.kwargs["countdown"], REDACTION_DELAY_SECONDS)
+        self.assertEqual(apply_async.call_args.kwargs["args"], (SID, str(self.conversation.pk)))
 
     def test_a_redaction_that_cannot_be_queued_does_not_fail_the_turn(self) -> None:
         with (
