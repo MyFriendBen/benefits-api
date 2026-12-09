@@ -112,11 +112,11 @@ class TestTxHhsp(CustomCalculatorTestCase):
     def test_income_counts_every_member_and_every_type(self) -> None:
         """Gross income is the whole household's, earned and unearned."""
         screen = self.make_screen(household_size=2)
-        head = self.add_member(screen, "headOfHousehold", 40, yearly_income=20_000)
-        self.add_member(screen, "spouse", 40)
-        self.add_income(head, 5_000, income_type="sSDisability", frequency="yearly")
+        self.add_member(screen, "headOfHousehold", 40, yearly_income=20_000)
+        spouse = self.add_member(screen, "spouse", 40)
+        self.add_income(spouse, 5_000, income_type="sSDisability", frequency="yearly")
 
-        # 25,000 is at the Harris 2-person line
+        # 25,000 is at the Harris 2-person line; neither member alone reaches it
         self.assert_ineligible(self.calculate(screen))
 
     def test_limit_read_from_the_households_own_county(self) -> None:
@@ -124,13 +124,50 @@ class TestTxHhsp(CustomCalculatorTestCase):
         self.assert_ineligible(self.calculate(self.single_adult(yearly_income=25_000)))
         self.assert_eligible(self.calculate(self.single_adult(yearly_income=25_000, county="Travis", zipcode="78701")))
 
-    def test_each_served_county_accepts_a_household_just_under_its_line(self) -> None:
-        for county, limits in TxHhsp.income_limits.items():
-            with self.subTest(county=county):
-                self.assert_eligible(self.calculate(self.single_adult(yearly_income=limits[0] - 1, county=county)))
-                self.assert_ineligible(self.calculate(self.single_adult(yearly_income=limits[0], county=county)))
+    def test_each_served_county_at_its_own_line(self) -> None:
+        """Figures copied from TDHCA's 2026 ESG table, not read back from the calculator."""
+        cases = (
+            # county, ZIP in that county, household size, 30% AMFI figure
+            ("Tarrant", "76102", 3, 29_800),
+            ("Tarrant", "76102", 8, 43_700),
+            ("Travis", "78701", 3, 36_300),
+            ("Travis", "78701", 8, 53_200),
+            ("Nueces", "78401", 3, 22_600),
+            ("Nueces", "78401", 8, 33_150),
+            ("Dallas", "75201", 3, 32_750),
+            ("Dallas", "75201", 8, 48_000),
+            ("El Paso", "79901", 3, 22_600),
+            ("El Paso", "79901", 8, 33_150),
+            ("Harris", "77002", 3, 28_100),
+            ("Harris", "77002", 8, 41_200),
+            ("Collin", "75074", 3, 32_750),
+            ("Collin", "75074", 8, 48_000),
+            ("Bexar", "78205", 3, 27_200),
+            ("Bexar", "78205", 8, 39_900),
+        )
+        for county, zipcode, size, limit in cases:
+            for income, eligible in ((limit - 1, True), (limit, False)):
+                with self.subTest(county=county, size=size, income=str(income)):
+                    screen = self.make_screen(household_size=size, county=county, zipcode=zipcode)
+                    self.add_member(screen, "headOfHousehold", 40, yearly_income=income)
+                    for _ in range(size - 1):
+                        self.add_member(screen, "child", 5)
+
+                    self.assertEqual(self.calculate(screen).eligible, eligible)
 
     # --- missing answers ---
+
+    def test_cents_over_the_line_fail(self) -> None:
+        """Income is compared unrounded, so a few cents over the whole-dollar line still fails."""
+        screen = self.make_screen(household_size=1)
+        head = self.add_member(screen, "headOfHousehold", 35)
+        self.add_income(head, 21_850.40, frequency="yearly")
+
+        self.assert_ineligible(self.calculate(screen))
+
+    def test_income_table_is_read_only(self) -> None:
+        with self.assertRaises(TypeError):
+            TxHhsp.income_limits["Lubbock"] = (1,) * 8
 
     def test_blank_county_is_not_served(self) -> None:
         self.assert_ineligible(self.calculate(self.single_adult(county="")))

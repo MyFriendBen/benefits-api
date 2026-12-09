@@ -1,3 +1,5 @@
+from types import MappingProxyType
+
 from programs.framework.base import Eligibility, PaymentUnit, ProgramCalculator
 import programs.framework.eligibility_messages as messages
 
@@ -41,18 +43,20 @@ class TxHhsp(ProgramCalculator):
 
     # TDHCA, ESG Area Median Family Income, effective 2026-06-01, sheet
     # "2026 30% AMFI Limits - Texas": the "30% Area Median Income for N people" figures,
-    # households of 1 to 8, for the principal county of each HHSP city.
-    income_limit_year = 2026
-    income_limits = {
-        "Tarrant": (23_200, 26_500, 29_800, 33_100, 35_750, 38_400, 41_050, 43_700),  # Arlington, Fort Worth
-        "Travis": (28_250, 32_250, 36_300, 40_300, 43_550, 46_750, 50_000, 53_200),  # Austin
-        "Nueces": (17_600, 20_100, 22_600, 25_100, 27_150, 29_150, 31_150, 33_150),  # Corpus Christi
-        "Dallas": (25_450, 29_100, 32_750, 36_350, 39_300, 42_200, 45_100, 48_000),  # Dallas
-        "El Paso": (17_600, 20_100, 22_600, 25_100, 27_150, 29_150, 31_150, 33_150),  # El Paso
-        "Harris": (21_850, 25_000, 28_100, 31_200, 33_700, 36_200, 38_700, 41_200),  # Houston
-        "Collin": (25_450, 29_100, 32_750, 36_350, 39_300, 42_200, 45_100, 48_000),  # Plano
-        "Bexar": (21_150, 24_200, 27_200, 30_200, 32_650, 35_050, 37_450, 39_900),  # San Antonio
-    }
+    # households of 1 to 8, for the principal county of each HHSP city. Read-only, since the
+    # class attribute is shared by every screen.
+    income_limits = MappingProxyType(
+        {
+            "Tarrant": (23_200, 26_500, 29_800, 33_100, 35_750, 38_400, 41_050, 43_700),  # Arlington, Fort Worth
+            "Travis": (28_250, 32_250, 36_300, 40_300, 43_550, 46_750, 50_000, 53_200),  # Austin
+            "Nueces": (17_600, 20_100, 22_600, 25_100, 27_150, 29_150, 31_150, 33_150),  # Corpus Christi
+            "Dallas": (25_450, 29_100, 32_750, 36_350, 39_300, 42_200, 45_100, 48_000),  # Dallas
+            "El Paso": (17_600, 20_100, 22_600, 25_100, 27_150, 29_150, 31_150, 33_150),  # El Paso
+            "Harris": (21_850, 25_000, 28_100, 31_200, 33_700, 36_200, 38_700, 41_200),  # Houston
+            "Collin": (25_450, 29_100, 32_750, 36_350, 39_300, 42_200, 45_100, 48_000),  # Plano
+            "Bexar": (21_150, 24_200, 27_200, 30_200, 32_650, 35_050, 37_450, 39_900),  # San Antonio
+        }
+    )
 
     dependencies = [
         "county",
@@ -70,7 +74,7 @@ class TxHhsp(ProgramCalculator):
             return
 
         # income_limit: strictly below the line ("below 30 percent of median family income")
-        gross_income = int(self.screen.calc_gross_income("yearly", ["all"]))
+        gross_income = self.screen.calc_gross_income("yearly", ["all"])
         income_limit = self.income_limit(limits)
         e.condition(gross_income < income_limit, messages.income(gross_income, income_limit))
 
