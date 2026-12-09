@@ -499,7 +499,7 @@ class BuildContextTests(TestCase):
             ["If you are eligible for SNAP, enroll in SNAP before applying for Lifeline."],
         )
 
-    def test_prior_tax_year_warning_has_its_years_filled_in(self):
+    def test_prior_tax_year_warning_has_its_years_filled_in(self) -> None:
         """The results page fills {priorYear}/{currentYear} in the browser; the assistant
         reads the raw text, so it has to get the same substitution, not the placeholders."""
         self.add_snapshot_row("snap")
@@ -509,12 +509,12 @@ class BuildContextTests(TestCase):
         self.programs["snap"].save()
         seed_warning(self.programs["snap"], "_prior_tax_year", "These results are for the {priorYear} tax year.")
 
-        with mock.patch("django.utils.timezone.localdate", return_value=date(2026, 9, 23)):
+        with mock.patch("screener.clock.today", return_value=date(2026, 9, 23)):
             context = self.context()
 
         self.assertEqual(context["eligible_programs"][0]["warnings"], ["These results are for the 2025 tax year."])
 
-    def test_prior_tax_year_warning_is_hidden_when_the_program_is_not_on_last_year(self):
+    def test_prior_tax_year_warning_is_hidden_when_the_program_is_not_on_last_year(self) -> None:
         self.add_snapshot_row("snap")
         self.programs["snap"].year, _ = FederalPoveryLimit.objects.get_or_create(
             year="2026", defaults={"period": "2026"}
@@ -522,12 +522,12 @@ class BuildContextTests(TestCase):
         self.programs["snap"].save()
         seed_warning(self.programs["snap"], "_prior_tax_year", "These results are for the {priorYear} tax year.")
 
-        with mock.patch("django.utils.timezone.localdate", return_value=date(2026, 9, 23)):
+        with mock.patch("screener.clock.today", return_value=date(2026, 9, 23)):
             context = self.context()
 
         self.assertNotIn("warnings", context["eligible_programs"][0])
 
-    def test_prior_tax_year_warnings_cost_no_query_per_program(self):
+    def test_prior_tax_year_warnings_cost_no_query_per_program(self) -> None:
         """The warning gate reads each program's `year`; it's loaded with the program
         query, so a second program carrying the warning costs no extra query."""
         fpl, _ = FederalPoveryLimit.objects.get_or_create(year="2025", defaults={"period": "2025"})
@@ -537,7 +537,7 @@ class BuildContextTests(TestCase):
             self.add_snapshot_row(name)
 
         def query_count(expected_warned: int) -> int:
-            with mock.patch("django.utils.timezone.localdate", return_value=date(2026, 9, 23)):
+            with mock.patch("screener.clock.today", return_value=date(2026, 9, 23)):
                 with CaptureQueriesContext(connection) as captured:
                     context = self.context()
             self.assertEqual(sum("warnings" in p for p in context["eligible_programs"]), expected_warned)

@@ -4,6 +4,20 @@
 
 Our test suite includes unit tests and integration tests. Integration tests use **VCR (Video Cassette Recorder)** to record and replay HTTP interactions, making them fast and deterministic while still validating real API behavior.
 
+### Test dates
+
+Tests never run on the real date. Eligibility reads the calendar only through
+`screener.clock.today()`, and `conftest.py::frozen_screening_date` pins it to `TEST_TODAY`
+(`programs/programs/testing_fixtures/clock.py`) in every test.
+
+- **Need another date?** Set `reference_date` on a `CustomCalculatorTestCase`, or patch
+  `screener.clock.today`. Don't build expected values from `date.today()` or
+  `timezone.now()`: read `clock.today()`.
+- **Testing current-date behavior itself?** Mark the test `@pytest.mark.real_clock`.
+- **New code that needs today's date for eligibility** calls `clock.today()` as a module
+  attribute, so the fixture can reach it. Timestamps (`timezone.now()`) stay real.
+- **Moving `TEST_TODAY`** is a deliberate change: pick a date whose figures are published.
+
 ---
 
 ## Running Tests
@@ -343,7 +357,7 @@ already building a DB household by hand, not on principle.
 | builder | what it makes |
 | -- | -- |
 | `make_screen(white_label_code, state_code, household_size=…, zipcode=…, county=…)` | the household. `household_size` drives FPL and SMI lookups and is **not** derived from the members added afterwards |
-| `add_member(screen, relationship, age, **kwargs)` | a member, with an uninsured `Insurance` record — the relation is non-null, so a calculator reading `member.insurance` raises without it. The age is written as a `birth_year_month`; pass `birth_year_month` instead (with `age=None`) when a scenario turns on a calendar date, and pin `reference_date` so it does not drift. Both at once must agree. Condition checkboxes (`student`, `pregnant`, `disabled`, …) default to False, as the screener sends them; `TestMatchesTheScreener` holds the fixture to a screener-shaped payload |
+| `add_member(screen, relationship, age, **kwargs)` | a member, with an uninsured `Insurance` record — the relation is non-null, so a calculator reading `member.insurance` raises without it. The age is written as a `birth_year_month`; pass `birth_year_month` instead (with `age=None`) when a scenario turns on a calendar date, and set `reference_date` when it needs a date other than `TEST_TODAY` (see [Test dates](#test-dates)). Both at once must agree. Condition checkboxes (`student`, `pregnant`, `disabled`, …) default to False, as the screener sends them; `TestMatchesTheScreener` holds the fixture to a screener-shaped payload |
 | `set_age(member, age)` | changes an existing member's age. Never assign `member.age` directly — `calc_age()` reads the birth month, which would still say the old age |
 | `add_income(member, amount, income_type="wages", frequency="monthly")` | an income stream, stated as the scenario states it — `calc_gross_income` annualizes by frequency. Sets `has_income`, as the screener does |
 | `add_expense(member, amount, expense_type="rent")` | an expense, for programs that net it out of income |
@@ -524,7 +538,7 @@ git push
 **Possible causes**:
 1. **Cassettes not committed**: Check `git status`
 2. **Different test data**: Ensure test data is deterministic
-3. **Time-dependent tests**: Mock time.time() or dates
+3. **Time-dependent tests**: a test reading the real date instead of `clock.today()` (see [Test dates](#test-dates))
 
 ### API responses changed
 

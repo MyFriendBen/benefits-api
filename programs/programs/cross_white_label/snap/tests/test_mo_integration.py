@@ -41,7 +41,7 @@ TODAY = date(int(YEAR), 1, 15)
 class TestMoSnapResolves(PeIntegrationTestCase):
     """A Missouri household PolicyEngine should find eligible comes back with a benefit."""
 
-    def test_single_parent_two_children_under_the_income_limit(self):
+    def test_single_parent_two_children_under_the_income_limit(self) -> None:
         """Three-person St. Louis City household on $1,500/month in wages.
 
         Well under Missouri's 130% FPL gross-income limit for a household of three, with no
@@ -62,8 +62,7 @@ class TestMoSnapResolves(PeIntegrationTestCase):
         add_member(screen, 3, "child", 4)
         program = make_program("mo", "mo_snap", YEAR)
 
-        with patch("programs.programs.cross_white_label.snap.base.date") as mock_date:
-            mock_date.today.return_value = TODAY
+        with patch("screener.clock.today", return_value=TODAY):
             eligibility = calc_pe_program(screen, MoSnap, program)
 
         self.assertTrue(eligibility.eligible)

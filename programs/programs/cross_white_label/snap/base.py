@@ -1,10 +1,10 @@
 """SNAP."""
 
 import logging
-from datetime import date
 
 from programs.framework.pe_base import PolicyEngineSpmCalulator
 import programs.framework.pe_dependencies as dependency
+from screener import clock
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +80,7 @@ class Snap(PolicyEngineSpmCalulator):
         and `YYYY-MM` has to name a month that year had: a past year reads December, a
         future year January.
         """
-        today = date.today()
+        today = clock.today()
 
         try:
             requested_year = int(self.pe_period)

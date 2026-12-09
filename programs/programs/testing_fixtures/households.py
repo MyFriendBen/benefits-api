@@ -13,7 +13,7 @@ keeps one import and the engine's own rules stay in one place.
 from datetime import date
 from typing import Optional
 
-from django.utils import timezone
+from screener import clock
 
 from programs.models import FederalPoveryLimit, Program
 from screener.models import Expense, HouseholdMember, IncomeStream, Insurance, Screen, WhiteLabel
@@ -57,7 +57,7 @@ def birth_year_month_for_age(age: float, reference_date: Optional[date] = None) 
     year and month only (`day` is always 1), so anything finer rounds to the nearest month.
     """
     months = round(age * 12)
-    reference = reference_date or timezone.now().date()
+    reference = reference_date or clock.today()
     total = reference.year * 12 + reference.month - months
 
     return date((total - 1) // 12, (total - 1) % 12 + 1, 1)
