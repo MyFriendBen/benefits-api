@@ -29,7 +29,7 @@ interactions:
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
       {"2026": false}, "spm_unit_cash_assets": {"2026": 0}, "childcare_expenses":
       {"2026": 0.0}, "mo_tanf": {"2026": null}}}, "marital_units": {}}, "version":
-      "2.153.8"}'
+      "2.162.1"}'
     headers:
       Accept:
       - '*/*'
@@ -77,10 +77,10 @@ interactions:
         {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
         {"2026": false}, "spm_unit_cash_assets": {"2026": 0}, "childcare_expenses":
         {"2026": 0.0}, "mo_tanf": {"2026": 408.0}}}, "marital_units": {}}, "policyengine_bundle":
-        {"model_version": "2.153.8", "data_version": null, "dataset": null}}'
+        {"model_version": "2.162.1", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
       Content-Length:
       - '2494'
       access-control-allow-origin:
@@ -88,15 +88,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 02 Dec 2026 21:17:45 GMT
+      - Wed, 09 Dec 2026 20:30:34 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-85c98fc7a315b19879596d102898f9b4-28a69ef7faabff2e-00
+      - 00-62d6699869d021ebdefdc5a925592d87-63a86be2fb83a768-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 85c98fc7a315b19879596d102898f9b4
+      - 62d6699869d021ebdefdc5a925592d87
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -104,15 +104,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 45c5f125-7df6-4c98-8f99-00b5f22e3819
+      - 8de4d8be-9175-42bd-89a2-ff522e98c567
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '57'
+      - '39'
       x-ratelimit-reset:
-      - '1796246268'
+      - '1796848242'
     status:
       code: 200
       message: OK
