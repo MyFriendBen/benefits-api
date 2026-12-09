@@ -84,6 +84,13 @@ RETRY_BACKOFF_MAX_SECONDS = 30
 # `client_message_id` and pay for a second reply. So the retry runs this long after the
 # call STARTED (never sooner than RETRY_BACKOFF_SECONDS after the failure).
 AI_SERVICE_BUSY_SECONDS = 45
+# Redaction waits this long after the turn before its first attempt. On staging Twilio
+# answered 404 to an update two seconds after the text came in and blanked the same
+# message minutes later (MFB-2648); a message seconds old is not reliably updatable.
+REDACTION_DELAY_SECONDS = 30
+# A redaction that still gets a 404 tries once more this much later. A second 404 is
+# dead-lettered: the body may still be at Twilio, so it must raise the alarm.
+REDACTION_NOT_FOUND_RETRY_SECONDS = 45
 
 # Per attempt. A turn makes one ai-service call, AI_SERVICE_WORKER_TIMEOUT (35s,
 # screener/assistant.py), and up to six Twilio calls at 10s each: read the inbound's
@@ -102,9 +109,10 @@ AI_SERVICE_BUSY_SECONDS = 45
 # dead-letter row. Only a job that swallows the soft limit, or hangs where Python cannot
 # interrupt it, gets that far. The broker's visibility_timeout (settings, 300s) must
 # outlast the longest a fetched job can stay unacknowledged, or a slow job is handed out
-# twice: the retry countdown, then a wait for a free child (up to one attempt), then its
-# own attempt. That is the longest countdown (at most AI_SERVICE_BUSY_SECONDS) +
-# 2 * TIME_LIMIT_SECONDS: 45 + 250 = 295s.
+# twice: the countdown, then a wait for a free child (up to one attempt), then its own
+# attempt. That is the longest countdown (AI_SERVICE_BUSY_SECONDS and
+# REDACTION_NOT_FOUND_RETRY_SECONDS, 45; REDACTION_DELAY_SECONDS is 30) +
+# 2 * TIME_LIMIT_SECONDS: 45 + 250 = 295s. Keep every countdown at 45s or less.
 SOFT_TIME_LIMIT_SECONDS = 115
 TIME_LIMIT_SECONDS = 125
 
@@ -145,6 +153,11 @@ class AiServiceMayStillBeWorking(TransientTurnError):
     @property
     def countdown(self) -> int:
         return max(RETRY_BACKOFF_SECONDS, math.ceil(AI_SERVICE_BUSY_SECONDS - self.elapsed))
+
+
+class InboundNotFoundAtTwilio(TransientTurnError):
+    """Twilio answered 404 to the redaction of an inbound it delivered to us moments ago.
+    Retried once, REDACTION_NOT_FOUND_RETRY_SECONDS later; dead-lettered after that."""
 
 
 class TooManyDeliveries(Exception):
@@ -416,15 +429,16 @@ class RedactionTask(SidMaskingTask):
         return _uuid_or_none(conversation_id), _sid_or_none(message_sid)
 
 
-@shared_task(base=RedactionTask, name="screener.benji_sms_redact_inbound", queue=BENJI_SMS_QUEUE)
-def benji_sms_redact_inbound(message_sid: str, conversation_id: Optional[str] = None) -> bool:
+@shared_task(bind=True, base=RedactionTask, name="screener.benji_sms_redact_inbound", queue=BENJI_SMS_QUEUE)
+def benji_sms_redact_inbound(self: RedactionTask, message_sid: str, conversation_id: Optional[str] = None) -> bool:
     """Blank one inbound text's body at Twilio once its turn is over (MFB-2648; privacy
     companion v3, item 6). Returns whether a message was redacted.
 
-    `conversation_id` is only for the dead-letter row, as for the media deletion. Safe to
-    run twice. A failure Twilio might not repeat is retried; one that fails every attempt
-    is dead-lettered, which is the alarm that the body may still be at Twilio: blank it
-    from the console or the API.
+    Queued REDACTION_DELAY_SECONDS after the turn (`enqueue_redaction`). `conversation_id`
+    is only for the dead-letter row, as for the media deletion. Safe to run twice. A
+    failure Twilio might not repeat is retried, and so is a 404, on a longer countdown;
+    one that fails every attempt is dead-lettered, which is the alarm that the body may
+    still be at Twilio: blank it from the console or the API.
     """
     sid = _sid_or_none(message_sid)
     if sid is None:
@@ -432,6 +446,18 @@ def benji_sms_redact_inbound(message_sid: str, conversation_id: Optional[str] = 
     try:
         return redact_inbound(sid)
     except BenjiSmsRedactError as exc:
+        if exc.not_found:
+            # Same one retry as autoretry_for would give, on a longer countdown, and the
+            # same budget: a 404 after a retried 5xx is dead-lettered at once. Past the
+            # last attempt, Celery raises the error, and on_failure dead-letters it.
+            # Logged so the worker log shows how long Twilio took (no SID).
+            logger.warning(
+                "Benji SMS redaction: Twilio answered 404 on attempt %d (conversation %s).",
+                self.request.retries + 1,
+                _uuid_or_none(conversation_id),
+            )
+            not_found = InboundNotFoundAtTwilio("Twilio answered 404 to the inbound's redaction.")
+            raise self.retry(exc=not_found, countdown=REDACTION_NOT_FOUND_RETRY_SECONDS)
         if exc.retryable:
             raise TransientTurnError(f"Inbound redaction failed at Twilio (status={exc.status}).") from None
         raise
@@ -532,8 +558,8 @@ def enqueue_apology(conversation_id: Any, message_sid: Any) -> AsyncResult:
 
 
 def enqueue_redaction(message_sid: Any, conversation_id: Any = None) -> AsyncResult:
-    """Queue the redaction of one inbound text's body at Twilio (MFB-2648). Same checks
-    as `enqueue_media_deletion`."""
+    """Queue the redaction of one inbound text's body at Twilio (MFB-2648), to run
+    REDACTION_DELAY_SECONDS from now. Same checks as `enqueue_media_deletion`."""
     sid = _sid_or_none(message_sid)
     if sid is None:
         raise ValueError("message_sid must be a Twilio message SID (SM or MM, then 32 hex digits).")
@@ -543,4 +569,6 @@ def enqueue_redaction(message_sid: Any, conversation_id: Any = None) -> AsyncRes
         if conversation is None:
             raise ValueError("conversation_id must be a UUID.")
     require_broker()
-    return benji_sms_redact_inbound.apply_async(args=(sid, conversation), queue=BENJI_SMS_QUEUE)
+    return benji_sms_redact_inbound.apply_async(
+        args=(sid, conversation), queue=BENJI_SMS_QUEUE, countdown=REDACTION_DELAY_SECONDS
+    )
