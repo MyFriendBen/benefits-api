@@ -139,10 +139,23 @@ class TxBccs(ProgramCalculator):
         )
         gross = gross.quantize(Decimal(1), rounding=ROUND_CEILING)
 
-        child_support = Decimal(str(self.screen.calc_expenses("monthly", ["childSupport"])))
-        care = Decimal(str(self.screen.calc_expenses("monthly", ["childCare", "dependentCare"])))
+        child_support = self._monthly_expenses(["childSupport"])
+        care = self._monthly_expenses(["childCare", "dependentCare"])
 
         return gross - child_support - min(care, self.dependent_care_cap)
+
+    def _monthly_expenses(self, types: list[str]) -> Decimal:
+        """Each expense's monthly amount, rounded to the cent. `Expense.monthly()` multiplies by
+        a float-built `Decimal(4.35)`, so 100 dollars a week comes back a hair under 435 and,
+        unrounded, would turn away a household exactly at the limit."""
+        return sum(
+            (
+                Decimal(expense.monthly()).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                for expense in self.screen.expenses.all()
+                if expense.type in types
+            ),
+            Decimal(0),
+        )
 
     @cached_property
     def dependent_care_cap(self) -> Decimal:

@@ -343,6 +343,15 @@ class TestIncome(TxBccsTestCase):
 
         self.assert_ineligible(self.calculate(screen))  # 2,661
 
+    def test_weekly_child_support_at_the_limit(self) -> None:
+        """100 dollars a week of child support is 435 a month, to the cent: 3,095 − 435 = 2,660."""
+        for wages, eligible in ((3_095, True), (3_096, False)):
+            with self.subTest(wages=wages):
+                screen = self.make_screen(household_size=1)
+                self.add_expense(self.head(screen, 30, wages), 100, "childSupport", frequency="weekly")
+
+                self.assertEqual(self.calculate(screen).eligible, eligible)
+
     def test_other_expenses_are_not_deducted(self) -> None:
         screen = self.make_screen(household_size=1)
         self.add_expense(self.head(screen, 30, 2_700), 500, "rent")
