@@ -112,10 +112,10 @@ class TestSpecScenarios(NjCtcTestCase):
         # Turned 6 in December of the tax year.
         self.assertIneligible(self.parent_and_child(24_000, child_age=6, child_month=12)[0])
 
-    def test_12_child_who_has_turned_6_since_the_tax_year_ended(self):
+    def test_12_child_who_has_turned_6_since_the_tax_year_ended(self) -> None:
         screen, _, child = self.parent_and_child(24_000, child_age=5, child_month=1)
         # Pin the screening date after the January birthday that follows the tax year.
-        with patch.object(Screen, "get_reference_date", lambda _self: date(2026, 10, 1)):
+        with patch.object(Screen, "get_reference_date", lambda _self: date(self.tax_year + 1, 10, 1)):
             self.assertEqual(child.calc_age(), 6)
             self.assertValue(screen, 1_000)
 

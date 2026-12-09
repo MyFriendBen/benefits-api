@@ -14,7 +14,7 @@ aggregation, monthly-to-yearly conversion) or about an accessor (``calc_age``,
 own semantics rather than the calculator's.
 
 Ages are fixed integers rather than birth dates: the spec's scenarios state
-birth years and months, but deriving an age from ``timezone.now()`` would break
+birth years and months, but deriving an age from ``screener.clock.today()`` would break
 the suite on a calendar boundary, and no rule here turns on the month.
 
 The income limits every scenario is measured against come from the program

@@ -70,10 +70,10 @@ class CustomCalculatorTestCase(TestCase):
     default_zipcode: str = ""
     default_county: str = ""
 
-    #: Set when scenarios are written against a fixed calendar date rather than an age — a
-    #: program start date, an enrollment window, a birth month copied from a spec. Ages built
-    #: by `add_member` need no such pin, since they are derived against the same clock the
-    #: calculator reads, but a literal `birth_year_month` drifts out of its window without one.
+    #: The screening date, for scenarios whose values belong to a year: a program start date,
+    #: an enrollment window, a birth month copied from a spec. Derive it from that year (e.g.
+    #: `date(TAX_YEAR + 1, 3, 1)`) so rolling the year moves it. Unset, tests run on
+    #: `TEST_TODAY` (`conftest.py::frozen_screening_date`).
     reference_date: Optional[date] = None
 
     #: Set False when the calculator never reads `self.program` — no FPL or SMI lookup, no
@@ -145,15 +145,16 @@ class CustomCalculatorTestCase(TestCase):
             cls.program = Mock()
             cls.program_year = None
 
-    def setUp(self):
-        """Freeze `Screen.get_reference_date` when the subclass pinned one."""
+    def setUp(self) -> None:
+        """Set `screener.clock.today` to `reference_date` when the subclass pinned one. Patching
+        the clock rather than `Screen.get_reference_date` keeps everything that reads today on
+        the one date: screen ages, SNAP's month, the prior-tax-year warning."""
         super().setUp()
 
         if self.reference_date is None:
             return
 
-        frozen = self.reference_date
-        patcher = patch.object(Screen, "get_reference_date", lambda _self: frozen)
+        patcher = patch("screener.clock.today", return_value=self.reference_date)
         patcher.start()
         self.addCleanup(patcher.stop)
 

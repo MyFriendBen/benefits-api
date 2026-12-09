@@ -48,6 +48,11 @@ class TestMoSnapResolves(PeIntegrationTestCase):
         assets, so the ordinary pathway applies — Missouri did not adopt BBCE, and nothing
         here is categorically eligible.
         """
+        # Before the household is built, so its ages and SNAP's month read the same date.
+        patcher = patch("screener.clock.today", return_value=TODAY)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
         screen = make_screen(
             1,
             white_label_code="mo",
@@ -62,8 +67,7 @@ class TestMoSnapResolves(PeIntegrationTestCase):
         add_member(screen, 3, "child", 4)
         program = make_program("mo", "mo_snap", YEAR)
 
-        with patch("screener.clock.today", return_value=TODAY):
-            eligibility = calc_pe_program(screen, MoSnap, program)
+        eligibility = calc_pe_program(screen, MoSnap, program)
 
         self.assertTrue(eligibility.eligible)
         # $487/month, as of `TODAY`. Missouri's FY2026 three-person max allotment less 30%
