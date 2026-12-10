@@ -16,7 +16,9 @@ answer is known to differ, the test is a strict ``xfail`` naming the discrepancy
 refresh shows when PolicyEngine's fix lands.
 """
 
+from datetime import date
 from typing import Callable, Optional
+from unittest.mock import patch
 
 import pytest
 
@@ -58,6 +60,16 @@ KNOWN_DISCREPANCIES: dict[int, str] = {
 
 class TestIlEarlyHeadStartScenarios(PeIntegrationTestCase):
     """The IL spec's PolicyEngine-gated scenarios, at the suite's PolicyEngine version (``PE_TEST_VERSION``)."""
+
+    #: December of the program year, the month the cassettes were recorded at. SNAP reads its
+    #: monthly outputs at the screening month, so the date is part of the request body.
+    SCREENING_DATE = date(int(YEAR), 12, 1)
+
+    def setUp(self) -> None:
+        super().setUp()
+        patcher = patch("screener.clock.today", return_value=self.SCREENING_DATE)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def run_scenario(self, number: int) -> tuple[Eligibility, Eligibility]:
         gate_class, members = SCENARIOS[number]
