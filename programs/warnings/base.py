@@ -1,12 +1,11 @@
 from datetime import date
 from typing import Optional
 
-from django.utils import timezone
-
 from programs.federal import serves_screen
 from programs.models import Program, WarningMessage
 from programs.framework.base import Eligibility
 from programs.util import Dependencies
+from screener import clock
 from screener.models import Screen
 
 
@@ -16,7 +15,7 @@ def fill_warning_placeholders(text: str, today: Optional[date] = None) -> str:
     The results page fills these in the browser (`WarningMessage.tsx`); this is the same
     substitution for server-side readers of the raw text, such as the assistant context.
     """
-    year = (today or timezone.localdate()).year
+    year = (today or clock.today()).year
     return text.replace("{priorYear}", str(year - 1)).replace("{currentYear}", str(year))
 
 

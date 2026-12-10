@@ -31,11 +31,8 @@ class SnapMonthTestCase(TestCase):
         self.white_label, _ = WhiteLabel.objects.get_or_create(
             code="co", defaults={"name": "Colorado", "state_code": "CO"}
         )
-        self.screen = Screen.objects.create(
-            white_label=self.white_label, zipcode="80504", county="Boulder County", household_size=1, completed=False
-        )
 
-    def calculator(self, period, calculator=CoSnap):
+    def calculator(self, period: str, calculator: type[Snap] = CoSnap) -> Snap:
         fpl = FederalPoveryLimit.objects.filter(year=period).first()
         if fpl is None:
             # bulk_create bypasses FederalPoveryLimit.save()'s validation that `period`
@@ -53,36 +50,37 @@ class SnapMonthTestCase(TestCase):
             self._programs[calculator.program_code] = program
         program.year = fpl
         program.save()
-        return calculator(self.screen, program, {})
+        # A new screen each time: a screen fixes its date on first read, and these tests move
+        # the date between calls.
+        screen = Screen.objects.create(
+            white_label=self.white_label, zipcode="80504", county="Boulder County", household_size=1, completed=False
+        )
+        return calculator(screen, program, {})
 
 
 class TestMonthFollowsToday(SnapMonthTestCase):
-    def test_current_year_reads_the_current_month(self):
+    def test_current_year_reads_the_current_month(self) -> None:
         """In September we ask PolicyEngine about September."""
-        with patch("programs.programs.cross_white_label.snap.base.date") as mock_date:
-            mock_date.today.return_value = date(2026, 9, 2)
+        with patch("screener.clock.today", return_value=date(2026, 9, 2)):
             self.assertEqual(self.calculator("2026").pe_period_month, "09")
 
-    def test_the_month_is_zero_padded(self):
+    def test_the_month_is_zero_padded(self) -> None:
         """`YYYY-MM` is a string PolicyEngine parses -- "2026-9" is not a period."""
-        with patch("programs.programs.cross_white_label.snap.base.date") as mock_date:
-            mock_date.today.return_value = date(2026, 1, 15)
+        with patch("screener.clock.today", return_value=date(2026, 1, 15)):
             calculator = self.calculator("2026")
             self.assertEqual(calculator.pe_period_month, "01")
             self.assertEqual(calculator.pe_month_period, "2026-01")
 
-    def test_every_month_of_the_current_year_is_reachable(self):
+    def test_every_month_of_the_current_year_is_reachable(self) -> None:
         """No month is skipped or clamped away while the configured year is the current one."""
         for month in range(1, 13):
             with self.subTest(month=month):
-                with patch("programs.programs.cross_white_label.snap.base.date") as mock_date:
-                    mock_date.today.return_value = date(2026, month, 1)
+                with patch("screener.clock.today", return_value=date(2026, month, 1)):
                     self.assertEqual(self.calculator("2026").pe_period_month, f"{month:02d}")
 
-    def test_october_reads_october_so_a_fiscal_year_state_re_bases(self):
+    def test_october_reads_october_so_a_fiscal_year_state_re_bases(self) -> None:
         """Colorado's BBCE limit moves to the new guidelines on Oct 1."""
-        with patch("programs.programs.cross_white_label.snap.base.date") as mock_date:
-            mock_date.today.return_value = date(2026, 10, 1)
+        with patch("screener.clock.today", return_value=date(2026, 10, 1)):
             self.assertEqual(self.calculator("2026").pe_period_month, "10")
 
 
@@ -90,38 +88,33 @@ class TestMonthStaysInsideTheRequestedYear(SnapMonthTestCase):
     """`pe_period` comes from the program's configured FPL row, which may lag or lead
     today. The month still has to name one the requested year actually had."""
 
-    def test_a_past_year_reads_december(self):
-        with patch("programs.programs.cross_white_label.snap.base.date") as mock_date:
-            mock_date.today.return_value = date(2026, 9, 2)
+    def test_a_past_year_reads_december(self) -> None:
+        with patch("screener.clock.today", return_value=date(2026, 9, 2)):
             self.assertEqual(self.calculator("2025").pe_period_month, "12")
 
-    def test_a_future_year_reads_january(self):
-        with patch("programs.programs.cross_white_label.snap.base.date") as mock_date:
-            mock_date.today.return_value = date(2026, 9, 2)
+    def test_a_future_year_reads_january(self) -> None:
+        with patch("screener.clock.today", return_value=date(2026, 9, 2)):
             self.assertEqual(self.calculator("2027").pe_period_month, "01")
 
-    def test_a_past_year_does_not_borrow_a_month_from_today(self):
+    def test_a_past_year_does_not_borrow_a_month_from_today(self) -> None:
         """December is the state a finished year ended in; today's month is meaningless."""
-        with patch("programs.programs.cross_white_label.snap.base.date") as mock_date:
-            mock_date.today.return_value = date(2026, 3, 15)
+        with patch("screener.clock.today", return_value=date(2026, 3, 15)):
             self.assertNotEqual(self.calculator("2024").pe_period_month, "03")
             self.assertEqual(self.calculator("2024").pe_period_month, "12")
 
-    def test_a_non_numeric_period_falls_back_rather_than_raising(self):
+    def test_a_non_numeric_period_falls_back_rather_than_raising(self) -> None:
         """Defensive: misconfiguration degrades to a month and warns, rather than raising
         inside eligibility calculation and taking down every program on the screen."""
-        with patch("programs.programs.cross_white_label.snap.base.date") as mock_date:
-            mock_date.today.return_value = date(2026, 9, 2)
+        with patch("screener.clock.today", return_value=date(2026, 9, 2)):
             with self.assertLogs("programs.programs.cross_white_label.snap.base", "WARNING"):
                 self.assertEqual(self.calculator("not-a-year").pe_period_month, "01")
 
 
 class TestEveryVariantInherits(SnapMonthTestCase):
-    def test_all_snap_variants_read_the_same_month(self):
+    def test_all_snap_variants_read_the_same_month(self) -> None:
         """One screen carries every program, and the month is part of the period key a
         monthly output is read back at, so the variants must not disagree."""
-        with patch("programs.programs.cross_white_label.snap.base.date") as mock_date:
-            mock_date.today.return_value = date(2026, 9, 2)
+        with patch("screener.clock.today", return_value=date(2026, 9, 2)):
             for calculator in SNAP_VARIANTS:
                 with self.subTest(calculator=calculator.__name__):
                     self.assertEqual(self.calculator("2026", calculator).pe_period_month, "09")

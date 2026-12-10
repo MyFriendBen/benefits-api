@@ -14,7 +14,7 @@ question about income-type filtering (``calc_gross_income`` with ``exclude``, th
 own semantics rather than the calculator's.
 
 Ages are fixed integers derived against the spec's reference year, 2026 — a
-``birth_year_month`` would make every age a function of ``timezone.now()`` and
+``birth_year_month`` would make every age a function of ``screener.clock.today()`` and
 break the suite on a calendar boundary. Scenario 6's claim is specifically about
 ``age_from_date`` granting 65 during the birth month, so that one test does set
 ``birth_year_month`` and pins the reference date to the spec's 2026-08-20.
