@@ -113,7 +113,7 @@ class TestMaEtvScenarios(CustomCalculatorTestCase):
 
     def test_scenario_8_student_in_a_household_with_a_parent(self) -> None:
         screen = self.make_screen(2)
-        self.add_person(screen, "headOfHousehold", 45, False, False, monthly_income=4_000)
+        self.add_person(screen, "headOfHousehold", 45, False, False)
         self.add_person(screen, "child", 19, True, True)
 
         e = self.calculate(screen)
@@ -175,7 +175,16 @@ class TestMaEtvBoundariesAndMissingAnswers(CustomCalculatorTestCase):
         screen = self.make_screen(1)
         self.add_member(screen, "headOfHousehold", age=19, student=True, was_in_foster_care=None)
 
-        self.assertFalse(self.calculate(screen, missing=screen.missing_fields()).eligible)
+        missing = screen.missing_fields()
+        self.assertNotIn("was_in_foster_care", missing)
+        self.assertFalse(self.calculate(screen, missing=missing).eligible)
+
+    def test_turning_26_next_month_is_still_eligible(self) -> None:
+        """Born January 2001: 25 on 2026-12-01."""
+        screen = self.make_screen(1)
+        self.add_youth(screen, age=None, birth_year_month=date(2001, 1, 1))
+
+        self.assertTrue(self.calculate(screen).eligible)
 
     def test_blank_student_answer_drops_the_program(self) -> None:
         screen = self.make_screen(1)
