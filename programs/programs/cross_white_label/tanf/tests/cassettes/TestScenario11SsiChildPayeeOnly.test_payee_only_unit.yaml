@@ -29,7 +29,7 @@ interactions:
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
       {"2026": false}, "spm_unit_cash_assets": {"2026": 0}, "childcare_expenses":
       {"2026": 0.0}, "mo_tanf": {"2026": null}}}, "marital_units": {}}, "version":
-      "2.153.8"}'
+      "2.162.1"}'
     headers:
       Accept:
       - '*/*'
@@ -77,10 +77,10 @@ interactions:
         false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
         false}, "spm_unit_cash_assets": {"2026": 0}, "childcare_expenses": {"2026":
         0.0}, "mo_tanf": {"2026": 1632.0}}}, "marital_units": {}}, "policyengine_bundle":
-        {"model_version": "2.153.8", "data_version": null, "dataset": null}}'
+        {"model_version": "2.162.1", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      - h3=":443"; ma=2592000
       Content-Length:
       - '2494'
       access-control-allow-origin:
@@ -88,15 +88,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 02 Dec 2026 21:14:28 GMT
+      - Wed, 09 Dec 2026 20:29:49 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-c6c15bf9e68694e357a19efae2f3c49f-c83557e2d592f8ad-01
+      - 00-b932c17d174624dab9daded0b99afe55-93ff2a5bb6c45859-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - c6c15bf9e68694e357a19efae2f3c49f;o=1
+      - b932c17d174624dab9daded0b99afe55
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -104,15 +104,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 5848bc28-02de-421d-b22b-3a80625b3a75
+      - cccf95c5-ba44-4be9-92f0-97ad18de9638
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '59'
+      - '57'
       x-ratelimit-reset:
-      - '1796246121'
+      - '1796848242'
     status:
       code: 200
       message: OK

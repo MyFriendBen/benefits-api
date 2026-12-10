@@ -38,7 +38,7 @@ interactions:
       "tanf": {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
       {"2026": false}}}, "marital_units": {"401-402": {"members": ["401", "402"]}}},
-      "version": "2.153.8"}'
+      "version": "2.162.1"}'
     headers:
       Accept:
       - '*/*'
@@ -95,10 +95,10 @@ interactions:
         {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap":
         {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units":
         {"401-402": {"members": ["401", "402"]}}}, "policyengine_bundle": {"model_version":
-        "2.153.8", "data_version": null, "dataset": null}}'
+        "2.162.1", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
       Content-Length:
       - '3290'
       access-control-allow-origin:
@@ -106,15 +106,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 02 Dec 2026 20:54:51 GMT
+      - Wed, 09 Dec 2026 20:21:57 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-77d76c041d3ad81780b34a9f29d6d463-7d1a58f7030d2202-00
+      - 00-5d731e4cb82022dd97a5ed32a93328a0-2e8eb9e52e4e2f0d-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 77d76c041d3ad81780b34a9f29d6d463
+      - 5d731e4cb82022dd97a5ed32a93328a0
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -122,15 +122,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 12b9a3cf-92be-4c61-9750-d3513355e9be
+      - 8fa5db45-e247-449d-ab9f-c05de9e871e3
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '59'
+      - '45'
       x-ratelimit-reset:
-      - '1796244944'
+      - '1796847742'
     status:
       code: 200
       message: OK

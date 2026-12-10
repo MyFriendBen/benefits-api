@@ -21,7 +21,7 @@ interactions:
       ["201", "202"], "state_code": {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members":
       ["201", "202"], "tanf": {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
-      {"2026": false}}}, "marital_units": {}}, "version": "2.153.8"}'
+      {"2026": false}}}, "marital_units": {}}, "version": "2.162.1"}'
     headers:
       Accept:
       - '*/*'
@@ -61,7 +61,7 @@ interactions:
         "MO"}}}, "spm_units": {"spm_unit": {"members": ["201", "202"], "tanf": {"2026":
         0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
         false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
-        false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.153.8",
+        false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.162.1",
         "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
@@ -73,15 +73,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 02 Dec 2026 20:54:39 GMT
+      - Wed, 09 Dec 2026 20:21:48 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-1eb71a08be520e6dc5827efec9e5c133-c65be9efacc5b411-01
+      - 00-2847f0f65a7ef5dcc8d790f27ae68f4a-a7ac4181acaf8f10-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 1eb71a08be520e6dc5827efec9e5c133;o=1
+      - 2847f0f65a7ef5dcc8d790f27ae68f4a;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -89,15 +89,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 17606d6c-c641-499a-be77-625d9c1440ce
+      - 6a383c35-d125-48e9-b7b4-694219492f21
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '57'
+      - '47'
       x-ratelimit-reset:
-      - '1796244883'
+      - '1796847742'
     status:
       code: 200
       message: OK
