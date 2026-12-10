@@ -1,0 +1,182 @@
+name: AWS Deploy
+
+# Tests, builds and deploys benefits-api to one AWS environment. Called by
+# aws-deploy-staging.yml and aws-deploy-production.yml, which only decide when.
+#
+# This runs next to the Heroku deploy workflows and shares nothing with them: a
+# failure here never blocks a Heroku deploy, and the other way round.
+#
+# The deploy logic is in MyFriendBen/gh-actions (the same scripts the infra repo runs
+# by hand). The AWS side (roles, variables, the GitHub environment) is set up from the
+# infra repo: see its README, "GitHub Application Deploy Integration".
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: GitHub environment to deploy to (aws-staging or aws-production).
+        required: true
+        type: string
+      skip-tests:
+        description: Deploy without running the tests and the formatting check.
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Run Tests
+    if: ${{ !inputs.skip-tests }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      SECRET_KEY: django-insecure-test-key-ci-github-actions-only
+      DJANGO_SETTINGS_MODULE: benefits.settings
+      DB_NAME: test_benefits_db
+      DB_USER: postgres
+      DB_PASS: postgres
+      DB_HOST: localhost
+      DB_PORT: 5432
+      ENABLE_GOOGLE_INTEGRATIONS: false
+      # Same as deploy-staging.yml: without it the django_redis path goes untested.
+      REDIS_URL: redis://localhost:6379/0
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: test_benefits_db
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d test_benefits_db"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:8
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # This job runs repository test code and needs no Git access afterwards.
+          persist-credentials: false
+
+      # An absent token silently skips the HUD integration tests (see
+      # deploy-production.yml), so fail instead of deploying on thinner coverage.
+      - name: Require a HUD API token
+        env:
+          HUD_API_TOKEN: ${{ secrets.HUD_API_TOKEN }}
+        run: |
+          if [ -z "$HUD_API_TOKEN" ]; then
+            echo "::error::HUD_API_TOKEN is empty - the HUD integration tests would be skipped."
+            exit 1
+          fi
+
+      - name: Run tests
+        uses: ./.github/actions/run-tests
+        with:
+          # Strict playback, same as PR validation and the Heroku deploys.
+          vcr-mode: none
+          upload-coverage: "false"
+          hud-api-token: ${{ secrets.HUD_API_TOKEN }}
+
+  lint:
+    name: Check Formatting
+    if: ${{ !inputs.skip-tests }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: psf/black@stable
+        with:
+          options: --check --verbose
+          src: .
+
+  deploy:
+    name: Deploy Backend to AWS (${{ inputs.environment }})
+    needs: [test, lint]
+    # Runs when the gate passed, or was skipped on request; never when it failed.
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: ${{ inputs.environment }}
+    # One deploy per environment at a time; a newer one waits for the running one.
+    concurrency:
+      group: aws-deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      id-token: write # to request the OIDC token the AWS role trusts
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Sign in to AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # Builds the image, then runs bin/release.sh (migrate, add_config) on the ops
+      # task before any service takes the new code, as Heroku's release phase does. If
+      # it fails, the services keep running the previous version.
+      - name: Build, release and roll out
+        uses: MyFriendBen/gh-actions/aws-ecs-deploy@main
+        with:
+          deploy-config: ${{ vars.AWS_DEPLOY_CONFIG }}
+          image-repository: benefits-api
+          release-task: benefits-api-ops
+          release-command: bash bin/release.sh
+
+      # After the rollout, not in the release command: both syncs delete what the
+      # running code doesn't know (see .github/actions/heroku-post-release).
+      - name: Sync FPL values
+        uses: MyFriendBen/gh-actions/aws-ecs-run-task@main
+        with:
+          deploy-config: ${{ vars.AWS_DEPLOY_CONFIG }}
+          service: benefits-api-ops
+          command: python manage.py sync_fpl_values
+
+      - name: Sync feature flags
+        uses: MyFriendBen/gh-actions/aws-ecs-run-task@main
+        with:
+          deploy-config: ${{ vars.AWS_DEPLOY_CONFIG }}
+          service: benefits-api-ops
+          command: python manage.py sync_feature_flags
+
+      # Reports only; never fails the deploy.
+      - name: Audit program vintages
+        continue-on-error: true
+        uses: MyFriendBen/gh-actions/aws-ecs-run-task@main
+        with:
+          deploy-config: ${{ vars.AWS_DEPLOY_CONFIG }}
+          service: benefits-api-ops
+          command: python manage.py audit_program_vintage --ignore-unmapped
+
+      - name: Check PolicyEngine version pin
+        if: ${{ inputs.environment == 'aws-production' }}
+        uses: MyFriendBen/gh-actions/aws-ecs-run-task@main
+        with:
+          deploy-config: ${{ vars.AWS_DEPLOY_CONFIG }}
+          service: benefits-api-ops
+          command: python manage.py check_pe_version_pin

@@ -1,0 +1,30 @@
+name: AWS Deploy to Staging
+
+# Migration stage 1 (development): deploys to AWS staging on every push to the
+# aws-deploy branch. In stage 2 (dual deploy) the branch below becomes main, next to
+# the Heroku workflow deploy-staging.yml, which stays as it is.
+
+on:
+  push:
+    branches:
+      - aws-deploy
+  workflow_dispatch:
+    inputs:
+      skip-tests:
+        description: Deploy without running the tests and the formatting check
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/aws-deploy.yml
+    with:
+      environment: aws-staging
+      skip-tests: ${{ inputs.skip-tests || false }}
+    permissions:
+      id-token: write
+      contents: read
+    secrets: inherit
