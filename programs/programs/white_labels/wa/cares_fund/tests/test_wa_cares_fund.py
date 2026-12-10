@@ -29,7 +29,7 @@ class TestWaCaresFund(CustomCalculatorTestCase):
 
     # Registration
 
-    def test_program_code_matches_record(self) -> None:
+    def test_program_code(self) -> None:
         self.assertEqual(WaCaresFund.program_code, "wa_cares_fund")
 
     def test_constants(self) -> None:
@@ -131,6 +131,9 @@ class TestWaCaresFund(CustomCalculatorTestCase):
         self.assertEqual(e.value, 36_500)
 
     def test_no_age_and_no_birth_date_is_not_eligible(self) -> None:
+        # Covers the calculator's `age is not None` guard only. Through the eligibility
+        # endpoint, a member with neither reports `age` missing and the program is dropped
+        # before `member_eligible` runs (see `test_missing_dependency_drops_the_program`).
         screen = self.make_screen()
         member = self.member(screen, 40, disabled=True)
         member.birth_year_month = None
@@ -149,7 +152,7 @@ class TestWaCaresFund(CustomCalculatorTestCase):
 
         self.assertTrue(self.calculate(screen).eligible)
 
-    def test_missing_disability_answer_drops_the_program(self) -> None:
+    def test_missing_dependency_drops_the_program(self) -> None:
         for field in ("disabled", "visually_impaired", "long_term_disability", "age"):
             with self.subTest(field=field):
                 screen = self.make_screen()
