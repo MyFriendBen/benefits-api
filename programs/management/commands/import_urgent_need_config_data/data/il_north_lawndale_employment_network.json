@@ -1,0 +1,31 @@
+{
+  "white_label": {
+    "code": "il"
+  },
+  "need": {
+    "external_name": "il_north_lawndale_employment_network",
+    "category_type": {
+      "external_name": "reentry_resources"
+    },
+    "type_short": [
+      "reentry resources"
+    ],
+    "phone_number": "+17736381825",
+    "translations": {
+      "name": "North Lawndale Employment Network (NLEN)",
+      "description": "Job training and fair-chance employment for returning citizens and others facing barriers to work, including the U-Turn Permitted program and transitional jobs at Sweet Beginnings. Info sessions Tuesdays at 10am and Thursdays at 1pm.",
+      "link": "https://nlen.org/",
+      "warning": "",
+      "website_description": "Find job training and fair-chance employment in North Lawndale",
+      "notification_message": ""
+    },
+    "functions": [],
+    "counties": [
+      "Cook"
+    ],
+    "required_expense_types": [],
+    "active": true,
+    "low_confidence": false,
+    "show_on_current_benefits": true
+  }
+}

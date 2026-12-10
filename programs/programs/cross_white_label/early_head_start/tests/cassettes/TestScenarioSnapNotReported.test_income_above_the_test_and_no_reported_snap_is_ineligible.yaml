@@ -27,7 +27,7 @@ interactions:
       {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["301", "302", "303"],
       "tanf": {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
-      {"2026": false}}}, "marital_units": {}}, "version": "2.153.8"}'
+      {"2026": false}}}, "marital_units": {}}, "version": "2.162.1"}'
     headers:
       Accept:
       - '*/*'
@@ -73,10 +73,10 @@ interactions:
         "302", "303"], "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
         {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
         {"2026": false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version":
-        "2.153.8", "data_version": null, "dataset": null}}'
+        "2.162.1", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
       Content-Length:
       - '2345'
       access-control-allow-origin:
@@ -84,15 +84,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 02 Dec 2026 20:53:16 GMT
+      - Wed, 09 Dec 2026 20:21:34 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-ee7d378248288e2262616860c17078d4-6accf65f701b9071-00
+      - 00-dfb80c6156042f8f5a54b7c2bfeff004-59c41a1facd6fcac-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - ee7d378248288e2262616860c17078d4
+      - dfb80c6156042f8f5a54b7c2bfeff004
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -100,15 +100,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - d19d5ad3-90ef-4313-9013-560e4a27782b
+      - 2f0a78a3-01a4-49e9-a0c3-7e111d8401aa
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '56'
+      - '52'
       x-ratelimit-reset:
-      - '1796244823'
+      - '1796847742'
     status:
       code: 200
       message: OK
