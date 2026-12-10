@@ -59,7 +59,7 @@ from integrations.clients.policyengine.policy_engine import PEData, calc_pe_elig
 from integrations.external_api_status import track_external_api_failures, get_external_api_failures
 from programs.util import DependencyError, Dependencies, UnregisteredCalculatorError, UpstreamAbsentError
 from programs.framework.gates import force_calculated_codes
-from programs.federal import filter_programs_by_name, visible_program, visible_to, visible_to_code
+from programs.federal import filter_programs_by_name, shown_in_results, visible_program, visible_to, visible_to_code
 from programs.models import (
     Document,
     Navigator,
@@ -525,7 +525,7 @@ def eligibility_results(
         excluded_names = [p.name_abbreviated for p in referrer.remove_programs.all()]
 
     all_programs = (
-        Program.objects.filter(visible_to(screen.white_label), active=True, category__isnull=False)
+        Program.objects.filter(shown_in_results(screen.white_label), active=True, category__isnull=False)
         .select_related("white_label")
         .prefetch_related(
             "legal_status_required",

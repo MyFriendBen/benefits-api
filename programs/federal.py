@@ -33,6 +33,11 @@ logger = logging.getLogger(__name__)
 
 FEDERAL_WHITE_LABEL = "federal"
 
+# White labels whose results leave out every federal program. This also hides any program added
+# to `federal` later, with no warning. Results only: the current-benefits step and its saves
+# still see federal programs, so a household can still report it gets one.
+WHITE_LABELS_WITHOUT_FEDERAL_PROGRAMS: frozenset[str] = frozenset({"cesn"})
+
 
 def visible_to(white_label: "WhiteLabel", prefix: str = "") -> Q:
     """Programs a screen under `white_label` sees: the white label's own plus the federal ones.
@@ -40,6 +45,14 @@ def visible_to(white_label: "WhiteLabel", prefix: str = "") -> Q:
     `prefix` reaches the program through a relation, e.g. `prefix="program__"` on CurrentBenefit.
     """
     return Q(**{f"{prefix}white_label": white_label}) | Q(**{f"{prefix}white_label__code": FEDERAL_WHITE_LABEL})
+
+
+def shown_in_results(white_label: "WhiteLabel") -> Q:
+    """Programs a screen under `white_label` may show in results: `visible_to`, without the federal
+    ones for a white label in `WHITE_LABELS_WITHOUT_FEDERAL_PROGRAMS`."""
+    if white_label.code in WHITE_LABELS_WITHOUT_FEDERAL_PROGRAMS:
+        return Q(white_label=white_label)
+    return visible_to(white_label)
 
 
 def visible_to_code(white_label_code: str, prefix: str = "") -> Q:

@@ -166,6 +166,51 @@ class TestResults(FederalProgramsTestCase):
         self.assertEqual([p["program_id"] for p in data], [kept.id])
 
 
+class TestWhiteLabelsWithoutFederalPrograms(FederalProgramsTestCase):
+    """A white label in `WHITE_LABELS_WITHOUT_FEDERAL_PROGRAMS` shows only its own programs in
+    results, while its current-benefits step and saves still see federal ones."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.cesn = WhiteLabel.objects.create(name="CESN", code="cesn", state_code="CO")
+
+    def test_its_results_leave_out_federal_programs(self) -> None:
+        self.program(self.federal, "fed_account")
+        own = self.program(self.cesn, "cesn_only")
+
+        data, _ = self.results(self.screen(self.cesn))
+
+        self.assertEqual([p["program_id"] for p in data], [own.id])
+
+    def test_other_white_labels_still_get_federal_programs(self) -> None:
+        federal = self.program(self.federal, "fed_account")
+        self.program(self.cesn, "cesn_only")
+        state = self.program(self.co, "co_only")
+
+        data, _ = self.results(self.screen(self.co))
+
+        self.assertEqual(sorted(p["program_id"] for p in data), sorted([federal.id, state.id]))
+
+    def test_its_current_benefits_page_still_includes_federal_programs(self) -> None:
+        federal = self.program(self.federal, "fed_account", show_on_current_benefits=True)
+        own = self.program(self.cesn, "cesn_only", show_on_current_benefits=True)
+
+        data = ProgramCategorySerializer(self.category, context={"white_label": "cesn"}).data
+
+        self.assertEqual(sorted(p["id"] for p in data["programs"]), sorted([federal.id, own.id]))
+
+    def test_its_current_benefit_write_still_resolves_a_federal_program(self) -> None:
+        federal = self.program(self.federal, "fed_account")
+        screen = self.screen(self.cesn)
+
+        _write_current_benefits(screen, ["fed_account"])
+
+        self.assertEqual(
+            list(CurrentBenefit.objects.filter(screen=screen).values_list("program_id", flat=True)), [federal.id]
+        )
+        self.assertTrue(screen.has_benefit("fed_account"))
+
+
 class TestWarningsOnFederalPrograms(FederalProgramsTestCase):
     """A federal program carries every state's warnings for it; each state sees only its own."""
 
@@ -191,12 +236,12 @@ class TestWarningsOnFederalPrograms(FederalProgramsTestCase):
         self.assertEqual(self.shown(self.screen(self.wa)), sorted([self.label(national), self.label(wa_warning)]))
 
     def test_another_white_label_in_the_same_state_sees_the_states_warning(self) -> None:
-        """A `cesn` screen is in Colorado, so it sees `co`'s warning."""
+        """A screen on another Colorado white label sees `co`'s warning."""
         federal_program = self.program(self.federal, "fed_wic")
         co_warning = self.warning(self.co, federal_program)
-        cesn = WhiteLabel.objects.create(name="CESN", code="cesn", state_code="CO")
+        co_partner = WhiteLabel.objects.create(name="Colorado Partner", code="co_partner", state_code="CO")
 
-        self.assertEqual(self.shown(self.screen(cesn)), [self.label(co_warning)])
+        self.assertEqual(self.shown(self.screen(co_partner)), [self.label(co_warning)])
 
     def test_a_state_program_still_shows_a_warning_another_white_label_owns(self) -> None:
         """Only federal programs are filtered: rows are shared by external_name across white labels."""
