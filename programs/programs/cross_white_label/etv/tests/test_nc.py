@@ -4,7 +4,7 @@ Unit tests for North Carolina ETV (``nc_etv``), one per scenario in the spec's s
 Spec: program-ops ``programs/cross_white_label/etv/nc/etv_nc_spec.md``.
 
 North Carolina sets a minimum age of 18 and an age limit of 26 on the federal base, and pays a
-student enrolled less than half-time $2,500 instead of $5,000. The rules the base owns are tested
+student enrolled less than half-time $2,500 instead of $5,000, unless they are in job training. The rules the base owns are tested
 in ``test_base.py``; here each is checked once, at North Carolina's own values.
 
 The value is the annual maximum, not an award. The spec's "Known scenario gaps" (how and when
@@ -42,6 +42,10 @@ class TestNcEtvClass(CustomCalculatorTestCase):
         """A blank answer reads as full time, so it must not drop the program."""
         self.assertNotIn("student_full_time", NcEtv.dependencies)
 
+    def test_student_job_training_program_is_not_a_declared_dependency(self) -> None:
+        """A blank answer reads as not job training, so it must not drop the program."""
+        self.assertNotIn("student_job_training_program", NcEtv.dependencies)
+
 
 class NcEtvBase(CustomCalculatorTestCase):
     calculator_class = NcEtv
@@ -60,6 +64,7 @@ class NcEtvBase(CustomCalculatorTestCase):
         foster: bool,
         student: bool,
         full_time: Optional[bool] = True,
+        job_training: Optional[bool] = False,
         **kwargs: Any,
     ) -> None:
         self.add_member(
@@ -69,6 +74,7 @@ class NcEtvBase(CustomCalculatorTestCase):
             was_in_foster_care=foster,
             student=student,
             student_full_time=full_time if student else None,
+            student_job_training_program=job_training if student else None,
             **kwargs,
         )
 
@@ -159,6 +165,15 @@ class TestNcEtvScenarios(NcEtvBase):
         self.assertEqual(self.eligible_flags(e), [True, True])
         self.assertEqual(e.value, 7_500)
 
+    def test_scenario_11_job_training_student_who_answered_no_to_the_half_time_question(self) -> None:
+        screen = self.make_screen(1)
+        self.add_person(screen, "headOfHousehold", 20, True, True, full_time=False, job_training=True)
+
+        e = self.calculate(screen)
+
+        self.assertTrue(e.eligible)
+        self.assertEqual(e.value, 5_000)
+
 
 class TestNcEtvBoundariesAndMissingAnswers(NcEtvBase):
     """What the spec's scenarios cannot show: ages from a birth month, and blank answers."""
@@ -210,6 +225,26 @@ class TestNcEtvBoundariesAndMissingAnswers(NcEtvBase):
 
         self.assertTrue(e.eligible)
         self.assertEqual(e.value, 5_000)
+
+    def test_blank_job_training_answer_with_less_than_half_time_gets_the_part_time_amount(self) -> None:
+        """Spec §7: only a job-training answer of ``True`` keeps the $5,000 cap."""
+        screen = self.make_screen(1)
+        self.add_member(
+            screen,
+            "headOfHousehold",
+            age=20,
+            was_in_foster_care=True,
+            student=True,
+            student_full_time=False,
+            student_job_training_program=None,
+        )
+
+        missing = screen.missing_fields()
+        self.assertNotIn("student_job_training_program", missing)
+        e = self.calculate(screen, missing=missing)
+
+        self.assertTrue(e.eligible)
+        self.assertEqual(e.value, 2_500)
 
     def test_blank_foster_care_answer_is_not_eligible(self) -> None:
         screen = self.make_screen(1)

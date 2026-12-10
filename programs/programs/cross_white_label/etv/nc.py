@@ -23,9 +23,12 @@ class NcEtv(Etv):
     The value is per eligible member and is the yearly maximum, not a guaranteed award: $5,000 for
     a full-time student and $2,500 for one enrolled less than half-time (``student_full_time`` is
     ``False``). The screener asks "half-time or more", so a half-time student is given the
-    full-time maximum. A blank answer reads as full time, because a screen saved before the
-    question was required can reach the calculator without it; ``student_full_time`` is therefore
-    not a declared dependency.
+    full-time maximum. That question names only colleges, so a job-training student
+    (``student_job_training_program`` is ``True``) who answers "no" is not shown to be part time
+    and also gets the full-time maximum. A blank half-time answer reads as full time, because a
+    screen saved before the question was required can reach the calculator without it, and a blank
+    job-training answer reads as not job training. Neither field is therefore a declared
+    dependency.
 
     Gaps beyond the base's (none of them evaluated, all recorded in the spec):
 
@@ -50,6 +53,6 @@ class NcEtv(Etv):
     part_time_amount: ClassVar[int] = PART_TIME_CAP
 
     def member_value(self, member: HouseholdMember) -> int:
-        if member.student_full_time is False:
+        if member.student_full_time is False and member.student_job_training_program is not True:
             return self.part_time_amount
         return VOUCHER_CAP
