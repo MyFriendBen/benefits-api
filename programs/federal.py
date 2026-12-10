@@ -1,6 +1,7 @@
 """
 Federal programs: one `Program` row under the `federal` white label, shown to every white
-label instead of a copy per state.
+label instead of a copy per state. A white label in `WHITE_LABELS_WITHOUT_FEDERAL_PROGRAMS`
+leaves them out of its results (`shown_in_results`) but still sees them everywhere else.
 
 A federal row is prefixed like every other white label's — `federal_trump_account`, not
 `trump_account` — so no program is left under a bare name. The prefix is also the
@@ -77,7 +78,7 @@ def serves_screen(owner: "WhiteLabel", program: "Program", screen_white_label: "
     A federal program is one row every white label sees, so it carries every state's navigators and
     warnings for it, and each state should see only its own. On a federal program a row applies when
     its owner is `federal`, the screen's white label, or another white label in the screen's state
-    (same `state_code`, so a `cesn` screen sees `co`'s); a white label with no state matches only
+    (same `state_code`, so a screen on another Colorado white label sees `co`'s); a white label with no state matches only
     itself. On any other program every row applies: navigators are global by `external_name`, so a
     state program may use one another white label imported first.
 

@@ -199,6 +199,17 @@ class TestWhiteLabelsWithoutFederalPrograms(FederalProgramsTestCase):
 
         self.assertEqual(sorted(p["id"] for p in data["programs"]), sorted([federal.id, own.id]))
 
+    def test_its_has_benefits_step_still_lists_federal_programs(self) -> None:
+        self.program(self.federal, "fed_account", show_in_has_benefits_step=True)
+        self.program(self.cesn, "cesn_only", show_in_has_benefits_step=True)
+        client = APIClient()
+        client.force_authenticate(user=User.objects.create_user(email_or_cell="c@example.com", password="pw"))
+
+        response = client.get("/api/screener-options/cesn/has-benefits-programs/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(sorted(p["name_abbreviated"] for p in response.data), ["cesn_only", "fed_account"])
+
     def test_its_current_benefit_write_still_resolves_a_federal_program(self) -> None:
         federal = self.program(self.federal, "fed_account")
         screen = self.screen(self.cesn)
