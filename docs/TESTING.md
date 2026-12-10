@@ -24,7 +24,8 @@ use depends on what it asserts:
   which follows today as the results page does, not the date the screen was run. Timestamps
   (`timezone.now()`) are never pinned.
 - **Pin with `screener.clock.today`, not `patch.object(Screen, "get_reference_date", …)`.** The
-  older pattern, still in a few tests, moves screen ages only, not SNAP's month or the warning.
+  older pattern, still in a few tests, moves everything that reads the screen's date (ages,
+  SNAP's month) but not the prior-tax-year warning, which reads `clock.today()`.
 - **Pins apply from `setUp` on.** A screen fixes its date the first time it's read, which
   `add_member` does. So start a pin before building the household, and build households in
   `setUp` or the test, not in `setUpTestData` or `setUpClass`, which run before any pin.
