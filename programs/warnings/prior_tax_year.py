@@ -1,6 +1,5 @@
-from django.utils import timezone
-
 from programs.warnings.base import WarningCalculator
+from screener import clock
 
 
 class PriorTaxYear(WarningCalculator):
@@ -22,4 +21,4 @@ class PriorTaxYear(WarningCalculator):
         except (TypeError, ValueError):
             return False
 
-        return program_year == timezone.localdate().year - 1
+        return program_year == clock.today().year - 1

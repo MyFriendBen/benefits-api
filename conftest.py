@@ -723,6 +723,31 @@ def clear_cache():
 
 
 @pytest.fixture(autouse=True)
+def frozen_screening_date(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Give a test that pins no date of its own `TEST_TODAY` rather than the real date.
+
+    `screener.clock.today()` is how eligibility reads the calendar (screen ages, SNAP's month,
+    the prior-tax-year warning). On the real date, a test that mixes a fixed year with a
+    date-derived age passes for part of the year and fails after New Year or a member's
+    birthday. A test's own pin (`reference_date`, or a patch of `screener.clock.today`) wins,
+    but only for screens built after it starts: a screen fixes its date on first read, which
+    `add_member` does. A test of date-dependent behavior is marked `real_clock`.
+
+    Function-scoped, so `setUpTestData`, `setUpClass` and wider fixtures run before it, on the
+    real date: build households in `setUp` or the test. Timestamps (`timezone.now()`) stay
+    real, since code compares them with Postgres `NOW()`.
+    """
+    if request.node.get_closest_marker("real_clock"):
+        yield
+        return
+
+    from programs.programs.testing_fixtures.clock import TEST_TODAY
+
+    with patch("screener.clock.today", return_value=TEST_TODAY):
+        yield
+
+
+@pytest.fixture(autouse=True)
 def pe_versions_offline(request: pytest.FixtureRequest) -> Iterator[None]:
     """Answer PolicyEngine's ``/versions/us`` lookup locally in every non-integration test.
 

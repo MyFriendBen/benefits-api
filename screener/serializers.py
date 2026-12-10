@@ -2,7 +2,7 @@ import logging
 from typing import Any
 from datetime import date
 from django.db import IntegrityError, transaction
-from django.utils import timezone
+from screener import clock
 from sentry_sdk import capture_message
 
 logger = logging.getLogger(__name__)
@@ -86,7 +86,7 @@ class HouseholdMemberSerializer(serializers.ModelSerializer):
     birth_month = serializers.IntegerField(required=False, allow_null=True)
     energy_calculator = EnergyCalculatorMemberSerializer(required=False, allow_null=True)
 
-    def validate(self, data):
+    def validate(self, data: dict[str, Any]) -> dict[str, Any]:
         birth_year = data.pop("birth_year", None)
         birth_month = data.pop("birth_month", None)
 
@@ -98,7 +98,7 @@ class HouseholdMemberSerializer(serializers.ModelSerializer):
 
         birth_year_month = date(year=birth_year, month=birth_month, day=1)
 
-        if birth_year_month > timezone.now().date():
+        if birth_year_month > clock.today():
             raise serializers.ValidationError("Birth year and month are in the future")
 
         data["birth_year_month"] = birth_year_month
