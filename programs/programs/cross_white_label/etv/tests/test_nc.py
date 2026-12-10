@@ -4,8 +4,9 @@ Unit tests for North Carolina ETV (``nc_etv``), one per scenario in the spec's s
 Spec: program-ops ``programs/cross_white_label/etv/nc/etv_nc_spec.md``.
 
 North Carolina sets a minimum age of 18 and an age limit of 26 on the federal base, and pays a
-student enrolled less than half-time $2,500 instead of $5,000, unless they are in job training. The rules the base owns are tested
-in ``test_base.py``; here each is checked once, at North Carolina's own values.
+student enrolled less than half-time $2,500 instead of $5,000, unless they are in job training.
+The rules the base owns are tested in ``test_base.py``; here each is checked once, at North
+Carolina's own values.
 
 The value is the annual maximum, not an award. The spec's "Known scenario gaps" (how and when
 foster care ended, school qualification, prior ETV before 21, satisfactory progress, the five-year
@@ -163,6 +164,7 @@ class TestNcEtvScenarios(NcEtvBase):
 
         self.assertTrue(e.eligible)
         self.assertEqual(self.eligible_flags(e), [True, True])
+        self.assertEqual([m.value for m in e.eligible_members], [5_000, 2_500])
         self.assertEqual(e.value, 7_500)
 
     def test_scenario_11_job_training_student_who_answered_no_to_the_half_time_question(self) -> None:

@@ -2,7 +2,7 @@
 
 from typing import ClassVar
 
-from programs.programs.cross_white_label.etv.base import VOUCHER_CAP, Etv
+from programs.programs.cross_white_label.etv.base import Etv
 from screener.models import HouseholdMember
 
 # NC State Compliance Supplement 93.599 (April 2026), §III.E: students attending part time
@@ -16,9 +16,8 @@ class NcEtv(Etv):
     $5,000 a year toward college or job training for North Carolina youth who were in foster care.
 
     Everything is inherited from ``Etv`` except North Carolina's ages and its value. A youth must
-    be at least 18 (``age_floor``, the only state with an application age above 14) and younger
-    than 26 (``etv_age_limit``), per the spec. A member is eligible when they ticked "Ever in foster
-    care", are 18 to 25 and are a student.
+    be at least 18 (``age_floor``) and younger than 26 (``etv_age_limit``), per the spec. A member
+    is eligible when they ticked "Ever in foster care", are 18 to 25 and are a student.
 
     The value is per eligible member and is the yearly maximum, not a guaranteed award: $5,000 for
     a full-time student and $2,500 for one enrolled less than half-time (``student_full_time`` is
@@ -55,4 +54,4 @@ class NcEtv(Etv):
     def member_value(self, member: HouseholdMember) -> int:
         if member.student_full_time is False and member.student_job_training_program is not True:
             return self.part_time_amount
-        return VOUCHER_CAP
+        return self.member_amount
