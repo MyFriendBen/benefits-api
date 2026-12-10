@@ -11,7 +11,10 @@ class IlEtv(Etv):
     year toward college or job training for Illinois youth who were in foster care.
 
     Everything is inherited from ``Etv`` except Illinois's age limit: a youth must be younger than
-    26 (``etv_age_limit``), per the spec. Illinois keeps the federal minimum age of 14. A member is
+    26 (``etv_age_limit``), per the spec. The minimum age of 14 is the federal default, inherited on
+    the spec's unconfirmed assumption: no Illinois source found states a floor (the DCFS ETV flyer
+    gives only 16+ for adoption or guardianship and 18+ for aging out, and the program page gives
+    none for youth in care). Confirm with the DCFS ETV coordinator before release. A member is
     eligible when they ticked "Ever in foster care", are 14 to 25 and are a student. The value is
     $5,000 per eligible member, the yearly maximum and not a guaranteed award.
 

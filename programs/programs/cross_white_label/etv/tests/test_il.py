@@ -3,8 +3,9 @@ Unit tests for Illinois ETV (``il_etv``), one per scenario in the spec's section
 
 Spec: program-ops ``programs/cross_white_label/etv/il/etv_il_spec.md``.
 
-Illinois sets one thing on the federal base: an age limit of 26. It keeps the federal minimum age
-of 14. The rules the base owns (foster care tile, student, the $5,000 cap) are tested in
+Illinois sets one thing on the federal base: an age limit of 26. It inherits the federal minimum
+age of 14; the spec marks that inheritance unconfirmed and no Illinois source states a floor (see
+``IlEtv``). The rules the base owns (foster care tile, student, the $5,000 cap) are tested in
 ``test_base.py``; here each is checked once, at Illinois's own values.
 
 The value is the annual $5,000 maximum, not an award. The spec's "Known scenario gaps" (how foster
@@ -35,7 +36,7 @@ class TestIlEtvClass(CustomCalculatorTestCase):
         self.assertEqual(IlEtv.program_code, "il_etv")
 
     def test_illinois_ages_and_value(self) -> None:
-        """Spec §4: the federal floor of 14, younger than 26; §7: the $5,000 cap per member."""
+        """Spec §4: the federal floor of 14 (inherited, unconfirmed for IL), younger than 26; §7: the $5,000 cap."""
         self.assertEqual(IlEtv.age_floor, 14)
         self.assertEqual(IlEtv.etv_age_limit, 26)
         self.assertEqual(IlEtv.member_amount, VOUCHER_CAP)
@@ -59,6 +60,12 @@ class TestIlEtvScenarios(CustomCalculatorTestCase):
     def eligible_flags(self, e: Eligibility) -> list[bool]:
         return [m.eligible for m in e.eligible_members]
 
+    def assert_sole_member_rejected(self, e: Eligibility) -> None:
+        """The one member is excluded (not the screen dropped) and carries no value."""
+        self.assertFalse(e.eligible)
+        self.assertEqual(self.eligible_flags(e), [False])
+        self.assertEqual(e.value, 0)
+
     def test_scenario_1_former_foster_youth_in_college(self) -> None:
         screen = self.make_screen(1)
         self.add_person(screen, "headOfHousehold", 20, True, True)
@@ -81,7 +88,7 @@ class TestIlEtvScenarios(CustomCalculatorTestCase):
         screen = self.make_screen(1)
         self.add_person(screen, "headOfHousehold", 13, True, True)
 
-        self.assertFalse(self.calculate(screen).eligible)
+        self.assert_sole_member_rejected(self.calculate(screen))
 
     def test_scenario_4_student_at_the_oldest_eligible_age(self) -> None:
         screen = self.make_screen(1)
@@ -97,19 +104,19 @@ class TestIlEtvScenarios(CustomCalculatorTestCase):
         screen = self.make_screen(1)
         self.add_person(screen, "headOfHousehold", 26, True, True)
 
-        self.assertFalse(self.calculate(screen).eligible)
+        self.assert_sole_member_rejected(self.calculate(screen))
 
     def test_scenario_6_student_never_in_foster_care(self) -> None:
         screen = self.make_screen(1)
         self.add_person(screen, "headOfHousehold", 20, False, True)
 
-        self.assertFalse(self.calculate(screen).eligible)
+        self.assert_sole_member_rejected(self.calculate(screen))
 
     def test_scenario_7_former_foster_youth_not_in_school(self) -> None:
         screen = self.make_screen(1)
         self.add_person(screen, "headOfHousehold", 20, True, False, monthly_income=1_500)
 
-        self.assertFalse(self.calculate(screen).eligible)
+        self.assert_sole_member_rejected(self.calculate(screen))
 
     def test_scenario_8_two_former_foster_youth_only_one_in_college(self) -> None:
         screen = self.make_screen(2)
@@ -150,12 +157,17 @@ class TestIlEtvBoundariesAndMissingAnswers(CustomCalculatorTestCase):
         kwargs.setdefault("age", 20)
         self.add_member(screen, "headOfHousehold", was_in_foster_care=True, student=True, **kwargs)
 
+    def assert_sole_member_rejected(self, e: Eligibility) -> None:
+        self.assertFalse(e.eligible)
+        self.assertEqual([m.eligible for m in e.eligible_members], [False])
+        self.assertEqual(e.value, 0)
+
     def test_turning_26_this_month_is_not_eligible(self) -> None:
         """Born December 2000: 26 on 2026-12-01, since the screener collects no day of birth."""
         screen = self.make_screen(1)
         self.add_youth(screen, age=None, birth_year_month=date(2000, 12, 1))
 
-        self.assertFalse(self.calculate(screen).eligible)
+        self.assert_sole_member_rejected(self.calculate(screen))
 
     def test_turning_26_next_month_is_still_eligible(self) -> None:
         """Born January 2001: 25 on 2026-12-01."""
@@ -176,7 +188,7 @@ class TestIlEtvBoundariesAndMissingAnswers(CustomCalculatorTestCase):
         screen = self.make_screen(1)
         self.add_youth(screen, age=None, birth_year_month=date(2013, 1, 1))
 
-        self.assertFalse(self.calculate(screen).eligible)
+        self.assert_sole_member_rejected(self.calculate(screen))
 
     def test_blank_foster_care_answer_is_not_eligible(self) -> None:
         """The tile is not a required field: blank reads as never in foster care."""
