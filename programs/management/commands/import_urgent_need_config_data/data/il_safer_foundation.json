@@ -1,0 +1,31 @@
+{
+  "white_label": {
+    "code": "il"
+  },
+  "need": {
+    "external_name": "il_safer_foundation",
+    "category_type": {
+      "external_name": "reentry_resources"
+    },
+    "type_short": [
+      "reentry resources"
+    ],
+    "phone_number": "+13129222200",
+    "translations": {
+      "name": "Safer Foundation",
+      "description": "Reentry organization offering job placement, training and education, and reentry support for people with a criminal record. Offices across Chicago and in South Holland.",
+      "link": "https://saferfoundation.org/",
+      "warning": "",
+      "website_description": "Find job placement, training, and reentry support after incarceration",
+      "notification_message": ""
+    },
+    "functions": [],
+    "counties": [
+      "Cook"
+    ],
+    "required_expense_types": [],
+    "active": true,
+    "low_confidence": false,
+    "show_on_current_benefits": true
+  }
+}

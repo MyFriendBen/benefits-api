@@ -129,6 +129,13 @@ class IlConfigurationData(ConfigurationData):
                 "_default_message": "Transportation",
             },
         },
+        "reentryResources": {
+            "icon": {"_icon": "Reentry_resources", "_classname": "option-card-icon"},
+            "text": {
+                "_label": "acuteConditionOptions.reentryResources",
+                "_default_message": "Reentry resources",
+            },
+        },
     }
 
     sign_up_options = {

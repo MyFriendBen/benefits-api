@@ -157,6 +157,11 @@ class BenjiSmsRedactError(BenjiSmsTwilioCallError):
 
     what = "Benji SMS inbound not redacted"
 
+    @property
+    def not_found(self) -> bool:
+        """Twilio said it holds no message under this SID (see `redact_inbound`)."""
+        return self.status == 404
+
 
 class BenjiSmsAlertsError(BenjiSmsTwilioCallError):
     """Twilio's error alerts could not be read."""
@@ -444,10 +449,14 @@ def redact_inbound(message_sid: str) -> bool:
     so the empty body is never answered. Like media deletion it is not behind the kill
     switch or the flag: turning Benji off must not leave people's texts at Twilio.
 
-    Safe to repeat: a body already blank is blanked again, and a message Twilio no longer
-    holds (404) counts as done and returns False. Does nothing in DEBUG, where no real
-    message exists. Raises `BenjiSmsRedactError`, which never carries the SID, when
-    Twilio is not configured or refuses.
+    Safe to repeat: a body already blank is blanked again. Does nothing in DEBUG, where
+    no real message exists, and returns False. Raises `BenjiSmsRedactError`, which never
+    carries the SID, when Twilio is not configured or refuses.
+
+    A 404 is raised, not taken as done (`BenjiSmsRedactError.not_found`). On staging,
+    Twilio answered 404 to the update about two seconds after the text came in, while
+    the same update minutes later blanked it. Nothing in our flow deletes a message, so a
+    404 is far likelier to be "not yet" than "gone"; the job decides what to do with it.
     """
     if settings.DEBUG:
         logger.warning("Benji SMS inbound redaction skipped: reason=debug")
@@ -457,15 +466,10 @@ def redact_inbound(message_sid: str) -> bool:
     try:
         twilio_client().messages(message_sid).update(body="")
     except TwilioRestException as e:
-        if e.status == 404:
-            return False
         # Twilio's message can quote the request URL, which holds the SID.
         raise BenjiSmsRedactError(e.status, e.code) from None
     except TwilioException as e:
-        status = _response_status(e)
-        if status == 404:
-            return False
-        raise BenjiSmsRedactError(status, None, type(e).__name__) from None
+        raise BenjiSmsRedactError(_response_status(e), None, type(e).__name__) from None
     except requests.RequestException as e:
         raise BenjiSmsRedactError(None, None, type(e).__name__) from None
     except ValueError as e:

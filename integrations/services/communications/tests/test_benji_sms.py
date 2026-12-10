@@ -532,9 +532,19 @@ class RedactInboundHttpTest(TestCase):
         # A blank Body redacts; a DELETE would lose the envelope a rerun reads `From` from.
         self.assertEqual(http.request.call_args.kwargs["data"], {"Body": ""})
 
-    def test_a_message_already_gone_is_done(self) -> None:
-        self.respond((404, '{"code": 20404, "message": "not found", "status": 404}'))
-        self.assertFalse(benji_sms.redact_inbound(INBOUND_SID))
+    def test_a_404_is_raised_not_taken_as_done(self) -> None:
+        # Twilio 404s an update to a text seconds old that it blanks minutes later; the
+        # job decides whether to try again (MFB-2648).
+        self.respond((404, f'{{"code": 20404, "message": "No {INBOUND_SID}", "status": 404}}'))
+        error = self.redact_error()
+        self.assertTrue(error.not_found)
+        self.assertFalse(error.retryable)
+        self.assertTrue(error.__suppress_context__)
+
+    def test_only_a_404_is_not_found(self) -> None:
+        for status in (None, 400, 429, 503):
+            with self.subTest(status=status):
+                self.assertFalse(benji_sms.BenjiSmsRedactError(status, None).not_found)
 
     def test_failures_are_retried_by_status(self) -> None:
         for status, retryable in [(503, True), (500, True), (429, True), (401, False), (400, False)]:

@@ -136,6 +136,7 @@ class Screen(models.Model):
     needs_transportation = models.BooleanField(default=False, blank=True, null=True)
     needs_medical_expenses_and_debt = models.BooleanField(default=False, blank=True, null=True)
     needs_drug_alcohol_use = models.BooleanField(default=False, blank=True, null=True)
+    needs_reentry_resources = models.BooleanField(default=False, blank=True, null=True)
     utm_id = models.CharField(max_length=64, blank=True, null=True)
     utm_source = models.CharField(max_length=64, blank=True, null=True)
     utm_medium = models.CharField(max_length=64, blank=True, null=True)

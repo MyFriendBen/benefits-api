@@ -2,6 +2,7 @@ from programs.framework.base import ProgramCalculator, Eligibility, MemberEligib
 import programs.framework.eligibility_messages as messages
 from .rate_data import SUBSIDY_RATE_TABLE, COPAYMENT_TABLE_A
 from programs.programs.shared.income import fpl_income_limit
+from programs.programs.white_labels.il.ccap_county_groups import ccap_county_group
 
 
 class IlChildCareAssistanceProgram(ProgramCalculator):
@@ -32,38 +33,12 @@ class IlChildCareAssistanceProgram(ProgramCalculator):
     # - The child's dependent blood-related and adoptive siblings
     child_relationships = ["child", "stepChild", "fosterChild", "grandChild", "sisterOrBrother", "stepSisterOrBrother"]
 
-    # County groups for rate determination - if not in Group 1A or Group 1B, automatically in Group 2
-    county_group_1a = ["Cook", "DeKalb", "DuPage", "Kane", "Kendall", "Lake", "McHenry"]
-    county_group_1b = [
-        "Boone",
-        "Champaign",
-        "Kankakee",
-        "Madison",
-        "McLean",
-        "Monroe",
-        "Ogle",
-        "Peoria",
-        "Rock Island",
-        "Sangamon",
-        "St. Clair",
-        "Tazewell",
-        "Whiteside",
-        "Will",
-        "Winnebago",
-        "Woodford",
-    ]
-
     # Income eligibility
     fpl_percent = 2.25  # 225% FPL for initial applications
 
     def get_county_group(self, county: str) -> str:
-        """Determine the county group (IA, IB, or II) for rate calculation"""
-        if county in self.county_group_1a:
-            return "GROUP_1A"
-        elif county in self.county_group_1b:
-            return "GROUP_1B"
-        else:
-            return "GROUP_2"  # All other Illinois counties
+        """The county's rate group (1A, 1B or 2), shared with every Illinois program priced from the CCAP table."""
+        return ccap_county_group(county)
 
     def household_eligible(self, e: Eligibility):
         """Check household-level eligibility conditions"""

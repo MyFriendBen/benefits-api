@@ -15,7 +15,7 @@ interactions:
       {"2026": "WYANDOTTE_COUNTY_KS"}}}, "spm_units": {"spm_unit": {"members": ["1"],
       "tanf": {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
-      {"2026": false}}}, "marital_units": {}}, "version": "2.153.8"}'
+      {"2026": false}}}, "marital_units": {}}, "version": "2.162.1"}'
     headers:
       Accept:
       - '*/*'
@@ -49,7 +49,7 @@ interactions:
         "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026": 0.0}, "receives_tanf":
         {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap":
         {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.153.8", "data_version": null,
+        {}}, "policyengine_bundle": {"model_version": "2.162.1", "data_version": null,
         "dataset": null}}'
     headers:
       Alt-Svc:
@@ -61,15 +61,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 02 Dec 2026 20:52:36 GMT
+      - Wed, 09 Dec 2026 20:19:19 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-f19bf5fd8e80947bf4b67afae712a775-28a1a30bf1fd5c55-01
+      - 00-e69dc795e5972b6c3d734e5ea399307d-c8a57be769882545-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - f19bf5fd8e80947bf4b67afae712a775;o=1
+      - e69dc795e5972b6c3d734e5ea399307d
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -77,15 +77,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 44d44f43-c75b-49bc-91f6-1c6b2dc93cbf
+      - 06789562-669f-4398-a130-19e2e43d6178
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '59'
+      - '58'
       x-ratelimit-reset:
-      - '1796244808'
+      - '1796847616'
     status:
       code: 200
       message: OK

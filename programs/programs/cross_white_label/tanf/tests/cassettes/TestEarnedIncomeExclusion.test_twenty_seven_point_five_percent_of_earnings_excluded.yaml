@@ -14,7 +14,7 @@ interactions:
       null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
       false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
       false}, "nc_tanf_countable_gross_unearned_income": {"2026": 0}, "nc_tanf": {"2026":
-      null}}}, "marital_units": {}}, "version": "2.153.8"}'
+      null}}}, "marital_units": {}}, "version": "2.162.1"}'
     headers:
       Accept:
       - '*/*'
@@ -47,7 +47,7 @@ interactions:
         false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap": {"2026":
         false}, "takes_up_snap_if_eligible": {"2026": false}, "nc_tanf_countable_gross_unearned_income":
         {"2026": 0}, "nc_tanf": {"2026": 1092.0}}}, "marital_units": {}}, "policyengine_bundle":
-        {"model_version": "2.153.8", "data_version": null, "dataset": null}}'
+        {"model_version": "2.162.1", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
@@ -58,15 +58,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Mon, 30 Nov 2026 20:32:18 GMT
+      - Wed, 09 Dec 2026 20:30:38 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-cc8b3b1478dd4782deaeb10011c185b5-090a7b8acba92476-00
+      - 00-9a23ce5b408dc98a7488aa0c86d4d4ed-3af2c3e4264c72f6-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - cc8b3b1478dd4782deaeb10011c185b5
+      - 9a23ce5b408dc98a7488aa0c86d4d4ed;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -74,9 +74,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - e4d10555-6a48-4b6d-941f-3055677197e0
+      - acddd1b9-cd8f-4d44-810c-bd5cd62ec097
       x-policyengine-route-channel:
       - frontier
+      x-ratelimit-limit:
+      - '60'
+      x-ratelimit-remaining:
+      - '51'
+      x-ratelimit-reset:
+      - '1796848244'
     status:
       code: 200
       message: OK

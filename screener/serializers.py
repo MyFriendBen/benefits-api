@@ -339,6 +339,7 @@ class ScreenSerializer(serializers.ModelSerializer):
             "needs_transportation",
             "needs_medical_expenses_and_debt",
             "needs_drug_alcohol_use",
+            "needs_reentry_resources",
             "utm_id",
             "utm_source",
             "utm_medium",

@@ -39,7 +39,7 @@ interactions:
       null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
       false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
       false}, "spm_unit_cash_assets": {"2026": 0}, "childcare_expenses": {"2026":
-      6000.0}, "mo_tanf": {"2026": null}}}, "marital_units": {}}, "version": "2.153.8"}'
+      6000.0}, "mo_tanf": {"2026": null}}}, "marital_units": {}}, "version": "2.162.1"}'
     headers:
       Accept:
       - '*/*'
@@ -98,11 +98,11 @@ interactions:
         {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap":
         {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}, "spm_unit_cash_assets":
         {"2026": 0}, "childcare_expenses": {"2026": 6000.0}, "mo_tanf": {"2026": 2400.0}}},
-        "marital_units": {}}, "policyengine_bundle": {"model_version": "2.153.8",
+        "marital_units": {}}, "policyengine_bundle": {"model_version": "2.162.1",
         "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      - h3=":443"; ma=2592000
       Content-Length:
       - '3414'
       access-control-allow-origin:
@@ -110,15 +110,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 02 Dec 2026 21:16:37 GMT
+      - Wed, 09 Dec 2026 20:30:18 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-d1467ee27be24df1fb2d917c6be9c79c-86a8f0d87baa8baa-01
+      - 00-266d77f23661edbbf9c9e8a5f3a8945f-f9ce3ed0309bc5a9-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - d1467ee27be24df1fb2d917c6be9c79c;o=1
+      - 266d77f23661edbbf9c9e8a5f3a8945f
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -126,15 +126,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - c055041e-e6a7-4eba-93b8-0acbdf070eaf
+      - 13b560ae-ec6c-40ad-8d6b-339535f8b98b
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '58'
+      - '46'
       x-ratelimit-reset:
-      - '1796246207'
+      - '1796848242'
     status:
       code: 200
       message: OK
