@@ -17,7 +17,7 @@ interactions:
       ["91101", "91102"], "mo_wftc": {"2024": null}}}, "families": {"family": {"members":
       ["91101", "91102"]}}, "households": {"household": {"members": ["91101", "91102"],
       "state_code": {"2024": "MO"}}}, "spm_units": {"spm_unit": {"members": ["91101",
-      "91102"]}}, "marital_units": {}}, "version": "2.153.8"}'
+      "91102"]}}, "marital_units": {}}, "version": "2.162.1"}'
     headers:
       Accept:
       - '*/*'
@@ -54,7 +54,7 @@ interactions:
         {"members": ["91101", "91102"]}}, "households": {"household": {"members":
         ["91101", "91102"], "state_code": {"2024": "MO"}}}, "spm_units": {"spm_unit":
         {"members": ["91101", "91102"]}}, "marital_units": {}}, "policyengine_bundle":
-        {"model_version": "2.153.8", "data_version": null, "dataset": null}}'
+        {"model_version": "2.162.1", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
@@ -65,15 +65,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 02 Dec 2026 21:04:49 GMT
+      - Wed, 09 Dec 2026 20:32:26 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-44b5e5e8fe650732e1fe91ff9600dfb9-7de84cdf5b49a807-00
+      - 00-095728ff276fdad83160d0885fab10ee-4260caf6bb4830df-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 44b5e5e8fe650732e1fe91ff9600dfb9
+      - 095728ff276fdad83160d0885fab10ee
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -81,15 +81,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 0e7f21db-f6f6-42f2-9934-43233e41fd46
+      - 83de97b3-988d-42b8-a852-e97d9a493072
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '59'
+      - '50'
       x-ratelimit-reset:
-      - '1796245532'
+      - '1796848366'
     status:
       code: 200
       message: OK
