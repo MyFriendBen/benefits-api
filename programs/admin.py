@@ -91,6 +91,7 @@ class ProgramChangelistForm(forms.ModelForm):
 class ProgramAdmin(SecureAdmin):
     form = ProgramAdminForm
     search_fields = ("name__translations__text",)
+    readonly_fields = ["period_in_use", "next_period_update"]
     list_display = ["get_str", "name_abbreviated", "year_type", "active", "action_buttons"]
     list_editable = ["active"]
     list_select_related = ["white_label"]
@@ -120,6 +121,10 @@ class ProgramAdmin(SecureAdmin):
         "external_name",
         "year",
         "year_type",
+        "flip_month",
+        "year_offset",
+        "period_in_use",
+        "next_period_update",
         "value_format",
         "category",
         "active",
@@ -140,6 +145,30 @@ class ProgramAdmin(SecureAdmin):
 
     def has_add_permission(self, request: HttpRequest) -> bool:
         return False
+
+    def get_readonly_fields(self, request: HttpRequest, obj: Optional[Program] = None) -> list[str]:
+        readonly = list(super().get_readonly_fields(request, obj) or [])
+        readonly += ["year", "year_type", "flip_month", "year_offset", "period_in_use", "next_period_update"]
+        return readonly
+
+    def period_in_use(self, obj: Program) -> str:
+        return obj.year.period if obj.year else "—"
+
+    period_in_use.short_description = "Period in use"  # type: ignore[attr-defined]
+
+    def next_period_update(self, obj: Program) -> str:
+        if obj.year_type == "hardcoded":
+            return "—"
+        from datetime import date
+
+        today = date.today()
+        if today.month < obj.flip_month:
+            flip = date(today.year, obj.flip_month, 1)
+        else:
+            flip = date(today.year + 1, obj.flip_month, 1)
+        return flip.strftime("%b %Y")
+
+    next_period_update.short_description = "Next period update"  # type: ignore[attr-defined]
 
     def get_fields(self, request: HttpRequest, obj: Optional[Program] = None) -> list[str]:
         fields = list(super().get_fields(request, obj))

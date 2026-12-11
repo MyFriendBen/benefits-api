@@ -59,7 +59,9 @@ class ProgramPageTests(LockdownBase):
         self.assertIn("legal_status_required", readonly)
 
     def test_an_unlocked_program_is_unchanged(self) -> None:
-        self.assertEqual(self.admin.get_readonly_fields(self.request(), self.unlocked), [])
+        self.assertEqual(
+            self.admin.get_readonly_fields(self.request(), self.unlocked), ["period_in_use", "next_period_update"]
+        )
         self.assertEqual(self.admin.get_fields(self.request(), self.unlocked), ProgramAdmin.fields)
 
     def test_a_locked_federal_program_keeps_the_deactivation_confirmation(self) -> None:
