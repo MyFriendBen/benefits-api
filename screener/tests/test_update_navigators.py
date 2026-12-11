@@ -54,8 +54,8 @@ class TestNavigatorWhiteLabelFilter(TestCase):
         result = filter_by_white_label([self.co_nav], self.federal_program, self.ks)
         self.assertEqual(result, [])
 
-    def test_federal_program_keeps_navigator_from_another_white_label_in_the_screens_state(self):
-        """A `cesn` screen in CO sees navigators owned by `co`, and the reverse."""
+    def test_federal_program_keeps_navigator_from_another_white_label_in_the_screens_state(self) -> None:
+        """A screen on another CO white label sees navigators owned by `co`, and the reverse."""
         cesn = WhiteLabel.objects.create(name="CESN Test", code="cesn_test", state_code="CO")
         result = filter_by_white_label([self.federal_nav, self.co_nav, self.ks_nav], self.federal_program, cesn)
         self.assertEqual(result, [self.federal_nav, self.co_nav])
