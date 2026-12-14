@@ -15,6 +15,9 @@ permissions:
 
 jobs:
   deploy:
+    # `published` fires for prereleases too. Like the Heroku workflow, keep them off
+    # production.
+    if: github.event.release.prerelease == false
     uses: ./.github/workflows/aws-deploy.yml
     with:
       environment: aws-production
