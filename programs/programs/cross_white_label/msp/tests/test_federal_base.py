@@ -199,7 +199,7 @@ class TestRoutes(MspBaseTestCase):
 
     def test_qmb_and_slmb_not_excluded_by_medicaid(self) -> None:
         for income, route in ((1_000, MspRoute.QMB), (1_400, MspRoute.SLMB)):
-            with self.subTest(route=route):
+            with self.subTest(route=str(route)):
                 calculator, e, member = self.single(social_security=income, medicaid=True)
                 self.assert_route(calculator, member, route)
 
