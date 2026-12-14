@@ -1,11 +1,14 @@
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from functools import cached_property
-from typing import Iterable, Optional
+from typing import TYPE_CHECKING, Iterable, Optional
 
 from programs.framework.base import MemberEligibility, ProgramCalculator
-from screener.models import HouseholdMember
+from screener.models import HouseholdMember, Screen
 from screener.allowed_values import HEAD_OF_HOUSEHOLD_RELATIONSHIP
+
+if TYPE_CHECKING:
+    from programs.models import Program
 
 #: The award year's first calendar year. A student is independent at 24 by December 31 of it.
 AWARD_YEAR = 2026
@@ -148,89 +151,44 @@ class Family:
         return Decimal("2.75")
 
 
-class PellGrant(ProgramCalculator):
-    """
-    Federal Pell Grant, valued per student for the 2026-27 award year. Rules and figures:
-    program-ops `programs/white_labels/federal/pell_grant/federal_pell_grant_spec.md`.
+class StudentAidIndexEstimate:
+    """A student's Student Aid Index, estimated from the screener, for calculators of need-based aid.
 
-    Each student's need is measured on their own income (and their spouse's) when independent,
-    and on their parents' when dependent. A student is independent at 24 by the end of 2026,
-    when married (a `spouse` or `domesticPartner`), with a child in the household, or when ever
-    in foster care. A dependent student whose parents can't be found in the household gets
-    nothing.
-
-    The award is the maximum when income is above zero and within 175% of the poverty line
-    (225% for a single parent); otherwise the maximum less the Student Aid Index, if that is at
-    least the minimum; otherwise the minimum when income is within 275% to 400% of the poverty
-    line by family type. An index at or above $14,790 bars both reduced awards. The index is the
-    SAI guide's Formula A, B or C, fed only by income, child support, household assets and
-    family size; the other FAFSA inputs aren't collected.
-
-    Deviations: income is current gross income less the types outside AGI, not the 2024 return;
-    the poverty line is the 2026 48-state guideline everywhere, since no white label serves
-    Alaska or Hawaii; the award assumes full-time enrollment with no cost-of-attendance cap.
-    Citizenship is the program's `legal_status_required`.
+    Mixed into `PellGrant` and any state grant that ranks need by the federal index (NJ TAG).
+    Needs `self.screen` and `self.program.year` (the poverty line). Rules and approximations:
+    program-ops `federal_pell_grant_spec.md` section 4 `need_based_award`.
     """
 
-    program_code = "federal_pell_grant"
+    screen: Screen
+    program: "Program"
 
-    dependencies = [
-        "age",
-        "relationship",
-        "student",
-        "household_size",
-        "income_type",
-        "income_amount",
-        "income_frequency",
-    ]
+    # Who counts
 
-    def member_eligible(self, e: MemberEligibility) -> None:
-        member = e.member
-        e.condition(member.student is True)
-        if e.eligible:
-            e.condition(self.award(member) > 0)
+    def estimated_sai(self, student: HouseholdMember) -> Optional[int]:
+        """The index the student's need is judged on, or None for a dependent student with no parent found.
 
-    def member_value(self, member: HouseholdMember) -> int:
-        return self.award(member)
-
-    def award(self, student: HouseholdMember) -> int:
-        """The student's estimated award, or 0 when they get none."""
-        if student.id not in self._awards:
-            self._awards[student.id] = self._award(student)
-
-        return self._awards[student.id]
-
-    @cached_property
-    def _awards(self) -> dict[int, int]:
-        return {}
-
-    def _award(self, student: HouseholdMember) -> int:
+        Zero where the maximum-award line passes, as `PellGrant` gives that student the maximum
+        award whatever the formula says.
+        """
         family = self.family(student)
         if family is None:
+            return None
+
+        if self.under_max_award_line(family):
             return 0
 
+        return self.student_aid_index(student, family)
+
+    def under_max_award_line(self, family: Family) -> bool:
+        """Whether income is above zero and within 175% of the poverty line (225% for a single parent)."""
         agi = self._agi(family.contributors)
         poverty_line = Decimal(self.program.year.get_limit(family.family_size))
         max_multiple = MAX_AWARD_MULTIPLE[0] if family.single_parent else MAX_AWARD_MULTIPLE[1]
+        return 0 < agi <= whole(max_multiple * poverty_line)
 
-        if 0 < agi <= whole(max_multiple * poverty_line):
-            return MAX_PELL
-
-        sai = self.student_aid_index(student, family)
-        if sai >= SAI_CUTOFF:
-            return 0
-
-        # Compared with the minimum before rounding to $5.
-        calculated = MAX_PELL - max(sai, 0)
-        if calculated >= MIN_PELL:
-            return round_to_5(calculated)
-
-        if agi <= whole(family.min_award_multiple * poverty_line):
-            return MIN_PELL
-
-        return 0
-
-    # Who counts
+    def is_independent_by_foster_care(self, student: HouseholdMember) -> bool:
+        """Whether the student counts as independent for having been in foster care."""
+        return student.was_in_foster_care is True
 
     def family(self, student: HouseholdMember) -> Optional[Family]:
         """The student's family for the need test, or None for a dependent student with no parent found."""
@@ -238,7 +196,9 @@ class PellGrant(ProgramCalculator):
         children = self._children(student)
         married = len(spouses) > 0
         age = student.age_at_end_of_year(AWARD_YEAR)
-        independent = (age is not None and age >= 24) or married or bool(children) or student.was_in_foster_care is True
+        independent = (
+            (age is not None and age >= 24) or married or bool(children) or self.is_independent_by_foster_care(student)
+        )
 
         if independent:
             return Family(
@@ -367,3 +327,84 @@ class PellGrant(ProgramCalculator):
         )
 
         return contribution_from_aai(whole(aai))
+
+
+class PellGrant(StudentAidIndexEstimate, ProgramCalculator):
+    """
+    Federal Pell Grant, valued per student for the 2026-27 award year. Rules and figures:
+    program-ops `programs/white_labels/federal/pell_grant/federal_pell_grant_spec.md`.
+
+    Each student's need is measured on their own income (and their spouse's) when independent,
+    and on their parents' when dependent. A student is independent at 24 by the end of 2026,
+    when married (a `spouse` or `domesticPartner`), with a child in the household, or when ever
+    in foster care. A dependent student whose parents can't be found in the household gets
+    nothing.
+
+    The award is the maximum when income is above zero and within 175% of the poverty line
+    (225% for a single parent); otherwise the maximum less the Student Aid Index, if that is at
+    least the minimum; otherwise the minimum when income is within 275% to 400% of the poverty
+    line by family type. An index at or above $14,790 bars both reduced awards. The index is the
+    SAI guide's Formula A, B or C, fed only by income, child support, household assets and
+    family size; the other FAFSA inputs aren't collected.
+
+    Deviations: income is current gross income less the types outside AGI, not the 2024 return;
+    the poverty line is the 2026 48-state guideline everywhere, since no white label serves
+    Alaska or Hawaii; the award assumes full-time enrollment with no cost-of-attendance cap.
+    Citizenship is the program's `legal_status_required`.
+    """
+
+    program_code = "federal_pell_grant"
+
+    dependencies = [
+        "age",
+        "relationship",
+        "student",
+        "household_size",
+        "income_type",
+        "income_amount",
+        "income_frequency",
+    ]
+
+    def member_eligible(self, e: MemberEligibility) -> None:
+        member = e.member
+        e.condition(member.student is True)
+        if e.eligible:
+            e.condition(self.award(member) > 0)
+
+    def member_value(self, member: HouseholdMember) -> int:
+        return self.award(member)
+
+    def award(self, student: HouseholdMember) -> int:
+        """The student's estimated award, or 0 when they get none."""
+        if student.id not in self._awards:
+            self._awards[student.id] = self._award(student)
+
+        return self._awards[student.id]
+
+    @cached_property
+    def _awards(self) -> dict[int, int]:
+        return {}
+
+    def _award(self, student: HouseholdMember) -> int:
+        family = self.family(student)
+        if family is None:
+            return 0
+
+        if self.under_max_award_line(family):
+            return MAX_PELL
+
+        sai = self.student_aid_index(student, family)
+        if sai >= SAI_CUTOFF:
+            return 0
+
+        # Compared with the minimum before rounding to $5.
+        calculated = MAX_PELL - max(sai, 0)
+        if calculated >= MIN_PELL:
+            return round_to_5(calculated)
+
+        agi = self._agi(family.contributors)
+        poverty_line = Decimal(self.program.year.get_limit(family.family_size))
+        if agi <= whole(family.min_award_multiple * poverty_line):
+            return MIN_PELL
+
+        return 0
