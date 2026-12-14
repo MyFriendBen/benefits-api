@@ -47,6 +47,9 @@ class WaMedicareSavings(MspFederalBase):
     child deeming, sponsor deeming, long-term care participation, which program a payment comes
     from, and Medicaid eligibility as opposed to enrollment.
 
+    Not in ``Insurance.insurance_map()`` on purpose: no screener insurance answer means MSP, and
+    mapping it to Medicare would mark every Medicare enrollee as already having it.
+
     The spec is ``programs/cross_white_label/msp/wa/msp_wa_spec.md`` in program-ops.
     """
 
