@@ -1774,8 +1774,11 @@ class CoConfigurationData(ConfigurationData):
         },
         "logoAlt": {
             "default": {"id": "referrerHook.logoAlts.default", "defaultMessage": "MyFriendBen home page button"},
-            # The description today's 2-1-1 Colorado header gives its logo, already translated.
-            "211co": {"id": "211Header.logo.alt", "defaultMessage": "211 and myfriendben logo"},
+            # The logo is the header's home link, so its description names where the link goes.
+            "211co": {
+                "id": "referrerHook.logoAlts.211co",
+                "defaultMessage": "2-1-1 Colorado and MyFriendBen home page button",
+            },
             "bia": {
                 "id": "referrerHook.logoAlts.bia",
                 "defaultMessage": "Benefits in Action and MyFriendBen home page button",
