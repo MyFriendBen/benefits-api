@@ -1,15 +1,25 @@
 """Medicare Savings Programs — MFB federal base."""
 
 from decimal import ROUND_HALF_UP, Decimal
+from enum import StrEnum
 from fractions import Fraction
 from math import ceil
-from typing import ClassVar, Literal, Optional
+from typing import Any, ClassVar, Literal, Optional
 
 from programs.framework.base import MemberEligibility, ProgramCalculator
 from screener.models import HouseholdMember
 from screener.allowed_values import HEAD_OF_HOUSEHOLD_RELATIONSHIP
 
-Route = Literal["qmb", "slmb", "qi", "qdwi"]
+
+class MspRoute(StrEnum):
+    """The Medicare Savings Program group a member qualifies through."""
+
+    QMB = "qmb"
+    SLMB = "slmb"
+    QI = "qi"
+    QDWI = "qdwi"
+
+
 FamilySizeMethod = Literal["individual_or_couple", "extra_help"]
 
 # Two members who give the same one of these relationships to the head are read as a
@@ -102,10 +112,10 @@ class MspFederalBase(ProgramCalculator, abstract=True):
         "income_frequency",
     )
 
-    def __init__(self, *args, **kwargs) -> None:
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         #: The group each eligible member qualified through, keyed by member id.
-        self.member_routes: dict[int, Route] = {}
+        self.member_routes: dict[int, MspRoute] = {}
         self._relationship_map: Optional[dict] = None
 
     # ---------- the person and their spouse ----------
@@ -145,19 +155,24 @@ class MspFederalBase(ProgramCalculator, abstract=True):
 
     # ---------- income ----------
 
+    def member_unearned(self, member: HouseholdMember) -> Decimal:
+        """One member's monthly unearned income, before the disregards."""
+        return _exact(member.calc_gross_income("monthly", ["unearned"], exclude=self.excluded_unearned_types))
+
+    def member_earned(self, member: HouseholdMember) -> Decimal:
+        """One member's monthly earned income, before the disregards."""
+        return _exact(member.calc_gross_income("monthly", ["earned"]))
+
     def countable_income(self, member: HouseholdMember) -> Decimal:
         """Monthly countable income of the member and their spouse, by SSI rules."""
         unit = self.unit(member)
 
-        unearned = sum(
-            (_exact(m.calc_gross_income("monthly", ["unearned"], exclude=self.excluded_unearned_types)) for m in unit),
-            Decimal(0),
-        )
+        unearned = sum((self.member_unearned(m) for m in unit), Decimal(0))
         need_based = sum(
             (_exact(m.calc_gross_income("monthly", self.need_based_income_types)) for m in unit),
             Decimal(0),
         )
-        earned = sum((_exact(m.calc_gross_income("monthly", ["earned"])) for m in unit), Decimal(0))
+        earned = sum((self.member_earned(m) for m in unit), Decimal(0))
 
         general_used = min(self.general_income_disregard, unearned - need_based)
         countable_unearned = unearned - general_used
@@ -180,7 +195,7 @@ class MspFederalBase(ProgramCalculator, abstract=True):
         if route is not None:
             self.member_routes[member.id] = route
 
-    def route(self, member: HouseholdMember) -> Optional[Route]:
+    def route(self, member: HouseholdMember) -> Optional[MspRoute]:
         """The group a member qualifies through, or None."""
         has_spouse = self.spouse_of(member) is not None
         assets = self.screen.household_assets if self.screen.household_assets is not None else 0
@@ -196,15 +211,15 @@ class MspFederalBase(ProgramCalculator, abstract=True):
             qi_limit = self.income_limit(self.qi_percent, family_size)
 
             if countable <= qmb_limit:
-                return "qmb"
+                return MspRoute.QMB
             if countable < slmb_limit:
-                return "slmb"
+                return MspRoute.SLMB
             if countable < qi_limit and not member.has_insurance_types(("medicaid",)):
-                return "qi"
+                return MspRoute.QI
             return None
 
         if self.evaluate_qdwi and self.qdwi_eligible(member, countable, family_size, has_spouse, assets):
-            return "qdwi"
+            return MspRoute.QDWI
 
         return None
 
@@ -229,5 +244,7 @@ class MspFederalBase(ProgramCalculator, abstract=True):
     # ---------- value ----------
 
     def member_value(self, member: HouseholdMember) -> int:
-        monthly = self.part_a_full_premium if self.member_routes.get(member.id) == "qdwi" else self.part_b_premium
+        monthly = (
+            self.part_a_full_premium if self.member_routes.get(member.id) == MspRoute.QDWI else self.part_b_premium
+        )
         return int((monthly * 12).quantize(Decimal(1), rounding=ROUND_HALF_UP))

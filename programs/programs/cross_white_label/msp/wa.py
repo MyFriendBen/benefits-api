@@ -7,7 +7,7 @@ from typing import ClassVar, Optional
 from programs.programs.cross_white_label.msp.federal_base import (
     PARENT_TYPE_RELATIONSHIPS,
     MspFederalBase,
-    Route,
+    MspRoute,
     _exact,
 )
 from screener.models import HouseholdMember
@@ -81,6 +81,9 @@ class WaMedicareSavings(MspFederalBase):
         "cashAssistanceOther",
         "gifts",
     )
+    # WA leaves SSI and cash assistance out of income entirely, so there's nothing for the
+    # base's guard against taking the $20 disregard from them to subtract.
+    need_based_income_types = ()
     spouse_exempting_income_types: ClassVar[tuple[str, ...]] = ("cashAssistance", "sSI")
     max_student_age: ClassVar[int] = 21
     max_child_age: ClassVar[int] = 17
@@ -127,16 +130,16 @@ class WaMedicareSavings(MspFederalBase):
 
     # ---------- income ----------
 
-    def own_unearned(self, member: HouseholdMember) -> Decimal:
+    def member_unearned(self, member: HouseholdMember) -> Decimal:
         exclude = list(self.excluded_unearned_types)
         if self._receives_support_for_child(member):
             exclude.append("childSupport")
         return _exact(member.calc_gross_income("monthly", ["unearned"], exclude=exclude))
 
-    def own_earned(self, member: HouseholdMember) -> Decimal:
+    def member_earned(self, member: HouseholdMember) -> Decimal:
         if self._is_student(member):
             return Decimal(0)
-        return _exact(member.calc_gross_income("monthly", ["earned"]))
+        return super().member_earned(member)
 
     def unit(self, member: HouseholdMember) -> list[HouseholdMember]:
         """The member, and their spouse when the spouse applies too or has income to deem."""
@@ -150,21 +153,8 @@ class WaMedicareSavings(MspFederalBase):
         if spouse.calc_gross_income("monthly", self.spouse_exempting_income_types) > 0:
             return [member]
 
-        spouse_income = self.own_unearned(spouse) + self.own_earned(spouse)
+        spouse_income = self.member_unearned(spouse) + self.member_earned(spouse)
         return [member, spouse] if spouse_income > self.half_federal_benefit_rate else [member]
-
-    def countable_income(self, member: HouseholdMember) -> Decimal:
-        """Monthly countable income of the member and any spouse in their unit, by SSI rules."""
-        unit = self.unit(member)
-        unearned = sum((self.own_unearned(m) for m in unit), Decimal(0))
-        earned = sum((self.own_earned(m) for m in unit), Decimal(0))
-
-        general_used = min(self.general_income_disregard, unearned)
-        countable_unearned = unearned - general_used
-        remaining_disregard = self.general_income_disregard - general_used
-        countable_earned = max(Decimal(0), earned - remaining_disregard - self.earned_income_disregard) / 2
-
-        return countable_unearned + countable_earned
 
     # ---------- family size and limits ----------
 
@@ -196,7 +186,7 @@ class WaMedicareSavings(MspFederalBase):
 
     # ---------- eligibility ----------
 
-    def route(self, member: HouseholdMember) -> Optional[Route]:
+    def route(self, member: HouseholdMember) -> Optional[MspRoute]:
         if not member.has_insurance_types(("medicare",)):
             return None
 
@@ -205,11 +195,11 @@ class WaMedicareSavings(MspFederalBase):
         fpl_size = self.family_size(member)
 
         if self._within(self.qmb_percent, countable, ssi_size, fpl_size):
-            return "qmb"
+            return MspRoute.QMB
         if self._within(self.slmb_percent, countable, ssi_size, fpl_size):
-            return "slmb"
+            return MspRoute.SLMB
         if self._within(self.qi_percent, countable, ssi_size, fpl_size) and not member.has_insurance_types(
             ("medicaid",)
         ):
-            return "qi"
+            return MspRoute.QI
         return None
