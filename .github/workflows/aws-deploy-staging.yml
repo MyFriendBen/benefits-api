@@ -1,13 +1,15 @@
 name: AWS Deploy to Staging
 
-# Migration stage 1 (development): deploys to AWS staging on every push to the
-# aws-deploy branch. In stage 2 (dual deploy) the branch below becomes main, next to
-# the Heroku workflow deploy-staging.yml, which stays as it is.
+# Migration stage 2 (dual deploy): deploys to AWS staging on every push to main,
+# the same trigger as the Heroku workflow deploy-staging.yml, which is unchanged and
+# runs alongside this one. Each push deploys to both.
+#
+# "Run workflow" deploys any branch that the aws-staging environment allows.
 
 on:
   push:
     branches:
-      - aws-deploy
+      - main
   workflow_dispatch:
     inputs:
       skip-tests:

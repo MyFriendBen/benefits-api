@@ -1,19 +1,14 @@
 name: AWS Deploy to Production
 
-# Migration stage 1 (development): deploys to AWS production when a tag starting with
-# "aws-" is pushed. Push a plain tag; do NOT publish a GitHub Release from it, or the
-# Heroku production deploy (deploy-production.yml) runs too.
+# Migration stage 2 (dual deploy): deploys to AWS production when a GitHub Release is
+# published, the same trigger as the Heroku workflow deploy-production.yml, which is
+# unchanged and runs alongside this one. Each release deploys to both.
 #
-#   git tag aws-2026-12-10 && git push origin aws-2026-12-10
-#
-# The tag must be on a commit that contains this workflow, and it deploys exactly that
-# commit. In stage 2 (dual deploy) the trigger becomes `release: published`, next to
-# the Heroku workflow, which stays as it is.
+# It deploys the commit the release's tag points at.
 
 on:
-  push:
-    tags:
-      - "aws-*"
+  release:
+    types: [published]
 
 permissions:
   contents: read
