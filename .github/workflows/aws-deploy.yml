@@ -22,6 +22,11 @@ on:
         required: false
         type: boolean
         default: false
+      deploy:
+        description: Deploy after the tests. False runs the tests and the formatting check only.
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -112,8 +117,9 @@ jobs:
   deploy:
     name: Deploy Backend to AWS (${{ inputs.environment }})
     needs: [test, lint]
-    # Runs when the gate passed, or was skipped on request; never when it failed.
-    if: ${{ !cancelled() && !failure() }}
+    # Runs when the gate passed, or was skipped on request; never when it failed, and
+    # not when the caller asked for the tests only.
+    if: ${{ inputs.deploy && !cancelled() && !failure() }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: ${{ inputs.environment }}

@@ -15,12 +15,13 @@ permissions:
 
 jobs:
   deploy:
-    # `published` fires for prereleases too. Like the Heroku workflow, keep them off
-    # production.
-    if: github.event.release.prerelease == false
     uses: ./.github/workflows/aws-deploy.yml
     with:
       environment: aws-production
+      # `published` fires for prereleases too. Like the Heroku workflow, a prerelease
+      # runs the tests against its tag and stops there, so a throwaway prerelease is
+      # a safe way to check a tag without deploying it.
+      deploy: ${{ github.event.release.prerelease == false }}
     permissions:
       id-token: write
       contents: read
