@@ -1,3 +1,4 @@
+from functools import cached_property
 from typing import Optional
 
 from programs.framework.base import MemberEligibility, ProgramCalculator
@@ -48,6 +49,9 @@ class NjTag(StudentAidIndexEstimate, ProgramCalculator):
 
     program_code = "nj_tag"
 
+    # `student_full_time` and `student_job_training_program` are deliberately not listed: they are
+    # follow-ups asked only of students, are not among the fields `HouseholdMember.missing_fields`
+    # reports, and an unanswered one reads as "not half-time" / "not in job training".
     dependencies = [
         "age",
         "relationship",
@@ -71,6 +75,16 @@ class NjTag(StudentAidIndexEstimate, ProgramCalculator):
 
     def award(self, student: HouseholdMember) -> int:
         """The student's estimated award by need: 0 for none, `VARIES_VALUE` for an unknown amount."""
+        if student.id not in self._awards:
+            self._awards[student.id] = self._award(student)
+
+        return self._awards[student.id]
+
+    @cached_property
+    def _awards(self) -> dict[int, int]:
+        return {}
+
+    def _award(self, student: HouseholdMember) -> int:
         sai: Optional[int] = self.estimated_sai(student)
         if sai is None:
             return VARIES_VALUE

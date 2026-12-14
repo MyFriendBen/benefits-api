@@ -179,7 +179,7 @@ class StudentAidIndexEstimate:
 
         return self.student_aid_index(student, family)
 
-    def under_max_award_line(self, family: "Family") -> bool:
+    def under_max_award_line(self, family: Family) -> bool:
         """Whether income is above zero and within 175% of the poverty line (225% for a single parent)."""
         agi = self._agi(family.contributors)
         poverty_line = Decimal(self.program.year.get_limit(family.family_size))
@@ -390,9 +390,6 @@ class PellGrant(StudentAidIndexEstimate, ProgramCalculator):
         if family is None:
             return 0
 
-        agi = self._agi(family.contributors)
-        poverty_line = Decimal(self.program.year.get_limit(family.family_size))
-
         if self.under_max_award_line(family):
             return MAX_PELL
 
@@ -405,6 +402,8 @@ class PellGrant(StudentAidIndexEstimate, ProgramCalculator):
         if calculated >= MIN_PELL:
             return round_to_5(calculated)
 
+        agi = self._agi(family.contributors)
+        poverty_line = Decimal(self.program.year.get_limit(family.family_size))
         if agi <= whole(family.min_award_multiple * poverty_line):
             return MIN_PELL
 

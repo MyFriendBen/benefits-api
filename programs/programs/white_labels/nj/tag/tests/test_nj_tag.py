@@ -193,6 +193,7 @@ class TestEdges(NjTagTestCase):
         ]:
             with self.subTest(sai=sai):
                 calculator.estimated_sai = lambda _student, sai=sai: sai
+                calculator._awards.clear()  # `award` is cached per student
                 self.assertEqual(calculator.award(student), expected)
 
     def test_a_flagged_foster_youth_is_independent(self):
@@ -236,12 +237,15 @@ class TestVariesOverride(NjTagTestCase):
             ("grandChild", 19, 0, STUDENT),
             ("grandChild", 20, 0, STUDENT),
         )
-        # Both grandchildren have no parent here; make the second independent via a spouse-free
-        # foster flag so it carries an estimate while the first stays unknown.
-        second = self.member(screen, 2)
+        # Neither grandchild has a parent in the household, so both start out unknown; a foster
+        # care history makes the second independent, so it gets an estimate and the first does not.
+        first, second = self.member(screen, 1), self.member(screen, 2)
         second.was_in_foster_care = True
         second.save()
 
+        calculator = NjTag(screen, self.program, {}, Dependencies())
+        self.assertIsNone(calculator.estimated_sai(first))
+        self.assertIsInstance(calculator.estimated_sai(second), int)
         self.assertTrue(self.override_applies(screen))
 
     def test_does_not_apply_when_every_amount_is_estimated(self):
