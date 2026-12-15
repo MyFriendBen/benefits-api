@@ -1,0 +1,28 @@
+name: AWS Deploy to Production
+
+# Migration stage 2 (dual deploy): deploys to AWS production when a GitHub Release is
+# published, the same trigger as the Heroku workflow deploy-production.yml, which is
+# unchanged and runs alongside this one. Each release deploys to both.
+#
+# It deploys the commit the release's tag points at.
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/aws-deploy.yml
+    with:
+      environment: aws-production
+      # `published` fires for prereleases too. Like the Heroku workflow, a prerelease
+      # runs the tests against its tag and stops there, so a throwaway prerelease is
+      # a safe way to check a tag without deploying it.
+      deploy: ${{ github.event.release.prerelease == false }}
+    permissions:
+      id-token: write
+      contents: read
+    secrets: inherit
