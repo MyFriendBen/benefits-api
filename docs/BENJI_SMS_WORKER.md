@@ -388,8 +388,14 @@ Steps 1 to 4 are one-time and per app. Replace `<app>` with the Heroku app name.
    heroku features:enable preboot -a <app>
    ```
 
-3. **Scheduler jobs.** Add the Scheduler add-on if the app has none. Jobs can only be
-   added in its dashboard (`heroku addons:open scheduler -a <app>`). Add four:
+3. **Scheduler jobs.** Add the Scheduler add-on if the app has none:
+
+   ```bash
+   heroku addons:create scheduler:standard -a <app>
+   ```
+
+   Jobs can only be added in its dashboard (`heroku addons:open scheduler -a <app>`).
+   Add four:
 
    | Job | Every | What |
    | --- | --- | --- |
@@ -397,10 +403,6 @@ Steps 1 to 4 are one-time and per app. Replace `<app>` with the Heroku app name.
    | `python manage.py retry_benji_sms_unsent` | 10 minutes | Retry of stored-but-unsent replies (MFB-2648) |
    | `python manage.py check_benji_sms_delivery` | 10 minutes | Delivery alarms (MFB-2441, [BENJI_SMS_ALARMS.md](BENJI_SMS_ALARMS.md#setup)) |
    | `python manage.py check_benji_sms_delivery --daily` | day, at a fixed hour | Daily delivery and spend alarms |
-
-   ```bash
-   heroku addons:create scheduler:standard -a <app>
-   ```
 
    Each run prints one summary line, alarm or not, so a working job is visible in the
    logs (what each prints is under [Production](#production)). The one exception: the
@@ -474,6 +476,12 @@ Everything is provisioned before launch with SMS off; MFB-2447 turns it on. In o
    heroku config:get BENJI_SMS_OUTBOUND_ENABLED -a cobenefits-api
    ```
 
+   ```bash
+   heroku run python manage.py shell -c "from screener.models import WhiteLabel; print([w.code for w in WhiteLabel.objects.all() if w.has_feature('benji_sms')])" -a cobenefits-api
+   ```
+
+   The second prints the white labels with the flag on: expect `[]`.
+
 2. The broker: Provisioning step 1, with the plan decided there, and `noeviction`.
 3. Preboot: step 2.
 4. `BACKEND_DOMAIN` set to the public https origin that the Twilio webhook URLs will use
@@ -528,9 +536,10 @@ broker that does not answer: fix those before launch.
 
 While the worker is at zero, a job queued in production waits on the broker, and the
 depth alarm fires once 25 are waiting. Nothing queues a turn while the switch or the
-`benji_sms` flag is off: neither the inbound webhook nor the unsent retry. The inbound webhook does queue a media deletion for any picture,
-whatever the switch, so check in the Twilio console that no number's messaging webhook
-points at the production host before launch.
+`benji_sms` flag is off: neither the inbound webhook nor the unsent retry. The inbound
+webhook does queue a media deletion for any picture, whatever the switch, so check in the
+Twilio console that no number's messaging webhook points at the production host before
+launch.
 
 ## Dead letters
 
