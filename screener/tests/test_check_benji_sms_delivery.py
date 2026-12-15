@@ -199,13 +199,18 @@ class UnsentAlarmTest(AlarmTestBase):
         self.assertIn(f"Delivery ids: {row.pk}.", lines[0])
         self.assertIn(f"Conversations: {self.binding.conversation_id}.", lines[0])
 
-    def test_a_reply_held_while_the_channel_was_off_still_alarms(self) -> None:
-        # The retry queues nothing while SMS is off (MFB-2918); the person still got no answer.
-        self.reply(77)
-        with override_settings(BENJI_SMS_OUTBOUND_ENABLED=""):
-            _, lines, _ = self.run_check()
-        self.assertEqual(len(lines), 1)
-        self.assertIn("1 reply(ies) generated but not sent", lines[0])
+    def test_the_unsent_alarm_ignores_whether_the_channel_is_on(self) -> None:
+        # The retry queues nothing while SMS is off (MFB-2918), but a reply held that way
+        # still alarms: the person got no answer.
+        for switch, flags in [("true", {benji_sms.FLAG: True}), ("", {}), ("true", {})]:
+            with self.subTest(switch=switch, flags=flags):
+                self.white_label.feature_flags = flags
+                self.white_label.save(update_fields=["feature_flags"])
+                row = self.reply(77)
+                with override_settings(BENJI_SMS_OUTBOUND_ENABLED=switch):
+                    _, lines, _ = self.run_check()
+                self.assertEqual(len(lines), 1)
+                self.assertIn(f"Delivery ids: {row.pk}.", lines[0])
 
     def test_a_reply_the_retry_still_covers_or_one_already_alarmed_does_not(self) -> None:
         self.reply(30)

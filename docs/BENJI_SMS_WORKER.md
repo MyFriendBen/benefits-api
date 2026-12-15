@@ -427,7 +427,9 @@ Steps 1 to 4 are one-time and per app. Replace `<app>` with the Heroku app name.
 
    Staging and production both report to Sentry as `production` unless told otherwise.
    Set `SENTRY_ENVIRONMENT=staging` on the staging app and filter each rule by
-   environment, so the staging test does not page for production.
+   environment, so the staging test does not page for production. Staging has no
+   `SENTRY_DSN` today, so there its alarms are only in `heroku logs`; this step matters
+   once it has one.
 
    ```bash
    heroku config:set SENTRY_ENVIRONMENT=staging -a <staging-app>
@@ -452,7 +454,8 @@ heroku run python manage.py benji_sms_worker_check --fail -a <staging-app>
 The first prints `Round trip OK`. The second prints `Forced failure dead-lettered after
 2 attempt(s)`, and the row appears under Benji SMS dead letters in the admin. It fails if
 the row records any other number of attempts, since that would mean the retry never ran.
-Fire both alarms on purpose and confirm each reaches Sentry as its own issue:
+Fire both alarms on purpose and confirm each is logged as its own alarm line (and, where
+the app has a `SENTRY_DSN`, reaches Sentry as its own issue):
 
 ```bash
 heroku run python manage.py check_benji_sms_broker --memory-threshold 0 --depth-threshold 0 -a <staging-app>
@@ -464,9 +467,16 @@ Delete the ping's dead-letter row from a shell afterwards. The admin is read-onl
 
 Everything is provisioned before launch with SMS off; MFB-2447 turns it on. In order:
 
-1. The broker: Provisioning step 1, with the plan decided there, and `noeviction`.
-2. Preboot: step 2.
-3. `BACKEND_DOMAIN` set to the public https origin that the Twilio webhook URLs will use
+1. `BENJI_SMS_OUTBOUND_ENABLED` unset or off, and the `benji_sms` flag off for every
+   white label. Everything below assumes it.
+
+   ```bash
+   heroku config:get BENJI_SMS_OUTBOUND_ENABLED -a cobenefits-api
+   ```
+
+2. The broker: Provisioning step 1, with the plan decided there, and `noeviction`.
+3. Preboot: step 2.
+4. `BACKEND_DOMAIN` set to the public https origin that the Twilio webhook URLs will use
    ([BENJI_SMS_INBOUND.md](BENJI_SMS_INBOUND.md#urls-to-set-on-the-twilio-number)),
    with no path (a trailing slash is ignored). The inbound webhooks' signatures are
    checked against it, so with another value every text is refused with a 403. The
@@ -477,7 +487,7 @@ Everything is provisioned before launch with SMS off; MFB-2447 turns it on. In o
    heroku config:get BACKEND_DOMAIN -a cobenefits-api
    ```
 
-4. The worker process type, from the `Procfile`. A new process type starts at zero
+5. The worker process type, from the `Procfile`. A new process type starts at zero
    dynos. After the production deploy, confirm that `heroku ps` shows the worker at zero
    (or not at all), and leave it there until MFB-2447 scales it up at launch.
 
@@ -485,20 +495,21 @@ Everything is provisioned before launch with SMS off; MFB-2447 turns it on. In o
    heroku ps -a cobenefits-api
    ```
 
-5. The four Scheduler jobs: step 3.
-6. The Sentry alert rules: step 4, and the delivery alarms' rules
+6. The four Scheduler jobs: step 3.
+7. The Sentry alert rules: step 4, and the delivery alarms' rules
    ([BENJI_SMS_ALARMS.md](BENJI_SMS_ALARMS.md#setup), step 2). Staging has no Sentry, so
    production is where they matter; without them an alarm is a Sentry issue that pages
    nobody.
-7. `BENJI_SMS_OUTBOUND_ENABLED` unset or off, and the `benji_sms` flag off for every
-   white label.
 
-   ```bash
-   heroku config:get BENJI_SMS_OUTBOUND_ENABLED -a cobenefits-api
-   ```
+**Each job does nothing while SMS is off.** With the switch off and no texts stored, each
+job prints only its summary line, and no alarm. On production the web's log lines push
+the Scheduler's out of `heroku logs` within minutes, so run each one once by hand:
 
-**Each job does nothing while SMS is off.** With the switch off and no texts stored, the
-Scheduler logs show only the summary lines, and no alarm:
+```bash
+heroku run python manage.py check_benji_sms_delivery --daily -a cobenefits-api
+```
+
+and likewise for the other three. Each should print:
 
 | Job | Prints |
 | --- | --- |
@@ -512,13 +523,12 @@ The daily job reads the Twilio account's error alerts with the app's `TWILIO_SID
 SMS off in two ways. `could not read Twilio's error alerts` means the credentials are
 missing or cannot read the account's Monitor log. `read the limit of 1000 Twilio error
 alerts` counts alerts of every kind, so an account whose other webhooks fail that often
-in a day trips it too. The broker check alarms on anything other than `noeviction`, or a broker that does
-not answer: fix those before launch.
+in a day trips it too. The broker check alarms on anything other than `noeviction`, or a
+broker that does not answer: fix those before launch.
 
 While the worker is at zero, a job queued in production waits on the broker, and the
-depth alarm fires once 25 are waiting. Nothing queues a turn until the inbound webhook
-(MFB-2439) exists and the `benji_sms` flag is on. The unsent retry queues nothing while
-the channel is off. The inbound webhook does queue a media deletion for any picture,
+depth alarm fires once 25 are waiting. Nothing queues a turn while the switch or the
+`benji_sms` flag is off: neither the inbound webhook nor the unsent retry. The inbound webhook does queue a media deletion for any picture,
 whatever the switch, so check in the Twilio console that no number's messaging webhook
 points at the production host before launch.
 
