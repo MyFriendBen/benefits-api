@@ -266,8 +266,9 @@ inbound is queued again on every run until it is out, ends or gets its apology. 
 channel is off nothing is queued (a rerun would stop at the gate), and the summary line
 says `(outbound SMS is off)` when the kill switch is; a reply held that way is picked up
 by the first run after the channel is back, if it is still inside the window, and
-otherwise reaches the "generated but not sent" alarm. A run that queues anything logs `Benji SMS unsent retry: queued <n> stored replies again (<m> failed
-to queue).` at WARNING.
+otherwise reaches the "generated but not sent" alarm. A run that queues anything logs
+`Benji SMS unsent retry: queued <n> stored replies again (<m> failed to queue).` at
+WARNING.
 
 **Redaction.** Once a turn is done with its text, the inbound body is blanked at Twilio
 (privacy companion v3, item 6) by `screener.benji_sms_redact_inbound`. The turn queues it
@@ -402,7 +403,9 @@ Steps 1 to 4 are one-time and per app. Replace `<app>` with the Heroku app name.
    ```
 
    Each run prints one summary line, alarm or not, so a working job is visible in the
-   logs (what each prints is under [Production](#production)):
+   logs (what each prints is under [Production](#production)). The one exception: the
+   broker check prints only its alarm when no broker is configured or it does not
+   answer.
 
    ```bash
    heroku logs --process-type scheduler --num 200 -a <app>
@@ -465,8 +468,10 @@ Everything is provisioned before launch with SMS off; MFB-2447 turns it on. In o
 2. Preboot: step 2.
 3. `BACKEND_DOMAIN` set to the public https origin that the Twilio webhook URLs will use
    ([BENJI_SMS_INBOUND.md](BENJI_SMS_INBOUND.md#urls-to-set-on-the-twilio-number)),
-   with no path. Webhook signatures are checked against it and the status callback URL
-   is built from it, so any other value refuses every webhook with a 403.
+   with no path (a trailing slash is ignored). The inbound webhooks' signatures are
+   checked against it, so with another value every text is refused with a 403. The
+   status callback URL is built from it, so Twilio would post delivery statuses to the
+   wrong host: they show up as "no status" alarms and Twilio webhook errors.
 
    ```bash
    heroku config:get BACKEND_DOMAIN -a cobenefits-api
@@ -481,7 +486,11 @@ Everything is provisioned before launch with SMS off; MFB-2447 turns it on. In o
    ```
 
 5. The four Scheduler jobs: step 3.
-6. `BENJI_SMS_OUTBOUND_ENABLED` unset or off, and the `benji_sms` flag off for every
+6. The Sentry alert rules: step 4, and the delivery alarms' rules
+   ([BENJI_SMS_ALARMS.md](BENJI_SMS_ALARMS.md#setup), step 2). Staging has no Sentry, so
+   production is where they matter; without them an alarm is a Sentry issue that pages
+   nobody.
+7. `BENJI_SMS_OUTBOUND_ENABLED` unset or off, and the `benji_sms` flag off for every
    white label.
 
    ```bash
@@ -499,15 +508,19 @@ Scheduler logs show only the summary lines, and no alarm:
 | `check_benji_sms_delivery --daily` | `Benji SMS delivery, last 24 h: 0 of 0 not delivered (0 filtered), 0 segments ...` |
 
 The daily job reads the Twilio account's error alerts with the app's `TWILIO_SID` and
-`TWILIO_TOKEN`, counting only alerts for Benji's webhook paths. A `could not read
-Twilio's error alerts` alarm means those credentials cannot read the account's Monitor
-log. The broker check alarms on anything other than `noeviction`, or a broker that does
+`TWILIO_TOKEN`, counting only alerts for Benji's webhook paths. It can still alarm with
+SMS off in two ways. `could not read Twilio's error alerts` means the credentials are
+missing or cannot read the account's Monitor log. `read the limit of 1000 Twilio error
+alerts` counts alerts of every kind, so an account whose other webhooks fail that often
+in a day trips it too. The broker check alarms on anything other than `noeviction`, or a broker that does
 not answer: fix those before launch.
 
 While the worker is at zero, a job queued in production waits on the broker, and the
 depth alarm fires once 25 are waiting. Nothing queues a turn until the inbound webhook
-(MFB-2439) exists and the `benji_sms` flag is on, and nothing points a Twilio number at
-production until launch. The unsent retry queues nothing while the channel is off.
+(MFB-2439) exists and the `benji_sms` flag is on. The unsent retry queues nothing while
+the channel is off. The inbound webhook does queue a media deletion for any picture,
+whatever the switch, so check in the Twilio console that no number's messaging webhook
+points at the production host before launch.
 
 ## Dead letters
 

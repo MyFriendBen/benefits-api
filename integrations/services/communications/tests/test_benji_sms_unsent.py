@@ -210,15 +210,18 @@ class UnsentRetryTest(TurnTestBase):
         self.assertEqual(unsent.unsent_inbounds(), [(str(self.conversation.pk), SID)])
 
     def test_the_flag_is_checked_for_each_white_label(self) -> None:
-        def row(white_label_pk: int, flag_on: bool, sid: str) -> MagicMock:
-            white_label = MagicMock(pk=white_label_pk)
-            white_label.has_feature.side_effect = lambda name: flag_on and name == benji_sms.FLAG
-            return MagicMock(
-                binding=MagicMock(white_label=white_label, conversation_id=white_label_pk), inbound_sid=sid
-            )
+        def white_label(pk: int, flag_on: bool) -> MagicMock:
+            label = MagicMock(pk=pk)
+            label.has_feature.side_effect = lambda name: flag_on and name == benji_sms.FLAG
+            return label
 
-        rows = [row(1, False, "SM-off-1"), row(2, True, "SM-on-1"), row(1, False, "SM-off-2"), row(2, True, "SM-on-2")]
+        def row(label: MagicMock, sid: str) -> MagicMock:
+            return MagicMock(binding=MagicMock(white_label=label, conversation_id=label.pk), inbound_sid=sid)
+
+        off, on = white_label(1, False), white_label(2, True)
+        rows = [row(off, "SM-off-1"), row(on, "SM-on-1"), row(off, "SM-off-2"), row(on, "SM-on-2")]
         with patch.object(unsent, "owed_replies", return_value=rows):
             self.assertEqual(unsent.unsent_inbounds(), [("2", "SM-on-1"), ("2", "SM-on-2")])
         # Checked once per white label, not once per reply.
-        self.assertEqual(rows[0].binding.white_label.has_feature.call_count, 1)
+        self.assertEqual(off.has_feature.call_count, 1)
+        self.assertEqual(on.has_feature.call_count, 1)
