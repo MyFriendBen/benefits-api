@@ -22,7 +22,12 @@ What it leaves alone:
   and more than RETRY_WINDOW ago, which would arrive too late to read as an answer.
   Inside the window an inbound is queued again on every run until it is out, ends or
   gets its apology; the turn's locks and marks make each rerun safe.
-- bindings no longer active. The turn checks the rest (a revoked phone, the flag).
+- bindings no longer active, and bindings whose channel is off (the kill switch, or
+  the flag off for the white label). A rerun would stop before sending (`channel_off`),
+  so queueing it would only add work, and with no worker running (production before
+  launch) a backlog that trips the broker's depth alarm. Such a reply is picked up by
+  the first run after the channel is back, if it is still inside the window. The turn
+  checks the rest (a revoked phone) and checks the channel again.
 """
 
 import logging
@@ -34,6 +39,7 @@ from django.utils import timezone
 from screener.models import AssistantConversationStatus, BenjiSmsDelivery, BenjiSmsDeliveryKind
 from screener.tasks import enqueue_turn
 
+from .benji_sms import channel_enabled, outbound_enabled
 from .benji_sms_turn import _parts
 
 logger = logging.getLogger(__name__)
@@ -50,10 +56,20 @@ RETRY_WINDOW = timedelta(hours=1)
 
 def unsent_inbounds(now: Optional[datetime] = None) -> list[tuple[str, str]]:
     """(conversation id, inbound SID) for each reply owed a send: stored with no text
-    out, or out with later parts still to go."""
+    out, or out with later parts still to go; only where the channel is on."""
+    if not outbound_enabled():
+        return []
     now = now or timezone.now()
     owed = owed_replies(created_at__gte=now - RETRY_WINDOW, created_at__lte=now - RETRY_AFTER)
-    return [(str(reply.binding.conversation_id), reply.inbound_sid) for reply in owed]
+    channel_on: dict[int, bool] = {}
+    inbounds = []
+    for reply in owed:
+        white_label = reply.binding.white_label
+        if white_label.pk not in channel_on:
+            channel_on[white_label.pk] = channel_enabled(white_label)
+        if channel_on[white_label.pk]:
+            inbounds.append((str(reply.binding.conversation_id), reply.inbound_sid))
+    return inbounds
 
 
 def owed_replies(**filters: object) -> list[BenjiSmsDelivery]:
@@ -73,7 +89,7 @@ def owed_replies(**filters: object) -> list[BenjiSmsDelivery]:
             **filters,
         )
         .exclude(inbound_sid__in=apologized)
-        .select_related("message", "binding")
+        .select_related("message", "binding__white_label")
         .order_by("created_at")
     )
     replies = list(replies)
