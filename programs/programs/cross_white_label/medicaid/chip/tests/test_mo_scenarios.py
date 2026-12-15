@@ -12,7 +12,7 @@ Values are asserted in **annual whole dollars**, which is what the screener repo
 $2,527.85 is asserted as $2,527.
 
 Ages are fixed integers rather than birth dates. The spec evaluates every age against
-July 20, 2026; ``birth_year_month`` would make each age a function of ``timezone.now()``,
+July 20, 2026; ``birth_year_month`` would make each age a function of ``screener.clock.today()``,
 and VCR matches on the exact request body, so the suite would break on a calendar boundary.
 
 Scenarios 5, 6, 15b, 19 and 21 step **one dollar** past their boundary, not the one cent

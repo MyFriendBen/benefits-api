@@ -6,8 +6,10 @@ to determine TX SNAP and Lifeline eligibility and benefit amounts.
 """
 
 import datetime
+from typing import Optional
 
 from django.test import TestCase
+from screener import clock
 from screener.models import Screen, HouseholdMember, WhiteLabel, Expense, IncomeStream
 from programs.models import Program
 from screener.tests.helpers import seed_program
@@ -70,11 +72,11 @@ class TestAgeAtEndOfClaimYearDependency(TestCase):
             completed=False,
         )
 
-    def member_born(self, year, month, age=None):
+    def member_born(self, year: int, month: int, age: Optional[int] = None) -> HouseholdMember:
         return HouseholdMember.objects.create(
             screen=self.screen,
             relationship="headOfHousehold",
-            age=age if age is not None else datetime.date.today().year - year,
+            age=age if age is not None else clock.today().year - year,
             birth_year_month=datetime.date(year, month, 1),
         )
 

@@ -10,11 +10,11 @@ import uuid
 from datetime import date
 from unittest.mock import Mock
 
-from django.utils import timezone
+from screener import clock
 
 from integrations.clients.hud_income_limits import hud_client  # noqa: F401 -- hud_ami patches it here
 from programs.framework.base import Eligibility, MemberEligibility, ProgramCalculator
-from screener.models import HouseholdMember, Insurance
+from screener.models import HouseholdMember, Insurance, Screen
 from screener.serializers import ScreenSerializer
 from programs.programs.testing_fixtures.custom_calculator import (
     CustomCalculatorTestCase,
@@ -540,8 +540,8 @@ class TestMatchesTheScreener(CustomCalculatorTestCase):
     )
     INSURANCE_FIELDS = ("none", "employer", "private", "medicaid", "medicare", "chp")
 
-    def screener_screen(self, age: int, monthly_income: int = 0):
-        birth = birth_year_month_for_age(age, timezone.now().date())
+    def screener_screen(self, age: int, monthly_income: int = 0) -> Screen:
+        birth = birth_year_month_for_age(age, clock.today())
         income_streams = (
             [{"type": "wages", "amount": monthly_income, "frequency": "monthly", "hours_worked": None}]
             if monthly_income

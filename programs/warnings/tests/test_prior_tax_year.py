@@ -1,4 +1,5 @@
 from datetime import date
+from typing import Optional
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -28,11 +29,11 @@ class TestPriorTaxYear(TestCase):
             self.program.year, _ = FederalPoveryLimit.objects.get_or_create(year=period, defaults={"period": period})
         self.program.save()
 
-    def shows(self, reference_date: date, program=None) -> bool:
+    def shows(self, reference_date: date, program: Optional[Program] = None) -> bool:
         calculator = PriorTaxYear(
             self.screen, self.warning, Eligibility(), Dependencies(), program=program or self.program
         )
-        with patch("django.utils.timezone.localdate", return_value=reference_date):
+        with patch("screener.clock.today", return_value=reference_date):
             return calculator.calc()
 
     def test_registered(self):
@@ -62,9 +63,9 @@ class TestPriorTaxYear(TestCase):
         self.set_program_year(None)
         self.assertFalse(self.shows(date(2026, 9, 23)))
 
-    def test_hidden_without_a_program(self):
+    def test_hidden_without_a_program(self) -> None:
         calculator = PriorTaxYear(self.screen, self.warning, Eligibility(), Dependencies())
-        with patch("django.utils.timezone.localdate", return_value=date(2026, 9, 23)):
+        with patch("screener.clock.today", return_value=date(2026, 9, 23)):
             self.assertFalse(calculator.calc())
 
 

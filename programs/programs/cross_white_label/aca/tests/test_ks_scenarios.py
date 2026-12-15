@@ -38,7 +38,7 @@ YEAR = "2026"
 
 # Age 35 at the 2026 coverage year, stated in the spec as birth month/year March 1991. Fixed
 # as an integer rather than a birth date: VCR matches on the exact request body, so an age
-# derived from timezone.now() would break every cassette here on a calendar boundary.
+# derived from screener.clock.today() would break every cassette here on a calendar boundary.
 AGE = 35
 
 

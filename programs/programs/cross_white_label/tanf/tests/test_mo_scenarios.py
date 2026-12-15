@@ -35,6 +35,8 @@ student children stay in the main tax unit and PolicyEngine returns the spec's
 $136/month and $234/month respectively.
 """
 
+from typing import Any
+
 import pytest
 
 from programs.programs.cross_white_label.tanf.mo import MoTanf
@@ -47,7 +49,7 @@ from programs.programs.testing_fixtures.pe_integration import (
     make_screen,
     screener_value,
 )
-from screener.models import Expense
+from screener.models import Expense, HouseholdMember, Screen
 from screener.serializers import _write_current_benefits
 from screener.tests.helpers import seed_program
 
@@ -88,11 +90,13 @@ class MoTanfScenarioTestCase(PeIntegrationTestCase):
 
         return screen
 
-    def add_person(self, screen, offset, relationship, birth_year, birth_month=1, **kwargs):
+    def add_person(
+        self, screen: Screen, offset: int, relationship: str, birth_year: int, birth_month: int = 1, **kwargs: Any
+    ) -> HouseholdMember:
         """A member identified by the birth year the scenario states, as a fixed age.
 
         The age is derived once, against the spec's own reference year rather than today:
-        ``birth_year_month`` would make every age a function of ``timezone.now()``, and VCR
+        ``birth_year_month`` would make every age a function of ``screener.clock.today()``, and VCR
         matches on the exact request body, so the whole suite would break on a calendar
         boundary — Scenario 31's November birth month first, then the rest each new year.
         ``birth_month`` is accepted so scenarios read as the spec states them, but it does not

@@ -11,6 +11,7 @@ import uuid
 from authentication.models import User
 from programs.util import Dependencies
 from django.conf import settings
+from . import clock
 from .feature_flags import FeatureFlagConfig, WHITELABEL_FEATURE_FLAGS
 from .irs_parameters import get_qualifying_relative_threshold
 from .allowed_values import HEAD_OF_HOUSEHOLD_RELATIONSHIP
@@ -145,7 +146,7 @@ class Screen(models.Model):
 
     def get_reference_date(self) -> date:
         """
-        Get the reference date for age calculations: the current date.
+        Get the reference date for age calculations: the current date (`screener.clock`).
 
         Memoized per instance. Nothing invalidates the cache: an instance lives for one
         request, and a reference date that shifts mid-request is a bug in its own right,
@@ -156,7 +157,7 @@ class Screen(models.Model):
         if cached is not None:
             return cached
 
-        self._reference_date = timezone.now().date()
+        self._reference_date = clock.today()
         return self._reference_date
 
     def calc_gross_income(self, frequency, types, exclude=[]):
@@ -724,7 +725,7 @@ class HouseholdMember(models.Model):
 
     @staticmethod
     def age_from_date(birth_year_month: date, reference_date: Optional[date] = None) -> int:
-        today = reference_date if reference_date else timezone.now()
+        today = reference_date if reference_date else clock.today()
 
         if today.month >= birth_year_month.month:
             return today.year - birth_year_month.year

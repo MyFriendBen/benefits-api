@@ -52,9 +52,20 @@ class MoPtsScenarioTestCase(TestCase):
     """Builds the household a spec scenario describes and inspects the PolicyEngine
     request it produces."""
 
+    #: Inside the claim year, as a household screening for it would be. Members are built with
+    #: `age = CLAIM_YEAR - birth_year`, so a screening date in another year would make their
+    #: ages disagree with their birth months.
+    SCREENING_DATE = datetime.date(CLAIM_YEAR, 6, 15)
+
     @classmethod
     def setUpTestData(cls):
         cls.white_label = WhiteLabel.objects.create(name="Missouri", code="mo", state_code="MO")
+
+    def setUp(self) -> None:
+        super().setUp()
+        patcher = patch("screener.clock.today", return_value=self.SCREENING_DATE)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def build_screen(self, people, housing_situation, expense_type=None, expense_amount=None):
         screen = Screen.objects.create(
@@ -299,17 +310,9 @@ class TestSharingAScreenWithOtherMoPrograms(MoPtsScenarioTestCase):
     """
 
     # A December birthday is 65 at the end of 2026 and 64 on any screening date before
-    # December, so the two age bases disagree for most of the year. The screening date is
-    # pinned rather than read from the wall clock: `calc_age` computes from the birth month
-    # and `Screen.get_reference_date`, so from December 1 the two ages would agree and the
+    # December, so the two age bases disagree for most of the year. This relies on the base
+    # class's June `SCREENING_DATE`: from December 1 the two ages would agree and the
     # disagreement this class is about would vanish.
-    SCREENING_DATE = datetime.date(CLAIM_YEAR, 6, 15)
-
-    def setUp(self) -> None:
-        super().setUp()
-        patcher = patch.object(Screen, "get_reference_date", return_value=self.SCREENING_DATE)
-        patcher.start()
-        self.addCleanup(patcher.stop)
 
     def build_screen_with_a_later_in_year_birthday(self) -> Screen:
         return self.build_screen(
