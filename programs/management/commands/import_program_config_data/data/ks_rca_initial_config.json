@@ -24,7 +24,7 @@
     "estimated_application_time": "10 - 15 minutes",
     "estimated_delivery_time": "",
     "estimated_value": "",
-    "value_format": null,
+    "value_format": "lump_sum",
     "active": false,
     "low_confidence": false,
     "has_calculator": true,
