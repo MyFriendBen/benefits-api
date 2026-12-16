@@ -152,7 +152,8 @@ def unsent_replies(now: datetime) -> list[UnsentReply]:
     last turn it queues can take up to RETRY_AFTER to finish; a reply still owed after
     that never reaches the person. Same rules as the retry, so a reply the retry leaves
     alone on purpose (a closed binding, one that got the apology, one that may have gone
-    out) is not an alarm either.
+    out) is not an alarm either. A reply the retry held because the channel was off is
+    one: the person got no answer.
     """
     rows = owed_replies(
         created_at__gte=now - UNSENT_DEADLINE - ALARM_LOOKBACK,

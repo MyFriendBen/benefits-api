@@ -4,7 +4,8 @@ What these pin: a reply stored with no outbound SID is picked up and sent by a r
 its turn, which replays the stored exchange rather than paying for another; so are the
 later parts of a long reply still owed; and nothing is queued that may already have
 gone out, that got the apology, that is too new (its job may still be at work) or too
-old, or whose binding has ended.
+old, whose binding has ended, or whose channel is off (the kill switch or the flag): with
+SMS off the Scheduler job queues nothing (MFB-2918).
 """
 
 from datetime import timedelta
@@ -12,6 +13,7 @@ from io import StringIO
 from unittest.mock import MagicMock, patch
 
 from django.core.management import call_command
+from django.test import override_settings
 from django.utils import timezone
 from twilio.base.exceptions import TwilioRestException
 
@@ -173,3 +175,53 @@ class UnsentRetryTest(TurnTestBase):
             call_command("retry_benji_sms_unsent", stdout=out)
         warning.assert_not_called()
         self.assertEqual(out.getvalue().strip(), "Benji SMS unsent retry: 0 queued.")
+
+    def test_nothing_is_queued_while_the_kill_switch_is_off(self) -> None:
+        self.refused_by_the_gates()
+        self.age(15)
+        out = StringIO()
+
+        with (
+            override_settings(BENJI_SMS_OUTBOUND_ENABLED=""),
+            patch.object(unsent, "enqueue_turn") as enqueue,
+            patch.object(unsent.logger, "warning") as warning,
+        ):
+            self.assertEqual(unsent.unsent_inbounds(), [])
+            call_command("retry_benji_sms_unsent", stdout=out)
+
+        enqueue.assert_not_called()
+        warning.assert_not_called()
+        self.assertEqual(out.getvalue().strip(), "Benji SMS unsent retry: 0 queued (outbound SMS is off).")
+        # Back on inside the window, the reply is picked up.
+        self.assertEqual(unsent.unsent_inbounds(), [(str(self.conversation.pk), SID)])
+
+    def test_a_white_label_with_the_flag_off_is_left_alone(self) -> None:
+        self.refused_by_the_gates()
+        self.age(15)
+        self.white_label.feature_flags = {}
+        self.white_label.save(update_fields=["feature_flags"])
+
+        with patch.object(unsent, "enqueue_turn") as enqueue:
+            self.assertEqual(unsent.retry_unsent(), 0)
+
+        enqueue.assert_not_called()
+        self.white_label.feature_flags = {benji_sms.FLAG: True}
+        self.white_label.save(update_fields=["feature_flags"])
+        self.assertEqual(unsent.unsent_inbounds(), [(str(self.conversation.pk), SID)])
+
+    def test_the_flag_is_checked_for_each_white_label(self) -> None:
+        def white_label(pk: int, flag_on: bool) -> MagicMock:
+            label = MagicMock(pk=pk)
+            label.has_feature.side_effect = lambda name: flag_on and name == benji_sms.FLAG
+            return label
+
+        def row(label: MagicMock, sid: str) -> MagicMock:
+            return MagicMock(binding=MagicMock(white_label=label, conversation_id=label.pk), inbound_sid=sid)
+
+        off, on = white_label(1, False), white_label(2, True)
+        rows = [row(off, "SM-off-1"), row(on, "SM-on-1"), row(off, "SM-off-2"), row(on, "SM-on-2")]
+        with patch.object(unsent, "owed_replies", return_value=rows):
+            self.assertEqual(unsent.unsent_inbounds(), [("2", "SM-on-1"), ("2", "SM-on-2")])
+        # Checked once per white label, not once per reply.
+        self.assertEqual(off.has_feature.call_count, 1)
+        self.assertEqual(on.has_feature.call_count, 1)
