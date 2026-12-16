@@ -1376,6 +1376,14 @@ class AssistantMessage(models.Model):
         (REASON_OTHER, "Something else"),
     )
     rating_reason = models.CharField(max_length=32, choices=RATING_REASON_CHOICES, blank=True, null=True)
+    # What the model read in the person's text, beyond the reply (MFB-2443). Written by
+    # ai-service on both rows of an SMS exchange: `{"revocation": true}` when the text asked
+    # to stop being texted. ai-service returns it again when the same `client_message_id`
+    # is posted, so the SMS worker's retry still honors a revocation, and it hides a
+    # revocation exchange from the transcript and the model's history, as it does a row
+    # with `error` set (START resumes the conversation, and its reply was never sent).
+    # NULL on web turns and on SMS turns stored before MFB-2443.
+    intents = models.JSONField(blank=True, null=True)
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
