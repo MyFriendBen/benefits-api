@@ -388,8 +388,9 @@ def _honor_revocation(binding: BenjiSmsBinding, inbound: InboundMessage, message
 
     The revocation is committed before the answer lock is taken. The lock waits up to
     ANSWER_LOCK_WAIT_SECONDS for another reply's texts, and a wait that runs out raises
-    for a retry: a retry posts the text again, and nothing here ensures ai-service returns
-    `intents` for the stored exchange, so it could send the reply instead. Only the
+    for a retry: a retry posts the text again, and a replay from an ai-service older than
+    MFB-2443, which did not store `intents` with the exchange, could send the reply
+    instead. ai-service now returns the stored `intents` on a replay. Only the
     confirmation takes the lock, so it cannot land between the texts of another reply
     (whose next part sees the revocation); if the wait runs out it is sent anyway.
     """
