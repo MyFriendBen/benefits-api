@@ -14,7 +14,7 @@ interactions:
       "NJ"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026": null},
       "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false},
       "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}},
-      "marital_units": {}}, "version": "2.162.1"}'
+      "marital_units": {}}, "version": "2.186.3"}'
     headers:
       Accept:
       - '*/*'
@@ -41,33 +41,33 @@ interactions:
         {"2026": 0}, "is_medicare_eligible": {"2026": false}, "meets_ssi_disability_criteria":
         {"2026": false}, "ssi_engaged_in_sga": {"2026": false}, "ssi": {"2026": 0.0},
         "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false},
-        "medicaid": {"2026": 11537.666}, "medicaid_category": {"2026": "ADULT"}}},
+        "medicaid": {"2026": 8617.433}, "medicaid_category": {"2026": "ADULT"}}},
         "tax_units": {"main_tax_unit": {"members": ["1"]}}, "families": {"family":
         {"members": ["1"]}}, "households": {"household": {"members": ["1"], "state_code":
         {"2026": "NJ"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026":
         0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
         false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
-        false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.162.1",
+        false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.186.3",
         "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
       Content-Length:
-      - '1319'
+      - '1318'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Wed, 09 Dec 2026 20:22:54 GMT
+      - Thu, 17 Dec 2026 19:38:12 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-73fbc548b9770d6e3cab8eef51b05e98-6dc1b7aa496b31c1-00
+      - 00-22e2ec06afe0ed5fda807b632cbd6f0c-828ffac777fcc8ac-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 73fbc548b9770d6e3cab8eef51b05e98
+      - 22e2ec06afe0ed5fda807b632cbd6f0c
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -75,15 +75,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - c46084cf-4ab1-4cdc-806e-38c5ac380552
+      - 3ee2c1d0-39c7-4a4b-b42b-577638b66c11
       x-policyengine-route-channel:
-      - frontier
+      - current
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '55'
+      - '54'
       x-ratelimit-reset:
-      - '1796847778'
+      - '1797536337'
     status:
       code: 200
       message: OK

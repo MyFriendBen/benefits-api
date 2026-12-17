@@ -15,7 +15,7 @@ interactions:
       {"2026": "WYANDOTTE_COUNTY_KS"}}}, "spm_units": {"spm_unit": {"members": ["1"],
       "tanf": {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
-      {"2026": false}}}, "marital_units": {}}, "version": "2.162.1"}'
+      {"2026": false}}}, "marital_units": {}}, "version": "2.186.3"}'
     headers:
       Accept:
       - '*/*'
@@ -49,7 +49,7 @@ interactions:
         {"members": ["1"], "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false},
         "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap": {"2026": false},
         "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units": {}}, "policyengine_bundle":
-        {"model_version": "2.162.1", "data_version": null, "dataset": null}}'
+        {"model_version": "2.186.3", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
@@ -60,15 +60,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 09 Dec 2026 20:19:24 GMT
+      - Thu, 17 Dec 2026 19:33:36 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-3723efeef8cdcd14e3f7220e5ff2cefb-6638be4742e31f1d-00
+      - 00-72212dc8e62e2595482e38fbf5ba55bc-2e643dbeb6cfbe18-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 3723efeef8cdcd14e3f7220e5ff2cefb
+      - 72212dc8e62e2595482e38fbf5ba55bc;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -76,15 +76,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 4b0d8267-f1a8-4cb8-9343-b964b1446195
+      - 107b6e68-eac6-4b74-a2e9-b942fa13671e
       x-policyengine-route-channel:
-      - frontier
+      - current
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '57'
+      - '56'
       x-ratelimit-reset:
-      - '1796847616'
+      - '1797536041'
     status:
       code: 200
       message: OK

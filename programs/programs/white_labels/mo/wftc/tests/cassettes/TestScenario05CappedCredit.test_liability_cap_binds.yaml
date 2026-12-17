@@ -17,7 +17,7 @@ interactions:
       ["91051", "91052"], "mo_wftc": {"2025": null}}}, "families": {"family": {"members":
       ["91051", "91052"]}}, "households": {"household": {"members": ["91051", "91052"],
       "state_code": {"2025": "MO"}}}, "spm_units": {"spm_unit": {"members": ["91051",
-      "91052"]}}, "marital_units": {}}, "version": "2.162.1"}'
+      "91052"]}}, "marital_units": {}}, "version": "2.186.3"}'
     headers:
       Accept:
       - '*/*'
@@ -54,7 +54,7 @@ interactions:
         {"family": {"members": ["91051", "91052"]}}, "households": {"household": {"members":
         ["91051", "91052"], "state_code": {"2025": "MO"}}}, "spm_units": {"spm_unit":
         {"members": ["91051", "91052"]}}, "marital_units": {}}, "policyengine_bundle":
-        {"model_version": "2.162.1", "data_version": null, "dataset": null}}'
+        {"model_version": "2.186.3", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
@@ -65,15 +65,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 09 Dec 2026 20:32:09 GMT
+      - Thu, 17 Dec 2026 19:48:57 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-d1b099048bc579bbfd1bf95f68edd8ae-119c5f491524a092-00
+      - 00-4a9e6f9e128cca0d86c5dd871324b97d-a772a0f6c7fec40e-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - d1b099048bc579bbfd1bf95f68edd8ae
+      - 4a9e6f9e128cca0d86c5dd871324b97d;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -81,15 +81,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - b2cd7ea5-a14f-46b5-8206-d3662a04ed81
+      - c1a0d465-3bab-4057-a42b-27fd3f48bcbd
       x-policyengine-route-channel:
-      - frontier
+      - current
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '57'
+      - '58'
       x-ratelimit-reset:
-      - '1796848380'
+      - '1797536993'
     status:
       code: 200
       message: OK

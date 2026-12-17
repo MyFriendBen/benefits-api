@@ -5,7 +5,7 @@ interactions:
       {"family": {"members": ["1501"]}}, "households": {"household": {"members": ["1501"],
       "state_code": {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["1501"],
       "school_meal_countable_income": {"2026": 24600.0}, "csfp_countable_income":
-      {"2026": 24600.0}}}, "marital_units": {}}, "version": "2.162.1"}'
+      {"2026": 24600.0}}}, "marital_units": {}}, "version": "2.186.3"}'
     headers:
       Accept:
       - '*/*'
@@ -29,11 +29,11 @@ interactions:
         ["1501"]}}, "households": {"household": {"members": ["1501"], "state_code":
         {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["1501"], "school_meal_countable_income":
         {"2026": 24600.0}, "csfp_countable_income": {"2026": 24600.0}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.162.1", "data_version": null,
+        {}}, "policyengine_bundle": {"model_version": "2.186.3", "data_version": null,
         "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
       Content-Length:
       - '584'
       access-control-allow-origin:
@@ -41,15 +41,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 09 Dec 2026 20:21:10 GMT
+      - Thu, 17 Dec 2026 19:34:55 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-d7ff5a1969ed8d4df47cae7c888233ce-856816cb5193701b-00
+      - 00-d2a566f52c6c0dbef343f2633df98213-292bad3b8301d5d5-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - d7ff5a1969ed8d4df47cae7c888233ce
+      - d2a566f52c6c0dbef343f2633df98213
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -57,15 +57,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 58899a9e-f72f-40f6-b0c5-384864005247
+      - f56a0d86-a93f-4bc6-b2f6-d7cc41b2347e
       x-policyengine-route-channel:
-      - frontier
+      - current
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '54'
+      - '49'
       x-ratelimit-reset:
-      - '1796847688'
+      - '1797536104'
     status:
       code: 200
       message: OK

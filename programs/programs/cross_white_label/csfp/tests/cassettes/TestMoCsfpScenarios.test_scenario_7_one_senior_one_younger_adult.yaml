@@ -7,7 +7,7 @@ interactions:
       "households": {"household": {"members": ["701", "702"], "state_code": {"2026":
       "MO"}}}, "spm_units": {"spm_unit": {"members": ["701", "702"], "school_meal_countable_income":
       {"2026": 14400.0}, "csfp_countable_income": {"2026": 14400.0}}}, "marital_units":
-      {}}, "version": "2.162.1"}'
+      {}}, "version": "2.186.3"}'
     headers:
       Accept:
       - '*/*'
@@ -33,7 +33,7 @@ interactions:
         "households": {"household": {"members": ["701", "702"], "state_code": {"2026":
         "MO"}}}, "spm_units": {"spm_unit": {"members": ["701", "702"], "school_meal_countable_income":
         {"2026": 14400.0}, "csfp_countable_income": {"2026": 14400.0}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.162.1", "data_version": null,
+        {}}, "policyengine_bundle": {"model_version": "2.186.3", "data_version": null,
         "dataset": null}}'
     headers:
       Alt-Svc:
@@ -45,15 +45,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 09 Dec 2026 20:21:26 GMT
+      - Thu, 17 Dec 2026 19:35:07 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-a5378a48be6b56b6ff2ffd6764137c0a-ecbd7c92436d6167-00
+      - 00-dac2a92c3183bef79892e9e5d601298f-d444e04843d1ea32-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - a5378a48be6b56b6ff2ffd6764137c0a
+      - dac2a92c3183bef79892e9e5d601298f;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -61,15 +61,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - c2884eba-9a24-4bf2-9676-71662c8f31d1
+      - a6262c04-f5ef-44b5-83d3-4617ca5ba105
       x-policyengine-route-channel:
-      - frontier
+      - current
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '57'
+      - '59'
       x-ratelimit-reset:
-      - '1796847742'
+      - '1797536167'
     status:
       code: 200
       message: OK

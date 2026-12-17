@@ -17,7 +17,7 @@ interactions:
       ["91091", "91092"], "mo_wftc": {"2023": null}}}, "families": {"family": {"members":
       ["91091", "91092"]}}, "households": {"household": {"members": ["91091", "91092"],
       "state_code": {"2023": "MO"}}}, "spm_units": {"spm_unit": {"members": ["91091",
-      "91092"]}}, "marital_units": {}}, "version": "2.162.1"}'
+      "91092"]}}, "marital_units": {}}, "version": "2.186.3"}'
     headers:
       Accept:
       - '*/*'
@@ -54,7 +54,7 @@ interactions:
         {"members": ["91091", "91092"]}}, "households": {"household": {"members":
         ["91091", "91092"], "state_code": {"2023": "MO"}}}, "spm_units": {"spm_unit":
         {"members": ["91091", "91092"]}}, "marital_units": {}}, "policyengine_bundle":
-        {"model_version": "2.162.1", "data_version": null, "dataset": null}}'
+        {"model_version": "2.186.3", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
@@ -65,15 +65,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 09 Dec 2026 20:32:22 GMT
+      - Thu, 17 Dec 2026 19:49:07 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-f12f2bf6a4a4deeea44caf17c789a766-0d27c92f7cdd4911-00
+      - 00-752b640c33c402098ab6790b814f1b6a-87760488b75641b0-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - f12f2bf6a4a4deeea44caf17c789a766
+      - 752b640c33c402098ab6790b814f1b6a
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -81,15 +81,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - cb9a0238-5c66-4f0c-835a-3cc986fdcec9
+      - 60f83994-e576-4475-887e-8ce1d678a3b1
       x-policyengine-route-channel:
-      - frontier
+      - current
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '56'
+      - '55'
       x-ratelimit-reset:
-      - '1796848380'
+      - '1797536993'
     status:
       code: 200
       message: OK

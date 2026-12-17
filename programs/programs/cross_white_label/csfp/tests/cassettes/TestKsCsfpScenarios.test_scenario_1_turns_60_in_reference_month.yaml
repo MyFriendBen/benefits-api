@@ -13,7 +13,7 @@ interactions:
       {"2026": 16800.0}, "spm_unit_cash_assets": {"2026": 0}, "tanf": {"2026": null},
       "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false},
       "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}},
-      "marital_units": {}}, "version": "2.162.1"}'
+      "marital_units": {}}, "version": "2.186.3"}'
     headers:
       Accept:
       - '*/*'
@@ -45,7 +45,7 @@ interactions:
         {"2026": 0}, "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
         {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
         {"2026": false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version":
-        "2.162.1", "data_version": null, "dataset": null}}'
+        "2.186.3", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
@@ -56,15 +56,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 09 Dec 2026 20:20:27 GMT
+      - Thu, 17 Dec 2026 19:34:24 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-b44a63e2cbf0ed9958e73acca070d901-140ad7c35e3db160-01
+      - 00-e185ad0d529c98ee2649ce1798e0d9f5-5acb56763cf23680-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - b44a63e2cbf0ed9958e73acca070d901;o=1
+      - e185ad0d529c98ee2649ce1798e0d9f5;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -72,15 +72,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 951bd631-7bc7-4aa6-b1b2-8075e3f1c6bc
+      - 01e04db3-1344-4142-bcf9-5ab17889cfc8
       x-policyengine-route-channel:
-      - frontier
+      - current
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '58'
+      - '46'
       x-ratelimit-reset:
-      - '1796847682'
+      - '1797536070'
     status:
       code: 200
       message: OK

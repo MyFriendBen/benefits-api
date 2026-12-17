@@ -25,7 +25,7 @@ interactions:
       {"household": {"members": ["91131", "91132", "91133"], "state_code": {"2025":
       "MO"}}}, "spm_units": {"spm_unit": {"members": ["91131", "91132", "91133"]}},
       "marital_units": {"91131-91132": {"members": ["91131", "91132"]}}}, "version":
-      "2.162.1"}'
+      "2.186.3"}'
     headers:
       Accept:
       - '*/*'
@@ -70,7 +70,7 @@ interactions:
         {"household": {"members": ["91131", "91132", "91133"], "state_code": {"2025":
         "MO"}}}, "spm_units": {"spm_unit": {"members": ["91131", "91132", "91133"]}},
         "marital_units": {"91131-91132": {"members": ["91131", "91132"]}}}, "policyengine_bundle":
-        {"model_version": "2.162.1", "data_version": null, "dataset": null}}'
+        {"model_version": "2.186.3", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
@@ -81,15 +81,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 09 Dec 2026 20:32:34 GMT
+      - Thu, 17 Dec 2026 19:49:25 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-ccd130ff11cdb9daca67c10c32d24dad-33e47e1e9464c333-00
+      - 00-4cdfac43343928618fb9cd079b5286c8-9aedbbaf66b4fefa-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - ccd130ff11cdb9daca67c10c32d24dad
+      - 4cdfac43343928618fb9cd079b5286c8;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -97,15 +97,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 6a7fc650-8552-4c2d-bdb3-3e86e0e3de25
+      - cb49d7a4-d0f7-4ca0-8f81-20272b76553d
       x-policyengine-route-channel:
-      - frontier
+      - current
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '47'
+      - '52'
       x-ratelimit-reset:
-      - '1796848366'
+      - '1797536993'
     status:
       code: 200
       message: OK

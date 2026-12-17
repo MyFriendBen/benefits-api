@@ -30,7 +30,7 @@ interactions:
       "tanf": {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
       {"2026": false}}}, "marital_units": {"901-902": {"members": ["901", "902"]}}},
-      "version": "2.162.1"}'
+      "version": "2.186.3"}'
     headers:
       Accept:
       - '*/*'
@@ -79,7 +79,7 @@ interactions:
         0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
         false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
         false}}}, "marital_units": {"901-902": {"members": ["901", "902"]}}}, "policyengine_bundle":
-        {"model_version": "2.162.1", "data_version": null, "dataset": null}}'
+        {"model_version": "2.186.3", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
@@ -90,15 +90,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 09 Dec 2026 20:22:09 GMT
+      - Thu, 17 Dec 2026 19:35:45 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-b4be704c1548393007633b5aef433d64-ee458f01c33e6eab-00
+      - 00-167811d90e77301b6e9a2bd1ea1c081a-ce3aec643ce86059-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - b4be704c1548393007633b5aef433d64
+      - 167811d90e77301b6e9a2bd1ea1c081a
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -106,15 +106,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 20d69922-2435-4470-aca7-05505f32af7e
+      - 4590a6d9-c1b2-4fb9-b660-07c80f1813d6
       x-policyengine-route-channel:
-      - frontier
+      - current
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '43'
+      - '57'
       x-ratelimit-reset:
-      - '1796847742'
+      - '1797536196'
     status:
       code: 200
       message: OK

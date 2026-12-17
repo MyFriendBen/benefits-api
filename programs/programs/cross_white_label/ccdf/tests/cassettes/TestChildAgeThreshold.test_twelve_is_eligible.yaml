@@ -16,7 +16,7 @@ interactions:
       {"family": {"members": ["73041", "73042"]}}, "households": {"household": {"members":
       ["73041", "73042"], "state_code": {"2026": "MA"}}}, "spm_units": {"spm_unit":
       {"members": ["73041", "73042"], "spm_unit_assets": {"2026": 0}, "ma_ccfa_eligible":
-      {"2026": null}}}, "marital_units": {}}, "version": "2.162.1"}'
+      {"2026": null}}}, "marital_units": {}}, "version": "2.186.3"}'
     headers:
       Accept:
       - '*/*'
@@ -51,7 +51,7 @@ interactions:
         "73042"]}}, "households": {"household": {"members": ["73041", "73042"], "state_code":
         {"2026": "MA"}}}, "spm_units": {"spm_unit": {"members": ["73041", "73042"],
         "spm_unit_assets": {"2026": 0}, "ma_ccfa_eligible": {"2026": true}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.162.1", "data_version": null,
+        {}}, "policyengine_bundle": {"model_version": "2.186.3", "data_version": null,
         "dataset": null}}'
     headers:
       Alt-Svc:
@@ -63,15 +63,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 09 Dec 2026 20:19:53 GMT
+      - Thu, 17 Dec 2026 19:33:58 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-1df491d30d16e793aa16912f33f8e085-558b0a4692629d3f-00
+      - 00-0dbfdbb1535dcdea421d7f99d6cad743-b4dcae848a6669c2-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 1df491d30d16e793aa16912f33f8e085
+      - 0dbfdbb1535dcdea421d7f99d6cad743;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -79,15 +79,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 60f261e1-8470-4533-a9cb-77235b1506ad
+      - 16bee308-aed6-4312-aea7-4ffba1ea727f
       x-policyengine-route-channel:
-      - frontier
+      - current
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '43'
+      - '46'
       x-ratelimit-reset:
-      - '1796847616'
+      - '1797536041'
     status:
       code: 200
       message: OK
