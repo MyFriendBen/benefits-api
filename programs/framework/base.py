@@ -298,7 +298,7 @@ class ProgramCalculator:
         *exclusion* it is the permissive one: absence would read as "not eligible for the
         thing that disqualifies them", so the program is offered to someone who should have
         been screened out. Use `program_eligible` and let it raise for those, which is why
-        `cesn_energy_ebt` and `cesn_eoccip` gate on `cesn_leap` strictly.
+        `cesn_eoccip` gates on `cesn_leap` strictly.
 
         Choosing between the two is a question about the rule, not the data: can this
         program be answered at all without the upstream? Every strict gate today is a
