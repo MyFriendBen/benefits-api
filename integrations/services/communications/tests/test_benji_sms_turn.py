@@ -914,6 +914,18 @@ class FailedTurnTest(TurnTestBase):
         self.assertEqual(self.run_turn().get(), "ended")
         self.assertEqual(self.create.call_count, MAX_RETRIES + 1)
 
+    def test_a_stop_after_an_unknown_reply_from_before_parts_ends_it_after_a_start(self) -> None:
+        # A reply row claimed before parts existed (MFB-2646) has no part number.
+        self.create.side_effect = requests.ReadTimeout("slow")
+        self.run_failing()
+        BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REPLY).update(part=None)
+        self.phone.revoke(inbound_sid="SM" + "5a" * 16)
+        self.phone.clear_revocation(inbound_sid="SM" + "5b" * 16)
+
+        self.create.side_effect = self._accept
+        self.assertEqual(self.run_turn().get(), "ended")
+        self.assertEqual(self.create.call_count, MAX_RETRIES + 1)
+
     def test_an_sdk_failure_after_twilio_accepted_keeps_the_mark_and_resends(self) -> None:
         # The SDK fails building its response from Twilio's 2xx: the text may be out.
         self.create.side_effect = [TypeError("date_created is not a string"), self._accept()]

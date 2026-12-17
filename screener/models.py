@@ -1616,14 +1616,15 @@ class BenjiSmsPhone(models.Model):
                 # the model, so any active binding closes whether or not this revokes.
                 for binding in active:
                     binding.end(AssistantConversationStatus.CLOSED)
-                # A reply going out in parts on a binding this closes ends here, for good:
-                # a START is consent to be texted from then on, not to finish the reply the
-                # person stopped. Set under the bindings' lock, which marking and claiming
-                # each text also take, so a text marked before it is one this STOP follows.
+                # A reply going out on a binding this closes ends here, for good: a START
+                # is consent to be texted from then on, not to finish (or resend) the reply
+                # the person stopped. Set under the bindings' lock, which marking and
+                # claiming each text also take, so a text marked before it is one this STOP
+                # follows. Replies from before parts (no `part`) too: one whose outcome is
+                # unknown would otherwise be resent after a START.
                 BenjiSmsDelivery.objects.filter(
                     binding__in=active,
                     kind=BenjiSmsDeliveryKind.REPLY,
-                    part__isnull=False,
                     sent_at__isnull=False,
                     stopped_at__isnull=True,
                 ).update(stopped_at=now)

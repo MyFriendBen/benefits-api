@@ -166,9 +166,12 @@ part again, and a part job's retry sends it itself. On staging, which has no Her
 Scheduler, nothing runs the unsent retry, so a part job that fails for good leaves its
 reply unfinished: look for `screener.benji_sms_reply_part` dead letters, and
 `screener.benji_sms_turn` ones with `TransientTurnError` or `SendOutcomeUnknown`. Read
-the reply row: an outbound SID means a later part could not be queued; `sent_at` with no
-SID means text 1's outcome is unknown, with no apology, and it is still owed; neither
-means text 1 was refused and the apology went out (check for the inbound's `fixed` row).
+the reply row: an outbound SID means a later part could not be queued (a part job that
+failed its sends dead-letters as `screener.benji_sms_reply_part`, not here); `sent_at`
+with no SID means text 1's outcome is unknown, with no apology, and it is still owed
+unless `stopped_at` is set (a STOP ended it); neither means text 1 was refused, or the
+disclosure failed before it (its row has no SID), and the apology went out (check for
+the inbound's `fixed` row).
 
 The reply's row is part 1. Each later part has a `remainder` row of its own, with the
 same message and inbound and a `part` number (`benji_sms_delivery_one_row_per_part`), so
