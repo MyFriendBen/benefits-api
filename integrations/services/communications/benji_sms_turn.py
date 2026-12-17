@@ -161,7 +161,8 @@ _ANSWER_LOCK_NAMESPACE = b"benji_sms_answer:"
 # How long a text waits for another in the same conversation to finish sending: the
 # disclosure and a reply's first text, or one later part, usually a second. Past it, the job's retry
 # tries again; a reply that waits out both attempts (Twilio slow for a while) stays
-# claimed and unsent, and the job's failure sends the apology instead (`apologize`).
+# claimed and unsent, and the job's failure sends the apology instead (`apologize`). A
+# part job that waits out both is dead-lettered with no apology; its part stays owed.
 ANSWER_LOCK_WAIT_SECONDS = 12
 # Postgres's lock_not_available: the wait ran out.
 LOCK_NOT_AVAILABLE = "55P03"
@@ -236,7 +237,9 @@ def send_reply_part(conversation_id: str, message_sid: str) -> TurnOutcome:
     already out is never sent again, and a run with nothing owed queues nothing."""
     outcome = _run_part(conversation_id, message_sid)
     logger.info("Benji SMS reply part: outcome=%s conversation=%s", outcome.value, conversation_id)
-    if outcome is TurnOutcome.SENT:
+    if outcome in (TurnOutcome.SENT, TurnOutcome.ALREADY_SENT):
+        # ALREADY_SENT too: a part found claimed by another run may still have parts
+        # owed after it. `_queue_next_part` queues only if one is.
         _queue_next_part(conversation_id, message_sid)
     return outcome
 
@@ -538,8 +541,9 @@ def _send_fixed_in_turn(
     label: str,
     last_word: bool = False,
 ) -> Union[bool, TurnOutcome]:
-    """Send a fixed reply under the conversation's answer lock, so it does not land
-    between the texts of another reply. If the wait runs out it is sent anyway: it is the
+    """Send a fixed reply under the conversation's answer lock, so it does not go out at
+    the same moment as another text. The lock is free between two parts of a long reply,
+    so it can land between them. If the wait runs out it is sent anyway: it is the
     last word on this inbound, and a retry would not improve it. Returns whether it went
     out (or may have). `last_word` is `_send_fixed`'s."""
     try:

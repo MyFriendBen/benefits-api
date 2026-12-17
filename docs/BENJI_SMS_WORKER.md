@@ -139,7 +139,8 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    MFB-2441) to settle.
 
 **Long replies.** A reply over 450 characters (`REPLY_CAP`) goes out whole, in several
-texts sent one straight after another: nobody has to ask for the rest. Each text is cut
+texts sent one after another: nobody has to ask for the rest. Each later text is a job at
+the back of the queue, so under a burst of texts it can wait behind other jobs. Each text is cut
 at the last sentence end that fits and keeps at least half of it, else at a space, and
 never inside a link, an email address, a phone number or a navigator block that fits in
 a text (`benji_sms_split.py` says how a block is recognized; MFB-2443's SMS prompt fixes
@@ -157,7 +158,8 @@ outcome=<outcome> conversation=<id>`. If the next part cannot be queued, the job
 sent the text before it retries, if it has an attempt left: a turn's retry queues the
 part again, and a part job's retry sends it itself. On staging, which has no Heroku
 Scheduler, nothing runs the unsent retry, so a part job that fails for good leaves its
-reply unfinished: look for `screener.benji_sms_reply_part` dead letters.
+reply unfinished: look for `screener.benji_sms_reply_part` dead letters, and
+`screener.benji_sms_turn` ones with `TransientTurnError` (a part that could not be queued).
 
 The reply's row is part 1. Each later part has a `remainder` row of its own, with the
 same message and inbound and a `part` number (`benji_sms_delivery_one_row_per_part`), so
@@ -574,7 +576,8 @@ neither the conversation nor the SID.
 
 Three failures leave no row:
 - **A job killed by the 125 s hard time limit.** Celery skips the failure hook then and logs
-  `Hard time limit (125s) exceeded for screener.benji_sms_turn[<task id>]` at ERROR, which
+  `Hard time limit (125s) exceeded for screener.benji_sms_turn[<task id>]` (or
+  `screener.benji_sms_reply_part`) at ERROR, which
   reaches Sentry. The 115 s soft limit normally ends the job first, through the hook, so it
   is dead-lettered.
 - **The row itself failed to write** (for example, the database was unavailable). This is
