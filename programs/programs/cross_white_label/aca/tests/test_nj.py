@@ -3,8 +3,9 @@ NJ ACA Premium Tax Credit (``NjAca``): one test per Test Scenario in the NJ spec
 (``programs/cross_white_label/aca/nj/aca_nj_spec.md`` in program-ops), then NJ's benchmark
 premium and the paths no scenario reaches.
 
-Every scenario is screened between November 1, 2026 and October 31, 2027 (coverage year 2027),
-so the reference date is pinned inside that window. NJ Medicaid and NJ CHIP results are passed
+Every scenario but 20 is screened between November 1, 2026 and October 31, 2027 (coverage year
+2027), so the reference date is pinned inside that window; scenario 20 pins it to October 15,
+2026 (coverage year 2026). NJ Medicaid and NJ CHIP results are passed
 in, as the screener does, rather than calculated: scenarios 4 and 7 are adults NJ FamilyCare
 covers, and scenario 13's child is one NJ CHIP covers.
 """
@@ -14,9 +15,9 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from programs.framework.base import Eligibility, MemberEligibility
-from programs.programs.cross_white_label.aca.nj import NjAca
+from programs.programs.cross_white_label.aca.nj import NJ_BASE_RATES, NjAca
 from programs.programs.testing_fixtures.custom_calculator import CustomCalculatorTestCase
-from programs.util import UpstreamAbsentError
+from programs.util import DependencyError, UpstreamAbsentError
 from screener.models import HouseholdMember, Screen
 
 
@@ -71,7 +72,7 @@ class TestNjAcaScenarios(NjAcaTestCase):
         e = self.calculate_nj(screen)
 
         self.assertTrue(e.eligible)
-        self.assertEqual(e.value, 3_073)
+        self.assertEqual(e.value, 4_311)
 
     def test_scenario_2_single_adult_exactly_at_400_percent(self):
         screen, _ = self.single_adult(wages=63_840)
@@ -79,7 +80,7 @@ class TestNjAcaScenarios(NjAcaTestCase):
         e = self.calculate_nj(screen)
 
         self.assertTrue(e.eligible)
-        self.assertEqual(e.value, 13)
+        self.assertEqual(e.value, 1_251)
 
     def test_scenario_3_single_adult_one_dollar_over_400_percent(self):
         screen, _ = self.single_adult(wages=63_841)
@@ -105,7 +106,7 @@ class TestNjAcaScenarios(NjAcaTestCase):
         e = self.calculate_nj(screen)
 
         self.assertTrue(e.eligible)
-        self.assertEqual(e.value, 5_819)
+        self.assertEqual(e.value, 9_036)
 
     def test_scenario_6_family_of_three_one_dollar_over_400_percent(self):
         screen = self.make_screen(household_size=3)
@@ -168,7 +169,7 @@ class TestNjAcaScenarios(NjAcaTestCase):
         e = self.calculate_nj(screen)
 
         self.assertTrue(e.eligible)
-        self.assertEqual(e.value, 2_562)
+        self.assertEqual(e.value, 3_800)
         self.assertTrue(self.member_result(e, head).eligible)
         self.assertFalse(self.member_result(e, spouse).eligible)
 
@@ -180,7 +181,7 @@ class TestNjAcaScenarios(NjAcaTestCase):
         e = self.calculate_nj(screen, chip=(child,))
 
         self.assertTrue(e.eligible)
-        self.assertEqual(e.value, 2_562)
+        self.assertEqual(e.value, 3_800)
         self.assertTrue(self.member_result(e, head).eligible)
         # The spec's Kills: the household is eligible either way, so only Person 2's own
         # result catches an NJ CHIP left out of the list.
@@ -194,7 +195,7 @@ class TestNjAcaScenarios(NjAcaTestCase):
         e = self.calculate_nj(screen)
 
         self.assertTrue(e.eligible)
-        self.assertEqual(e.value, 11_231)
+        self.assertEqual(e.value, 14_014)
 
     def parent_and_teen(self, parent_wages: int, teen_wages: int) -> tuple[Screen, HouseholdMember, HouseholdMember]:
         """Scenarios 15–17: a parent aged 62 and a 16-year-old on job-based coverage."""
@@ -210,7 +211,7 @@ class TestNjAcaScenarios(NjAcaTestCase):
         e = self.calculate_nj(screen)
 
         self.assertTrue(e.eligible)
-        self.assertEqual(e.value, 7_541)
+        self.assertEqual(e.value, 10_324)
         self.assertTrue(self.member_result(e, head).eligible)
         self.assertFalse(self.member_result(e, teen).eligible)
 
@@ -233,6 +234,126 @@ class TestNjAcaScenarios(NjAcaTestCase):
         # $6,000 is over the teen's $5,500 standard deduction, so it counts: $87,000 > $86,560.
         self.assertEqual(self.make_calculator(screen, data=nj_familycare()).household_income(), 87_000)
 
+    def test_scenario_18_single_adult_in_a_county_where_wellcare_is_second_lowest(self):
+        screen = self.make_screen(household_size=1, zipcode="07601", county="Bergen County")
+        self.add_member(screen, age=40, yearly_income=40_000)
+
+        e = self.calculate_nj(screen)
+
+        self.assertTrue(e.eligible)
+        self.assertEqual(e.value, 4_941)
+
+    def test_scenario_19_single_adult_in_a_county_where_oscar_is_second_lowest(self):
+        screen = self.make_screen(household_size=1, zipcode="08801", county="Hunterdon County")
+        self.add_member(screen, age=40, yearly_income=40_000)
+
+        e = self.calculate_nj(screen)
+
+        self.assertTrue(e.eligible)
+        self.assertEqual(e.value, 4_953)
+
+    def test_scenario_21_adult_turning_65_in_july_drawing_social_security_retirement(self):
+        screen = self.make_screen(household_size=1)
+        head = self.add_member(screen, age=None, birth_year_month=date(1962, 7, 1), yearly_income=20_000)
+        self.add_income(head, 20_000, income_type="sSRetirement", frequency="yearly")
+
+        e = self.calculate_nj(screen)
+
+        self.assertTrue(e.eligible)
+        self.assertEqual(e.value, 6 * (1_521 - 289))
+
+    def test_scenario_22_single_adult_between_133_and_150_percent(self):
+        screen, _ = self.single_adult(wages=22_800)
+
+        e = self.calculate_nj(screen)
+
+        self.assertTrue(e.eligible)
+        self.assertEqual(e.value, 6_909)
+
+    def test_scenario_23_single_adult_at_175_percent(self):
+        screen, _ = self.single_adult(wages=27_930)
+
+        e = self.calculate_nj(screen)
+
+        self.assertTrue(e.eligible)
+        self.assertEqual(e.value, 6_228)
+
+    def pension_at_66(self, pension: int) -> tuple[Screen, HouseholdMember]:
+        """Scenarios 24–25: NJ Medicaid finds the adult ineligible (``calculate_nj`` covers
+        nobody by default), as the pension is over NJ FamilyCare's aged limit."""
+        screen = self.make_screen(household_size=1)
+        head = self.add_member(screen, age=66)
+        self.add_income(head, pension, income_type="pension", frequency="yearly")
+        return screen, head
+
+    def test_scenario_24_adult_aged_66_with_a_pension_under_133_percent(self):
+        screen, head = self.pension_at_66(21_226)
+
+        e = self.calculate_nj(screen)
+
+        self.assertTrue(e.eligible)
+        self.assertEqual(e.value, 17_795)
+        self.assertTrue(self.member_result(e, head).eligible)
+
+    def test_scenario_25_adult_aged_66_with_a_pension_at_133_percent(self):
+        screen, head = self.pension_at_66(21_227)
+
+        e = self.calculate_nj(screen)
+
+        self.assertTrue(e.eligible)
+        self.assertEqual(e.value, 17_565)
+        self.assertTrue(self.member_result(e, head).eligible)
+
+    def test_scenario_26_child_alone_in_the_coverage_family_whose_credit_is_zero(self):
+        screen = self.make_screen(household_size=2)
+        head = self.add_member(screen, age=40, yearly_income=82_232)
+        self.add_insurance(head, employer=True, none=False)
+        child = self.add_member(screen, relationship="child", age=10)
+
+        e = self.calculate_nj(screen)
+
+        self.assertTrue(e.eligible)
+        self.assertEqual(e.value, 0)
+        self.assertFalse(self.member_result(e, head).eligible)
+        self.assertTrue(self.member_result(e, child).eligible)
+
+    def test_scenario_27_parent_and_four_children_where_only_three_are_priced(self):
+        screen = self.make_screen(household_size=5)
+        self.add_member(screen, age=40, yearly_income=146_984)
+        for _ in range(4):
+            self.add_member(screen, relationship="child", age=10)
+
+        e = self.calculate_nj(screen)
+
+        self.assertTrue(e.eligible)
+        self.assertEqual(e.value, 6_715)
+
+    def test_scenario_28_adult_turning_65_in_january_drawing_social_security_retirement(self):
+        screen = self.make_screen(household_size=1)
+        head = self.add_member(screen, age=None, birth_year_month=date(1962, 1, 1), yearly_income=20_000)
+        self.add_income(head, 20_000, income_type="sSRetirement", frequency="yearly")
+
+        e = self.calculate_nj(screen)
+
+        self.assertFalse(e.eligible)
+
+
+class TestNjAcaScenario20(NjAcaTestCase):
+    """Screened before open enrollment for 2027: coverage year 2026, on 2026 rates and table."""
+
+    reference_date = date(2026, 10, 15)
+    # The guideline in effect when open enrollment for 2026 opened, which the 2026 coverage year
+    # reads.
+    fpl_year = "2025"
+
+    def test_scenario_20_single_adult_screened_before_open_enrollment(self):
+        screen, _ = self.single_adult(wages=40_000)
+
+        e = self.calculate_nj(screen)
+
+        self.assertTrue(e.eligible)
+        self.assertEqual(e.value, 3_101)
+
 
 class TestNjAcaBenchmarkPremium(NjAcaTestCase):
     def test_base_rate_times_the_age_factor(self):
@@ -240,7 +361,79 @@ class TestNjAcaBenchmarkPremium(NjAcaTestCase):
 
         calculator = self.make_calculator(screen, data=nj_familycare())
 
-        self.assertEqual(calculator.benchmark_premium([head]), Decimal("426.25") * Decimal("1.278"))
+        self.assertEqual(calculator.benchmark_premium([head]), Decimal("506.97") * Decimal("1.278"))
+
+    def test_the_base_rate_is_read_by_county_for_2027(self):
+        """All 21 counties, as the spec's §7 ``base_rate`` lists them."""
+        expected = {
+            **dict.fromkeys(
+                (
+                    "Atlantic",
+                    "Burlington",
+                    "Camden",
+                    "Cape May",
+                    "Essex",
+                    "Gloucester",
+                    "Hudson",
+                    "Mercer",
+                    "Middlesex",
+                    "Monmouth",
+                    "Ocean",
+                    "Somerset",
+                    "Union",
+                ),
+                "506.97",
+            ),
+            **dict.fromkeys(("Bergen", "Cumberland", "Morris", "Passaic", "Salem", "Sussex"), "548.06"),
+            **dict.fromkeys(("Hunterdon", "Warren"), "548.87"),
+        }
+        self.assertEqual(len(expected), 21)
+        for name, rate in expected.items():
+            county = f"{name} County"
+            with self.subTest(county=county):
+                screen = self.make_screen(household_size=1, county=county)
+                head = self.add_member(screen, age=40, yearly_income=40_000)
+
+                calculator = self.make_calculator(screen, data=nj_familycare())
+
+                self.assertEqual(calculator.benchmark_premium([head]), Decimal(rate) * Decimal("1.278"))
+
+    def test_every_nj_county_has_a_rate_for_each_coverage_year(self):
+        counties = set(NJ_BASE_RATES[2027])
+
+        self.assertEqual(len(counties), 21)
+        self.assertEqual(set(NJ_BASE_RATES[2026]), counties)
+        self.assertEqual(set(NJ_BASE_RATES[2026].values()), {Decimal("426.25")})
+        self.assertEqual(
+            sorted(set(NJ_BASE_RATES[2027].values())), [Decimal("506.97"), Decimal("548.06"), Decimal("548.87")]
+        )
+
+    def test_a_coverage_year_the_table_does_not_list_raises(self):
+        with patch.object(Screen, "get_reference_date", lambda _self: date(2027, 11, 1)):
+            screen, head = self.single_adult()
+            calculator = self.make_calculator(screen, data=nj_familycare())
+
+            with self.assertRaisesRegex(ValueError, "coverage year 2028"):
+                calculator.benchmark_premium([head])
+
+    def test_a_county_the_table_does_not_list_raises(self):
+        for county in ("", "Essex", "Not A County"):
+            with self.subTest(county=county):
+                screen = self.make_screen(household_size=1, county=county)
+                head = self.add_member(screen, age=40, yearly_income=40_000)
+                calculator = self.make_calculator(screen, data=nj_familycare())
+
+                with self.assertRaisesRegex(ValueError, "base rate for county"):
+                    calculator.benchmark_premium([head])
+
+    def test_a_screen_without_a_county_is_left_out(self):
+        self.assertIn("county", NjAca.dependencies)
+
+        screen = self.make_screen(household_size=1, county=None)
+        self.add_member(screen, age=40, yearly_income=40_000)
+
+        with self.assertRaises(DependencyError):
+            self.calculate(screen, data=nj_familycare(), missing=screen.missing_fields())
 
     def test_age_factors_at_the_table_edges(self):
         self.assertEqual(NjAca.age_rating_factor(0), Decimal("0.765"))
@@ -259,7 +452,7 @@ class TestNjAcaBenchmarkPremium(NjAcaTestCase):
         calculator = self.make_calculator(screen, data=nj_familycare())
 
         # 0.885 (17) + 0.859 (16) + 0.765 (one of the 10-year-olds)
-        expected = Decimal("426.25") * (Decimal("1.278") * 2 + Decimal("2.509"))
+        expected = Decimal("506.97") * (Decimal("1.278") * 2 + Decimal("2.509"))
         self.assertEqual(calculator.benchmark_premium([head, spouse, *children]), expected)
 
     def test_a_dependent_aged_20_is_priced_as_an_adult(self):
@@ -270,7 +463,7 @@ class TestNjAcaBenchmarkPremium(NjAcaTestCase):
 
         calculator = self.make_calculator(screen, data=nj_familycare())
 
-        expected = Decimal("426.25") * (Decimal("1.278") + Decimal("0.765") * 3 + Decimal("0.970"))
+        expected = Decimal("506.97") * (Decimal("1.278") + Decimal("0.765") * 3 + Decimal("0.970"))
         self.assertEqual(calculator.benchmark_premium([head, *children, student]), expected)
 
     def test_age_rating_needs_an_age(self):
@@ -304,9 +497,9 @@ class TestNjAcaOutsideTheScenarios(NjAcaTestCase):
         e = self.calculate_nj(screen)
 
         # $40,000 is 250%, so 8.66%: $3,464 a year, $289 a month. Age 64 prices at 3.000:
-        # $426.25 × 3.000 = $1,278.75, $1,279 a month. Five months of $1,279 − $289.
+        # $506.97 × 3.000 = $1,520.91, $1,521 a month. Five months of $1,521 − $289.
         self.assertTrue(e.eligible)
-        self.assertEqual(e.value, 5 * (1_279 - 289))
+        self.assertEqual(e.value, 5 * (1_521 - 289))
 
     def test_a_member_turning_65_mid_year_without_retirement_income_counts_all_year(self):
         screen = self.make_screen(household_size=1)
@@ -314,11 +507,11 @@ class TestNjAcaOutsideTheScenarios(NjAcaTestCase):
 
         e = self.calculate_nj(screen)
 
-        # Full-year path: $1,278.75 × 12 = $15,345, less $3,464.
-        self.assertEqual(e.value, 15_345 - 3_464)
+        # Full-year path: $1,520.91 × 12 = $18,251, less $3,464.
+        self.assertEqual(e.value, 18_251 - 3_464)
 
     def test_an_eligible_household_whose_contribution_exceeds_the_benchmark_gets_nothing(self):
-        """Age 21 at 400%: $426.25 × 12 = $5,115 against a $6,524 contribution."""
+        """Age 21 at 400%: $506.97 × 12 = $6,084 against a $6,524 contribution."""
         screen, _ = self.single_adult(age=21, wages=63_840)
 
         e = self.calculate_nj(screen)
@@ -334,7 +527,7 @@ class TestNjAcaOutsideTheScenarios(NjAcaTestCase):
         e = self.calculate_nj(screen)
 
         # Scenario 1's household: the partner adds neither a person nor income.
-        self.assertEqual(e.value, 3_073)
+        self.assertEqual(e.value, 4_311)
         self.assertTrue(self.member_result(e, head).eligible)
         self.assertFalse(self.member_result(e, partner).eligible)
 
@@ -345,7 +538,7 @@ class TestNjAcaOutsideTheScenarios(NjAcaTestCase):
 
         e = self.calculate_nj(screen)
 
-        self.assertEqual(e.value, 3_073)
+        self.assertEqual(e.value, 4_311)
         self.assertFalse(self.member_result(e, roommate).eligible)
 
     def test_reporting_va_or_medicare_takes_a_member_out(self):
