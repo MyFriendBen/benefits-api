@@ -1052,9 +1052,11 @@ def _lock_binding(binding: BenjiSmsBinding) -> None:
 
 
 def _clear_attempt(delivery_pk: int) -> None:
-    """Take the mark off a reply that did not leave, so a retry can send it."""
+    """Take the mark off a reply that did not leave, so a retry can send it. And any
+    STOP's `stopped_at`: with nothing out, that STOP came before every text of the reply,
+    like one before the mark, so after a START the reply is owed whole."""
     try:
-        BenjiSmsDelivery.objects.filter(pk=delivery_pk, outbound_sid__isnull=True).update(sent_at=None)
+        BenjiSmsDelivery.objects.filter(pk=delivery_pk, outbound_sid__isnull=True).update(sent_at=None, stopped_at=None)
     except Exception as exc:
         # The send's own error is what leaves. The reply now reads as possibly sent and
         # will not be retried; this is its only trace. Class only: the text can quote ids.

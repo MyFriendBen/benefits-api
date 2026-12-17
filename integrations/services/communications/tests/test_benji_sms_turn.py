@@ -1352,7 +1352,7 @@ class LongReplyTest(TurnTestBase):
         self.assertEqual(len(self.bodies_sent()), 1)
         self.assertEqual(self.part_rows(), [])
 
-    def test_a_stop_marks_only_replies_already_going_out_on_the_binding_it_closes(self) -> None:
+    def test_a_stop_does_not_mark_a_reply_not_yet_going_out(self) -> None:
         with patch.object(turn, "enqueue_reply_part"):
             self.run_turn()
         unmarked = BenjiSmsDelivery.objects.create(
@@ -1368,6 +1368,32 @@ class LongReplyTest(TurnTestBase):
         self.assertIsNotNone(reply.stopped_at)
         unmarked.refresh_from_db()
         self.assertIsNone(unmarked.stopped_at)
+
+    def test_a_reply_refused_at_its_first_text_by_a_stop_is_owed_whole_after_a_start(self) -> None:
+        # The STOP lands while text 1 is with Twilio, which refuses it (21610): nothing
+        # left, so the STOP came before every text, and START brings the whole reply.
+        expected = turn._parts(LONG_REPLY)
+
+        refused = []
+
+        def stop_then_refuse(*args: Any, **kwargs: Any) -> Any:
+            if kwargs.get("body") == expected[0] and not refused:
+                refused.append(True)
+                self.phone.revoke()
+                raise TwilioRestException(400, "/Messages", msg="unsubscribed", code=21610)
+            return self._accept(*args, **kwargs)
+
+        with patch.object(self.create, "side_effect", stop_then_refuse):
+            self.run_turn()
+            reply = BenjiSmsDelivery.objects.get(kind=BenjiSmsDeliveryKind.REPLY, inbound_sid=SID)
+            self.assertIsNone(reply.sent_at)
+            self.assertIsNone(reply.stopped_at)
+
+            self.phone.clear_revocation(inbound_sid="SM" + "5b" * 16)
+            self.create.reset_mock()
+            self.assertEqual(self.run_turn().get(), "sent")
+
+        self.assertEqual(self.bodies_sent(), expected)
 
     def test_a_ten_part_reply_goes_out_in_full_in_order_one_job_per_later_part(self) -> None:
         # MFB-2747: no cap on how many texts a reply takes, and no job sends more than one

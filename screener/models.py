@@ -2331,7 +2331,9 @@ class BenjiSmsDelivery(models.Model):
     no_status_alarmed_at = models.DateTimeField(blank=True, null=True)
     unsent_alarmed_at = models.DateTimeField(blank=True, null=True)
     # On a reply's row (part 1): when a STOP closed its binding after its first text was
-    # marked. The rest of the reply is never sent, even after a START (`revoke`).
+    # marked. The rest of the reply is never sent, even after a START (`revoke`). Set on
+    # every such reply of the binding, including ones already out in full, where it
+    # changes nothing; cleared if the first text turns out not to have left.
     stopped_at = models.DateTimeField(blank=True, null=True)
 
     objects = BenjiSmsDeliveryManager()
