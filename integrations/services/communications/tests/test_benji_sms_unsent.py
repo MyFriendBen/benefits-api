@@ -99,6 +99,16 @@ class UnsentRetryTest(TurnTestBase):
 
         self.assertEqual(self.bodies_sent(), turn._parts(TEN_PART_REPLY)[4:])
 
+    def test_the_rest_of_a_reply_a_stop_ended_is_left_alone_after_a_start(self) -> None:
+        self.ai.reply = LONG_REPLY
+        with patch.object(turn, "enqueue_reply_part"):
+            self.run_turn()
+        self.phone.revoke(inbound_sid="SM" + "5a" * 16)
+        self.phone.clear_revocation(inbound_sid="SM" + "5b" * 16)
+        self.age(15)
+
+        self.assertEqual(unsent.unsent_inbounds(), [])
+
     def test_a_reply_sent_in_full_is_left_alone(self) -> None:
         self.ai.reply = LONG_REPLY
         self.run_turn()

@@ -1300,6 +1300,30 @@ class LongReplyTest(TurnTestBase):
         self.assertEqual(len(self.bodies_sent()), 1)
         self.assertEqual(self.part_rows(), [])
 
+    def stop_then_start(self) -> None:
+        """The person texts STOP, then START: the conversation the STOP closed resumes."""
+        self.phone.revoke(inbound_sid="SM" + "5a" * 16)
+        self.phone.clear_revocation(inbound_sid="SM" + "5b" * 16)
+        self.binding.refresh_from_db()
+        self.assertEqual(self.binding.status, AssistantConversationStatus.ACTIVE)
+
+    def test_a_start_after_a_stop_between_parts_does_not_bring_the_rest_back(self) -> None:
+        with patch.object(turn, "enqueue_reply_part"):
+            self.run_turn()
+        self.stop_then_start()
+
+        # The queued part job, and a rerun of the turn (the unsent retry), send nothing.
+        self.assertEqual(benji_sms_reply_part.delay(str(self.conversation.pk), SID).get(), "ended")
+        self.assertEqual(self.run_turn().get(), "ended")
+        self.assertEqual(len(self.bodies_sent()), 1)
+        self.assertEqual(self.part_rows(), [])
+
+    def test_a_stop_and_start_before_the_reply_do_not_end_it(self) -> None:
+        # A STOP recorded before the reply's first text is not one between its parts.
+        self.stop_then_start()
+        self.assertEqual(self.run_turn().get(), "sent")
+        self.assertEqual(" ".join(self.bodies_sent()).split(), LONG_REPLY.split())
+
     def test_a_ten_part_reply_goes_out_in_full_in_order_one_job_per_later_part(self) -> None:
         # MFB-2747: no cap on how many texts a reply takes, and no job sends more than one
         # of its later texts, so no reply is long enough to run a job out of time.

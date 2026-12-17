@@ -19,6 +19,7 @@ What it leaves alone:
   "sorry" followed by the answer is worse than either (benji_sms_turn.py, FAILURE AND
   REDACTION);
 - any text that may have gone out (marked, no SID): never resent;
+- the rest of a reply a STOP ended between two parts, even after a START;
 - replies claimed less than RETRY_AFTER ago, whose job may still be running or retrying,
   and more than RETRY_WINDOW ago, which would arrive too late to read as an answer.
   Inside the window an inbound is queued again on every run until it is out, ends or
@@ -37,7 +38,15 @@ from typing import Optional
 
 from django.utils import timezone
 
-from screener.models import AssistantConversationStatus, BenjiSmsDelivery, BenjiSmsDeliveryKind
+from django.db.models import Exists, OuterRef
+
+from screener.models import (
+    AssistantConversationStatus,
+    BenjiSmsDelivery,
+    BenjiSmsDeliveryKind,
+    BenjiSmsInboundReceipt,
+    BenjiSmsOutcome,
+)
 from screener.tasks import enqueue_turn
 
 from .benji_sms import channel_enabled, outbound_enabled
@@ -79,7 +88,9 @@ def unsent_inbounds(now: Optional[datetime] = None) -> list[tuple[str, str]]:
 def owed_replies(**filters: object) -> list[BenjiSmsDelivery]:
     """The reply rows owed a send, among those `filters` select (a `created_at` range, and
     the like): stored with no text out,
-    or out with later parts still to go; on an active binding, with no apology.
+    or out with later parts still to go and no STOP since its first text (a START after
+    the STOP does not bring the rest back, as in the turn); on an active binding, with no
+    apology.
 
     The retry asks about the window it still retries. The "generated but not sent" alarm
     (benji_sms_alarms.py) asks about the replies that have just left it."""
@@ -93,6 +104,15 @@ def owed_replies(**filters: object) -> list[BenjiSmsDelivery]:
             **filters,
         )
         .exclude(inbound_sid__in=apologized)
+        .annotate(
+            stopped_since=Exists(
+                BenjiSmsInboundReceipt.objects.filter(
+                    phone_id=OuterRef("binding__phone_id"),
+                    outcome=BenjiSmsOutcome.STOPPED.value,
+                    created_at__gt=OuterRef("sent_at"),
+                )
+            )
+        )
         .select_related("message", "binding__white_label")
         .order_by("created_at")
     )
@@ -108,7 +128,10 @@ def owed_replies(**filters: object) -> list[BenjiSmsDelivery]:
         if reply.outbound_sid is None and reply.sent_at is None:
             owed.append(reply)
         elif (
-            reply.outbound_sid and reply.part is not None and _later_parts_owed(reply, later.get(reply.inbound_sid, {}))
+            reply.outbound_sid
+            and reply.part is not None
+            and not reply.stopped_since
+            and _later_parts_owed(reply, later.get(reply.inbound_sid, {}))
         ):
             owed.append(reply)
     return owed

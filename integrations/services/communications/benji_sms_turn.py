@@ -30,7 +30,8 @@ The turn sends part 1 only. Each later part goes out in a job of its own
 (`screener.benji_sms_reply_part`, `send_reply_part`), which sends the first part still
 owed and queues the next, so no reply is long enough to run one job out of time. A part
 job runs the turn's checks before its text: the per-inbound lock, the binding (a STOP
-between two parts ends the reply there) and the conversation's answer lock. The next job
+between two parts ends the reply there, for good: a START after it does not bring the
+rest back, `_stopped_since`) and the conversation's answer lock. The next job
 is queued only once both locks are let go, so it never finds them held by the run that
 queued it. A part job that fails retries its own part; the parts before it are out and
 are not sent again.
@@ -124,6 +125,8 @@ from screener.models import (
     BenjiSmsBinding,
     BenjiSmsDelivery,
     BenjiSmsDeliveryKind,
+    BenjiSmsInboundReceipt,
+    BenjiSmsOutcome,
 )
 from screener.tasks import AiServiceMayStillBeWorking, TransientTurnError, enqueue_redaction, enqueue_reply_part
 
@@ -389,7 +392,7 @@ def _run_held(binding: BenjiSmsBinding, conversation_id: str, message_sid: str) 
     )
     if claimed is not None and claimed.sent_at is not None:
         # The reply's first text is out, or may be: a replayed or retried job.
-        return _finish_reply(claimed)
+        return _finish_reply(claimed, binding)
 
     inbound = _read(message_sid)
     if claimed is None and not inbound.body.strip():
@@ -637,6 +640,19 @@ def _stopped(binding: BenjiSmsBinding) -> Optional[TurnOutcome]:
     return None
 
 
+def _stopped_since(binding: BenjiSmsBinding, since: Optional[Any]) -> bool:
+    """Whether a STOP from the binding's phone was recorded after `since` (the reply's
+    first text was marked), even one a START has since undone. A STOP between two parts
+    ends the reply for good: a START is consent to be texted again from then on, not to
+    finish the reply the person stopped. `_stopped` alone would miss it, as a START
+    reactivates the binding the STOP closed."""
+    if since is None:
+        return False
+    return BenjiSmsInboundReceipt.objects.filter(
+        phone_id=binding.phone_id, outcome=BenjiSmsOutcome.STOPPED.value, created_at__gt=since
+    ).exists()
+
+
 def _parts(text: str) -> list[str]:
     """The texts a reply goes out in: as many as it needs, at most REPLY_CAP characters
     each (MFB-2747: no reply is cut short)."""
@@ -804,16 +820,18 @@ def _send_reply(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, inbound: I
     return _deliver(delivery.pk, inbound, first, binding, callback, _clear_attempt)
 
 
-def _finish_reply(delivery: BenjiSmsDelivery) -> TurnOutcome:
+def _finish_reply(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding) -> TurnOutcome:
     """For a rerun that finds the reply's first text out, or possibly out: RESUMED if a
     later part is still owed (`run_turn` queues its job), and nothing is sent here. A
     text that may have gone out ends the reply there; the parts after it are not sent
-    either."""
+    either, and nor are they after a STOP (`_stopped_since`)."""
     if not delivery.outbound_sid:
         return _maybe_sent(delivery.pk)
     if delivery.part is None:
         # Sent before replies went out in parts (MFB-2646): the whole reply in one text.
         return TurnOutcome.ALREADY_SENT
+    if _stopped_since(binding, delivery.sent_at):
+        return TurnOutcome.ENDED
     owed = _first_part_owed(delivery, _parts(delivery.message.text))
     return owed if isinstance(owed, TurnOutcome) else TurnOutcome.RESUMED
 
@@ -863,6 +881,8 @@ def _run_part(conversation_id: str, message_sid: str) -> TurnOutcome:
             raise BenjiSmsTurnError(f"Conversation {conversation_id} has no reply in parts to continue.")
         if not delivery.outbound_sid:
             return _maybe_sent(delivery.pk)
+        if _stopped_since(binding, delivery.sent_at):
+            return TurnOutcome.ENDED
         parts = _parts(delivery.message.text)
         number = _first_part_owed(delivery, parts)
         if isinstance(number, TurnOutcome):

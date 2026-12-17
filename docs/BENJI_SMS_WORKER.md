@@ -167,7 +167,8 @@ each text has its own SID and delivery status. Each follows the at-most-once rul
 created marked, deleted only if nothing left. A part refused with a 429 or 5xx is sent
 again by its own job's retry; the parts before it are out and are not sent again. One
 that may have gone out ends the reply there; the parts after it are not sent. A STOP
-between two parts stops the rest. Each part is sent once Twilio has accepted the one
+between two parts stops the rest, for good: a START after it resumes the conversation,
+not that reply (a STOP receipt recorded after the reply's first text ends it). Each part is sent once Twilio has accepted the one
 before; Twilio does not promise separate texts arrive in the order sent, but that is the
 most its API offers. Texts in one conversation are sent one at a time (a
 per-conversation advisory lock; a job waits up to 12 s, then retries). The lock is let go
