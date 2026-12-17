@@ -2275,7 +2275,8 @@ class BenjiSmsDelivery(models.Model):
     no `delivery_status` after a fixed interval is an alarm. A model reply's `sent_at` is
     written and committed before the request goes to Twilio (MFB-2440), so one with
     `sent_at` and no `outbound_sid` may have gone out (an unknown outcome, a failed SID
-    write, a worker killed mid-send) and is never resent.
+    write, a worker killed mid-send). It is owed and resent (MFB-3025), unless a STOP
+    ended the reply (`stopped_at`).
     """
 
     kind = models.CharField(max_length=16, choices=BenjiSmsDeliveryKind.choices)
@@ -2362,8 +2363,8 @@ class BenjiSmsDelivery(models.Model):
                 condition=models.Q(kind=BenjiSmsDeliveryKind.REPLY),
                 name="benji_sms_delivery_one_reply_per_inbound",
             ),
-            # Each later part of a reply is sent at most once (MFB-2646), for the same
-            # reason: the job can run twice.
+            # Each later part of a reply has one row (MFB-2646), for the same reason: the
+            # job can run twice. A resend marks the part's row again.
             models.UniqueConstraint(
                 fields=["inbound_sid", "part"],
                 condition=models.Q(kind=BenjiSmsDeliveryKind.REMAINDER),

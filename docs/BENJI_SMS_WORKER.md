@@ -116,27 +116,31 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
 5. **The disclosure**, before the first reply in a conversation: the `benji.sms.disclosure`
    text, as its own message. Once per conversation, enforced by the database
    (`benji_sms_delivery_one_disclosure_per_binding`; a conversation has one binding for
-   good). Its row is created already marked (below), so it is never sent twice; a
-   disclosure that may have gone out counts as sent. It goes out only when the reply is
-   about to, and if its send fails the reply waits for the retry. Two first texts
+   good). Its row is created already marked (below). One whose outcome is unknown is
+   owed and sent again before the next reply text in the conversation (at least once, as
+   the reply). It goes out only when the reply is about to, and if its send fails the
+   reply waits for the retry. Two first texts
    answered at once can race: one sends the disclosure, and the other's reply may reach
    the phone first.
 6. **Send** the reply to the inbound's `From` through `send_screen_sms`, with a status
    callback once MFB-2441's route exists. Each inbound has one reply row
    (`benji_sms_delivery_one_reply_per_inbound`); the text sent is that row's own message,
-   so the record always names what the person received. **At most once:** before the
-   request goes to Twilio, the row gets `sent_at` with no outbound SID, committed. Any run
-   that later finds that mark reads it as "may have gone out" and never resends; it logs
-   `Benji SMS turn: delivery <id> may have gone out; not resending.` at WARNING
-   (`outcome=maybe_sent`). The mark is cleared only where nothing can have left: Twilio
-   refused or was never reached, a gate refused, or something failed before the request.
-   Twilio returning a SID stores it on the row. Twilio refusing with a 429 or 5xx, or
-   never being reached, is retried; any other refusal fails the job. A send whose
-   outcome is unknown (a dropped connection, or the soft time limit during the send), a
-   SID that could not be written, and a worker killed mid-send all leave the mark: no
-   second text, and the job dead-letters (or the rerun logs `maybe_sent`) as the alarm.
-   Whether the person got such a text is for its delivery status (the status callback,
-   MFB-2441) to settle.
+   so the record always names what the person received. **At least once** (MFB-3025):
+   before the request goes to Twilio, the row gets `sent_at` with no outbound SID,
+   committed. A mark with no SID is an unknown outcome, and the text is owed: a send
+   that timed out, or met the soft time limit, raises `SendOutcomeUnknown` and the job's
+   retry sends it again; a SID that could not be written, or a worker killed mid-send,
+   leaves it to the next run (a replayed job, the unsent retry). Each resend logs
+   `Benji SMS turn: delivery <id> may have gone out; resending.` at WARNING, and the
+   person may get that text twice: better than half an answer. The mark is cleared only
+   where nothing can have left on a first attempt: Twilio refused or was never reached,
+   a gate refused, or something failed before the request; a resend that fails so keeps
+   it, as an earlier attempt may have gone out (no apology follows it). Twilio returning
+   a SID stores it on the row. Twilio refusing with a 429 or 5xx, or never being
+   reached, is retried; any other refusal fails the job. A job whose text stays unknown
+   on both attempts dead-letters with `SendOutcomeUnknown` as the alarm, and the unsent
+   retry resends it. A reply a STOP ended (`stopped_at`) is never resent. Fixed replies
+   (the STOP confirmation, the apology) stay at most once.
 
 **Long replies.** A reply over 450 characters (`REPLY_CAP`) goes out whole, in several
 texts sent one after another: nobody has to ask for the rest. Each later text is a job at
@@ -165,10 +169,11 @@ went out).
 
 The reply's row is part 1. Each later part has a `remainder` row of its own, with the
 same message and inbound and a `part` number (`benji_sms_delivery_one_row_per_part`), so
-each text has its own SID and delivery status. Each follows the at-most-once rule above:
-created marked, deleted only if nothing left. A part refused with a 429 or 5xx is sent
-again by its own job's retry; the parts before it are out and are not sent again. One
-that may have gone out ends the reply there; the parts after it are not sent. A STOP
+each text has its own SID and delivery status. Each follows the at-least-once rule above:
+created marked, deleted only if nothing left. A part refused with a 429 or 5xx, or
+whose outcome is unknown, is sent again by its own job's retry (a part with an unknown
+outcome is marked again, not re-created); the parts before it are out and are not sent
+again. A STOP
 between two parts stops the rest, for good: a START after it resumes the conversation,
 not that reply. The STOP sets `stopped_at` on the reply's row under the binding's lock,
 which marking and claiming each text also take, so the order is the lock's, not two
@@ -274,9 +279,10 @@ outcome=... conversation=...` line at INFO.
 `manage.py retry_benji_sms_unsent` (`benji_sms_unsent.py`), run every 10 minutes by Heroku
 Scheduler, queues the turn again for each reply that is:
 - claimed with nothing out (a gate refused the send, a job was lost or killed before
-  sending, a dead letter could not be written), or
-- out, with later parts of a long reply still owed, none that may be out, and no STOP since
-  its first text (`stopped_at`);
+  sending, a dead letter could not be written), or with its first text's outcome unknown
+  (marked, no SID) and no STOP since, or
+- out, with later parts of a long reply still owed (none sent, or one whose outcome is
+  unknown), and no STOP since its first text (`stopped_at`);
 
 and whose binding is active and has the channel on (the kill switch and the white
 label's flag), whose inbound got no apology, and which was claimed between
@@ -286,7 +292,7 @@ twice, though a part job that finds the inbound held on both attempts is dead-le
 which alarms) and one hour
 (`RETRY_WINDOW`: later than that it no longer reads as an answer) ago. The rerun replays
 the stored exchange from ai-service by `client_message_id`, so no second completion is
-paid for, and sends what is owed under the turn's at-most-once rules. Inside the window an
+paid for, and sends what is owed under the turn's at-least-once rules. Inside the window an
 inbound is queued again on every run until it is out, ends or gets its apology. While the
 channel is off nothing is queued (a rerun would stop at the gate), and the summary line
 says `(outbound SMS is off)` when the kill switch is; a reply held that way is picked up

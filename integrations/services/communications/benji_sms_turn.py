@@ -86,18 +86,24 @@ that is `AiServiceMayStillBeWorking`, whose retry waits until ai-service must ha
 finished the first call (screener/tasks.py, AI_SERVICE_BUSY_SECONDS). Anything else
 fails the job at once and dead-letters it, including a context ai-service cannot read.
 
-AT MOST ONCE. Every text's row is marked `sent_at` (no SID) and committed before the
-request goes to Twilio, and the mark is taken off only where nothing can have left. Every
-later run reads a mark with no SID as "may have gone out" and never resends it, nor any
-part after it (`outcome=maybe_sent`), so a send whose outcome is unknown, a failed SID
-write and a worker killed mid-send all end without a second text. The reply's row exists
-before its send (it ties the inbound to the message) and is marked by an update; the
-disclosure's and a later part's rows are created marked, and deleted if nothing left. A
-part whose send failed with nothing out is sent again by its job's retry, and the parts
-before it are not. A part job that fails for good (a database error, both attempts
-refused) keeps its part and the ones after it owed: the unsent retry (`benji_sms_unsent`)
-queues the turn again, which queues the part job again. No apology follows a reply that
-is partly out.
+AT LEAST ONCE for the reply's texts and the disclosure (MFB-3025). Every text's row is
+marked `sent_at` (no SID) and committed before the request goes to Twilio, and the mark
+is taken off only where nothing can have left. A mark with no SID means the outcome is
+unknown: a Twilio timeout, the soft time limit during the send, a worker killed
+mid-send, a failed SID write. Such a text is owed, and sent again: the job retries
+(`SendOutcomeUnknown`), and a later run (a replayed job, the unsent retry) resends it,
+logging `may have gone out; resending` at WARNING. A text can so arrive twice, which is
+better than a person left with half an answer. Fixed replies (the STOP confirmation,
+the apology) stay at most once: a second "sorry" is worse than none. The reply's row
+exists before its send (it ties the inbound to the message) and is marked by an update;
+the disclosure's and a later part's rows are created marked, and deleted if nothing
+left. A resend of the reply's first text that fails with nothing out keeps its mark, as
+an earlier attempt may have gone out. A part whose send failed is sent again by its
+job's retry, and the parts before it are not. A part job that fails for good (a
+database error, both attempts failed) keeps its part and the ones after it owed: the
+unsent retry (`benji_sms_unsent`) queues the turn again, which queues the part job
+again. No apology follows a reply that is partly out, or may be. A reply a STOP ended
+(`stopped_at`) is never resent, whatever its marks.
 
 NOTHING HERE LOGS OR RAISES the number, the text, the reply or the SID. Log lines and
 errors carry the outcome, ids that resolve to nothing at Twilio, and status codes.
@@ -169,6 +175,12 @@ ANSWER_LOCK_WAIT_SECONDS = 12
 LOCK_NOT_AVAILABLE = "55P03"
 
 
+class SendOutcomeUnknown(TransientTurnError):
+    """A reply's text, or the disclosure, may have gone out: Twilio timed out, or the
+    job's time ran out during the send. Its mark stays, the text is owed, and the job's
+    retry sends it again (AT LEAST ONCE). Its own class so a dead letter says which."""
+
+
 class TurnOutcome(str, enum.Enum):
     """How a turn ended without an error. One is logged per turn."""
 
@@ -178,8 +190,8 @@ class TurnOutcome(str, enum.Enum):
     # The reply's first text was already out and a later part was still owed: the turn
     # queued its job (a replayed job, or the unsent retry).
     RESUMED = "resumed"
-    # A text of this inbound's reply may have gone out (marked, no SID). It is never
-    # resent, and neither is anything after it.
+    # The reply's first text may have gone out (marked, no SID), so the apology does not
+    # follow it; or a part job found it so and left it to the turn, which resends it.
     MAYBE_SENT = "maybe_sent"
     # The conversation was deleted while the text was queued (a deletion request).
     GONE = "gone"
@@ -389,9 +401,20 @@ def _run_held(binding: BenjiSmsBinding, conversation_id: str, message_sid: str) 
         .select_related("message")
         .first()
     )
-    if claimed is not None and claimed.sent_at is not None:
-        # The reply's first text is out, or may be: a replayed or retried job.
+    if claimed is not None and claimed.outbound_sid:
+        # The reply's first text is out: a replayed or retried job.
         return _finish_reply(claimed)
+    if claimed is not None and claimed.sent_at is not None:
+        # The first text's outcome is unknown (marked, no SID): it is owed, and sent again
+        # from the stored message, so ai-service is not asked again. Not after a STOP.
+        if claimed.stopped_at is not None:
+            return TurnOutcome.ENDED
+        inbound = _read(message_sid)
+        with _one_answer_at_a_time(binding):
+            not_disclosed = _disclose_once(binding, inbound, message_sid, binding.conversation.locale)
+            if not_disclosed is not None:
+                return not_disclosed
+            return _send_reply(claimed, binding, inbound)
 
     inbound = _read(message_sid)
     if claimed is None and not inbound.body.strip():
@@ -654,14 +677,13 @@ def _parts(text: str) -> list[str]:
 
 
 def _next_part(count: int, sids: dict[int, Optional[str]]) -> Optional[int]:
-    """The first later part (2 to `count`) of a reply whose first text is out that has no
-    row yet, given the later parts' SIDs by part number. None when every part is out, or
-    when the first part missing a SID may have gone out: that ends the reply there."""
+    """The first later part (2 to `count`) of a reply whose first text is out that is not
+    out, given the later parts' SIDs by part number: one with no row yet, or one whose
+    outcome is unknown (a row with no SID), which is owed and sent again. None when every
+    part is out."""
     for number in range(2, count + 1):
-        if number not in sids:
+        if not sids.get(number):
             return number
-        if not sids[number]:
-            return None
     return None
 
 
@@ -782,22 +804,21 @@ def _claim_reply(binding: BenjiSmsBinding, message_sid: str, message_id: uuid.UU
 
 
 def _send_reply(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, inbound: InboundMessage) -> TurnOutcome:
-    """Send the first text of the row's reply, at most once. `run_turn` queues the job for
+    """Send the first text of the row's reply, at least once. `run_turn` queues the job for
     the later parts, if any, once the locks are let go.
 
     The text sent is the row's own message, so the record always names what the person
     received, whichever run claimed the row.
 
-    AT MOST ONCE. Before the request goes to Twilio, the row is marked as possibly sent
-    (`sent_at`, no SID) in a transaction that commits. Every later run reads that mark as
-    "may have gone out" and never resends, so nothing that happens from then on can text
-    the person twice: a failed SID write, the soft time limit, a lost database, or a
-    worker killed mid-send. The mark is cleared only where nothing can have left: Twilio
-    refused or was never reached, a gate refused, or something failed before any
-    request. A mark left by a killed worker is never retried; the rerun logs it
-    (`outcome=maybe_sent`, WARNING), and whether the person got the text is for its
-    delivery status (the status callback, MFB-2441) to settle. The later parts follow the same
-    rule, each on its own row (`send_reply_part`).
+    AT LEAST ONCE. Before the request goes to Twilio, the row is marked as possibly sent
+    (`sent_at`, no SID) in a transaction that commits. A mark with no SID is an unknown
+    outcome (a failed SID write, the soft time limit, a lost database, a worker killed
+    mid-send), and the text is owed: the job's retry, or a later run, sends it again and
+    logs that at WARNING. The mark is cleared only where nothing can have left on a first
+    attempt: Twilio refused or was never reached, a gate refused, or something failed
+    before any request. A resend that fails so keeps it (`_keep_attempt`): an earlier
+    attempt may have gone out, so the apology still holds back. The later parts follow
+    the same rule, each on its own row (`send_reply_part`).
 
     Runs on one inbound are serialized by `_one_run_per_inbound`; the row lock in
     `_mark_attempt` keeps the check-and-mark atomic all the same. Called under
@@ -809,18 +830,16 @@ def _send_reply(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, inbound: I
     callback = status_callback_url()
 
     marked = _mark_attempt(delivery, binding)
-    if marked is not None:
+    if isinstance(marked, TurnOutcome):
         return marked
-    return _deliver(delivery.pk, inbound, first, binding, callback, _clear_attempt)
+    undo = _keep_attempt if marked else _clear_attempt
+    return _deliver(delivery.pk, inbound, first, binding, callback, undo)
 
 
 def _finish_reply(delivery: BenjiSmsDelivery) -> TurnOutcome:
-    """For a rerun that finds the reply's first text out, or possibly out: RESUMED if a
-    later part is still owed (`run_turn` queues its job), and nothing is sent here. A
-    text that may have gone out ends the reply there; the parts after it are not sent
-    either, and nor are they after a STOP (`stopped_at`)."""
-    if not delivery.outbound_sid:
-        return _maybe_sent(delivery.pk)
+    """For a rerun that finds the reply's first text out: RESUMED if a later part is still
+    owed (`run_turn` queues its job), and nothing is sent here. Nothing more is sent
+    after a STOP (`stopped_at`)."""
     if delivery.part is None:
         # Sent before replies went out in parts (MFB-2646): the whole reply in one text.
         return TurnOutcome.ALREADY_SENT
@@ -831,14 +850,10 @@ def _finish_reply(delivery: BenjiSmsDelivery) -> TurnOutcome:
 
 
 def _first_part_owed(delivery: BenjiSmsDelivery, parts: list[str]) -> Union[int, TurnOutcome]:
-    """The number of the next later part to send; else why none: every part is out
-    (ALREADY_SENT), or the first one missing a SID may have gone out (MAYBE_SENT)."""
-    rows = {row.part: row for row in _later_part_rows(delivery)}
-    number = _next_part(len(parts), {part: row.outbound_sid for part, row in rows.items()})
-    if number is not None:
-        return number
-    maybe = next((row for part, row in sorted(rows.items()) if not row.outbound_sid), None)
-    return _maybe_sent(maybe.pk) if maybe is not None else TurnOutcome.ALREADY_SENT
+    """The number of the next later part to send (`_next_part`), or ALREADY_SENT when
+    every part is out."""
+    number = _next_part(len(parts), _later_part_sids(delivery))
+    return TurnOutcome.ALREADY_SENT if number is None else number
 
 
 def _later_part_rows(delivery: BenjiSmsDelivery) -> Any:
@@ -874,7 +889,10 @@ def _run_part(conversation_id: str, message_sid: str) -> TurnOutcome:
             # Queued only once a reply sent in parts has its first text out.
             raise BenjiSmsTurnError(f"Conversation {conversation_id} has no reply in parts to continue.")
         if not delivery.outbound_sid:
-            return _maybe_sent(delivery.pk)
+            # The first text's outcome is unknown (its SID was not recorded). It is the
+            # turn's to resend (its retry, or the unsent retry's rerun), which then queues
+            # this job again.
+            return TurnOutcome.MAYBE_SENT
         if delivery.stopped_at is not None:
             return TurnOutcome.ENDED
         parts = _parts(delivery.message.text)
@@ -893,9 +911,10 @@ def _run_part(conversation_id: str, message_sid: str) -> TurnOutcome:
 def _claim_part(
     delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, number: int
 ) -> Union[BenjiSmsDelivery, TurnOutcome]:
-    """Create the row of part `number` of the reply already marked as possibly sent, and
-    commit. Returns why not to send instead: a binding that may no longer be answered,
-    or a reply a STOP ended (a STOP between two parts ends the reply there, for good)."""
+    """Create the row of part `number` already marked as possibly sent, or mark again the
+    row of a part whose outcome was unknown, and commit. Returns why not to send instead:
+    a binding that may no longer be answered, or a reply a STOP ended (a STOP between two
+    parts ends the reply there, for good)."""
     with transaction.atomic():
         # The binding's lock before the last look, so a STOP committing now (it holds
         # the lock) is seen rather than overtaken.
@@ -906,6 +925,14 @@ def _claim_part(
         if _reply_stopped(delivery):
             # A STOP and a START both since the last look.
             return TurnOutcome.ENDED
+        owed = _later_part_rows(delivery).select_for_update().filter(part=number).first()
+        if owed is not None:
+            if owed.outbound_sid:
+                return TurnOutcome.ALREADY_SENT
+            # Its outcome was unknown: owed, and sent again.
+            _resending(owed.pk)
+            BenjiSmsDelivery.objects.filter(pk=owed.pk).update(sent_at=timezone.now())
+            return owed
         try:
             # Its own savepoint, so a refused insert leaves the transaction usable.
             with transaction.atomic():
@@ -932,12 +959,14 @@ def _disclose_once(
     on to the reply, or why not to: the binding may no longer be answered, or a gate
     refused (and would refuse the reply too).
 
-    A disclosure that may have gone out (marked, no SID) counts as sent: never twice.
-    Errors are the send's own, as for the reply. One whose outcome is unknown fails the
-    job before the reply, which stays unmarked; the job's failure then sends the apology.
+    At least once, as the reply's texts: one whose outcome is unknown (marked, no SID)
+    raises for the job's retry with the reply still unmarked, and the next run that sends
+    a reply in this conversation sends it again before that reply. Errors are otherwise
+    the send's own, as for the reply. If no attempt is left, the job's failure sends the
+    apology. Called under `_one_answer_at_a_time`, so no other run is sending it.
     """
     disclosures = BenjiSmsDelivery.objects.filter(binding=binding, kind=BenjiSmsDeliveryKind.DISCLOSURE)
-    if disclosures.exists():
+    if disclosures.filter(outbound_sid__isnull=False).exists():
         return None
     text = reply_text(DISCLOSURE, locale)
     callback = status_callback_url()
@@ -954,10 +983,10 @@ def _disclose_once(
 def _claim_disclosure(
     binding: BenjiSmsBinding, message_sid: str, existing: Any
 ) -> Union[BenjiSmsDelivery, TurnOutcome]:
-    """Create the conversation's disclosure row already marked as possibly sent, and
-    commit. Returns why not to send instead: a binding that may no longer be answered,
-    or ALREADY_SENT when `existing` (the conversation's disclosure rows) has one, claimed
-    by another text's run."""
+    """Create the conversation's disclosure row already marked as possibly sent, or mark
+    again one whose outcome was unknown, and commit. Returns why not to send instead: a
+    binding that may no longer be answered, or ALREADY_SENT when `existing` (the
+    conversation's disclosure rows) has one, claimed by another text's run."""
     with transaction.atomic():
         # The binding's lock before the last look, so a STOP committing now (it holds
         # the lock) is seen rather than overtaken.
@@ -965,6 +994,12 @@ def _claim_disclosure(
         stopped = _stopped(binding)
         if stopped is not None:
             return stopped
+        owed = existing.select_for_update().filter(outbound_sid__isnull=True).first()
+        if owed is not None:
+            # Its outcome was unknown: owed, and sent again.
+            _resending(owed.pk)
+            BenjiSmsDelivery.objects.filter(pk=owed.pk).update(sent_at=timezone.now())
+            return owed
         for attempt in range(2):
             try:
                 # Its own savepoint, so losing the race leaves the transaction usable.
@@ -1004,12 +1039,13 @@ def _deliver(
         if exc.retryable:
             raise TransientTurnError(f"Text not sent (status={exc.status} code={exc.code}).") from None
         raise
-    except BenjiSmsDeliveryUnknown:
-        # The mark stays: the text may be out.
-        raise
+    except BenjiSmsDeliveryUnknown as exc:
+        # The mark stays: the text may be out. It is owed all the same, and the job's
+        # retry sends it again (AT LEAST ONCE).
+        raise SendOutcomeUnknown(f"Text may have gone out ({exc}); resending.") from None
     except SoftTimeLimitExceeded:
         # The job's time ran out during the send, and Twilio may have the text.
-        raise BenjiSmsDeliveryUnknown(SoftTimeLimitExceeded.__name__) from None
+        raise SendOutcomeUnknown(f"Text may have gone out ({SoftTimeLimitExceeded.__name__}); resending.") from None
     except Exception:
         # `send_screen_sms` turns every failure of the request into one of its two
         # errors, so anything else came before a request: nothing left.
@@ -1024,10 +1060,10 @@ def _deliver(
     return TurnOutcome.SENT
 
 
-def _mark_attempt(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding) -> Optional[TurnOutcome]:
-    """Mark the row as possibly sent, and commit. Returns why not to send instead, if
-    anything: a reply already out (or possibly out), or a binding that may no longer be
-    answered."""
+def _mark_attempt(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding) -> Union[TurnOutcome, bool]:
+    """Mark the row as possibly sent, and commit. Returns why not to send instead: a reply
+    already out, one a STOP ended, or a binding that may no longer be answered. Otherwise
+    whether this is a resend: the row was already marked, its outcome unknown."""
     with transaction.atomic():
         # The binding's lock before the last look, so a STOP committing now (it holds
         # the lock) is seen rather than overtaken.
@@ -1035,16 +1071,20 @@ def _mark_attempt(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding) -> Optio
         row = BenjiSmsDelivery.objects.select_for_update().get(pk=delivery.pk)
         if row.outbound_sid:
             return TurnOutcome.ALREADY_SENT
-        if row.sent_at:
-            return _maybe_sent(row.pk)
+        if row.stopped_at is not None:
+            # A STOP after a text that may have gone out: the reply ended there.
+            return TurnOutcome.ENDED
         # Last look before anything leaves: a STOP may have landed during the model call.
         stopped = _stopped(binding)
         if stopped is not None:
             return stopped
+        resending = row.sent_at is not None
+        if resending:
+            _resending(row.pk)
         # A reply row claimed before parts existed (MFB-2646) has no part number; marking
         # it now makes it part 1, so a retry continues its later parts.
         BenjiSmsDelivery.objects.filter(pk=row.pk).update(sent_at=timezone.now(), part=row.part or 1)
-    return None
+    return resending
 
 
 def _lock_binding(binding: BenjiSmsBinding) -> None:
@@ -1059,13 +1099,20 @@ def _clear_attempt(delivery_pk: int) -> None:
     try:
         BenjiSmsDelivery.objects.filter(pk=delivery_pk, outbound_sid__isnull=True).update(sent_at=None, stopped_at=None)
     except Exception as exc:
-        # The send's own error is what leaves. The reply now reads as possibly sent and
-        # will not be retried; this is its only trace. Class only: the text can quote ids.
+        # The send's own error is what leaves. The reply now reads as possibly sent, which
+        # holds back the apology; it is still owed and resent. Class only: the text can
+        # quote ids.
         logger.error(
             "Benji SMS turn: delivery %s was not sent but stays marked as possibly sent (%s).",
             delivery_pk,
             type(exc).__name__,
         )
+
+
+def _keep_attempt(delivery_pk: int) -> None:
+    """Leave the mark on a resent reply whose resend did not leave: an earlier attempt may
+    have, so the apology still holds back and a STOP after it still ends the reply. The
+    text stays owed either way."""
 
 
 def _drop_attempt(delivery_pk: int) -> None:
@@ -1074,7 +1121,7 @@ def _drop_attempt(delivery_pk: int) -> None:
     try:
         BenjiSmsDelivery.objects.filter(pk=delivery_pk, outbound_sid__isnull=True).delete()
     except Exception as exc:
-        # As in _clear_attempt: the row now reads as possibly sent and is never resent.
+        # As in _clear_attempt: the row now reads as possibly sent, and is resent as owed.
         logger.error(
             "Benji SMS turn: delivery %s was not sent but stays marked as possibly sent (%s).",
             delivery_pk,
@@ -1099,8 +1146,7 @@ def _record_sid(delivery_pk: int, sent: SentText) -> None:
         raise
 
 
-def _maybe_sent(delivery_pk: int) -> TurnOutcome:
-    # WARNING: a person may be waiting on a reply that never left (a worker killed
-    # mid-send). Nothing resends it.
-    logger.warning("Benji SMS turn: delivery %s may have gone out; not resending.", delivery_pk)
-    return TurnOutcome.MAYBE_SENT
+def _resending(delivery_pk: int) -> None:
+    # WARNING: the person may get this text twice (its first attempt's outcome was
+    # unknown). Resent all the same: a missing text is worse (AT LEAST ONCE).
+    logger.warning("Benji SMS turn: delivery %s may have gone out; resending.", delivery_pk)

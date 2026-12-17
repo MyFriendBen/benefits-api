@@ -170,7 +170,9 @@ class BenjiSmsAlertsError(BenjiSmsTwilioCallError):
 
 
 class BenjiSmsDeliveryUnknown(BenjiSmsError):
-    """The request may have reached Twilio, so the text may have gone out. Do not resend."""
+    """The request may have reached Twilio, so the text may have gone out. Fixed replies
+    are not resent; a Benji reply's texts and the disclosure are (benji_sms_turn.py, AT
+    LEAST ONCE)."""
 
     def __init__(self, cause: str) -> None:
         self.cause = cause
