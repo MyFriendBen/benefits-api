@@ -39,7 +39,8 @@ whether retrying is safe:
     Not sent: Twilio rejected the request, or it never reached Twilio. Safe to retry.
 ``BenjiSmsDeliveryUnknown``
     The request may have reached Twilio (read timeout, connection dropped after
-    sending). Retrying can text the person twice; record it and do not resend.
+    sending). Retrying can text the person twice: fixed replies are not resent; a Benji
+    reply's texts and the disclosure are (benji_sms_turn.py, AT LEAST ONCE).
 
 Nothing here logs or raises the phone number or the body: refusals log the reason
 and white label code, and both errors carry only Twilio's status and error code or
@@ -170,7 +171,9 @@ class BenjiSmsAlertsError(BenjiSmsTwilioCallError):
 
 
 class BenjiSmsDeliveryUnknown(BenjiSmsError):
-    """The request may have reached Twilio, so the text may have gone out. Do not resend."""
+    """The request may have reached Twilio, so the text may have gone out. Fixed replies
+    are not resent; a Benji reply's texts and the disclosure are (benji_sms_turn.py, AT
+    LEAST ONCE)."""
 
     def __init__(self, cause: str) -> None:
         self.cause = cause

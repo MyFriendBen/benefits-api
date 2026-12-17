@@ -80,8 +80,9 @@ on the next run.
   path, then Twilio's Monitor log for webhook errors against it.
 - **Generated but not sent** uses the unsent retry's own rules
   (`benji_sms_unsent.owed_replies`), so a reply the retry leaves alone on purpose (its
-  binding ended, it got the apology, it may already have gone out, a STOP ended it between
-  two parts) is not an alarm. A
+  binding ended, it got the apology, a STOP ended it) is not an alarm. A reply text whose
+  outcome stayed unknown is owed and resent (MFB-3025), so one still unknown past the
+  deadline is an alarm (the disclosure never is: it is not a reply row). A
   reply held because the channel was off (the retry queues nothing then) is one: the
   person got no answer. The conversation ids lead to the transcript in the admin.
 - **App cache unreachable**: the cache swallows its own errors, so an outage reads as a

@@ -133,19 +133,39 @@ class UnsentRetryTest(TurnTestBase):
                 self.age(minutes)
                 self.assertEqual(unsent.unsent_inbounds(), [(conversation, SID)] if owed else [])
 
-    def test_a_reply_that_may_have_gone_out_is_never_queued(self) -> None:
+    def test_a_reply_whose_outcome_is_unknown_is_owed_and_resent(self) -> None:
         self.refused_by_the_gates()
         BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REPLY).update(sent_at=timezone.now())
         self.age(15)
+        self.assertEqual(unsent.unsent_inbounds(), [(str(self.conversation.pk), SID)])
+
+        with self.assertLogs(turn.logger, level="WARNING"):
+            self.assertEqual(unsent.retry_unsent(), 1)
+        self.assertTrue(BenjiSmsDelivery.objects.get(kind=BenjiSmsDeliveryKind.REPLY).outbound_sid)
+
+    def test_a_reply_whose_outcome_is_unknown_and_a_stop_ended_is_left_alone(self) -> None:
+        # A STOP after a text that may have gone out ends the reply, even after a START.
+        self.refused_by_the_gates()
+        BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REPLY).update(sent_at=timezone.now())
+        self.phone.revoke(inbound_sid="SM" + "5a" * 16)
+        self.phone.clear_revocation(inbound_sid="SM" + "5b" * 16)
+        self.age(15)
+
         self.assertEqual(unsent.unsent_inbounds(), [])
 
-    def test_a_later_part_that_may_have_gone_out_ends_the_reply_there(self) -> None:
+    def test_a_later_part_whose_outcome_is_unknown_is_owed_and_resent(self) -> None:
+        # MFB-3025: part 2 marked with no SID, part 3 never claimed: the rerun sends both.
         self.ai.reply = LONG_REPLY
         self.run_turn()
         BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER, part=2).update(outbound_sid=None)
         BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER, part__gt=2).delete()
         self.age(15)
-        self.assertEqual(unsent.unsent_inbounds(), [])
+        self.assertEqual(unsent.unsent_inbounds(), [(str(self.conversation.pk), SID)])
+
+        sent_before = len(self.bodies_sent())
+        with self.assertLogs(turn.logger, level="WARNING"):
+            self.assertEqual(unsent.retry_unsent(), 1)
+        self.assertEqual(self.bodies_sent()[sent_before:], turn._parts(LONG_REPLY)[1:])
 
     def test_an_inbound_that_got_the_apology_is_never_queued(self) -> None:
         self.refused_by_the_gates()
