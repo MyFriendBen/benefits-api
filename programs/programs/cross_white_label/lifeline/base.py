@@ -17,5 +17,8 @@ class Lifeline(PolicyEngineSpmCalulator):
         *dependency.irs_gross_income,
         # Categorically eligible off SNAP / TANF / SSI receipt.
         *dependency.receipt_contract,
+        # Categorically eligible off Medicaid enrollment too, which would otherwise apply
+        # PolicyEngine's Medicaid work requirement from the 2027 benefit year.
+        dependency.member.MedicaidWorkRequirementEligibleDependency,
     ]
     pe_outputs = [dependency.spm.Lifeline]
