@@ -6,8 +6,8 @@ from typing import Optional
 from programs.programs.cross_white_label.aca.mfb_base import MfbAca
 from screener.models import HouseholdMember
 
-#: NJ DOBI, 2026 New Jersey Individual Health Benefits Plans and Rates. Ages 0–14 share one
-#: factor and 64 and over another.
+#: NJ DOBI, 2026 and 2027 New Jersey Individual Health Benefits Plans and Rates; the two years'
+#: age rating factors match row for row. Ages 0–14 share one factor and 64 and over another.
 NJ_AGE_RATING_FACTORS: dict[int, Decimal] = {
     **{age: Decimal("0.765") for age in range(0, 15)},
     15: Decimal("0.833"),
@@ -62,17 +62,61 @@ NJ_AGE_RATING_FACTORS: dict[int, Decimal] = {
 }
 NJ_AGE_RATING_FACTOR_64_AND_OVER = Decimal("3.000")
 
+#: 2027 monthly base rate of the second-lowest silver plan on the Marketplace, by county. NJ DOBI,
+#: 2027 New Jersey Individual Health Benefits Plans and Rates, with each carrier's county list
+#: (spec §7 ``base_rate``).
+_NJ_2027_BASE_RATE_COUNTIES: dict[Decimal, tuple[str, ...]] = {
+    # AmeriHealth Advantage counties.
+    Decimal("506.97"): (
+        "Atlantic County",
+        "Burlington County",
+        "Camden County",
+        "Cape May County",
+        "Essex County",
+        "Gloucester County",
+        "Hudson County",
+        "Mercer County",
+        "Middlesex County",
+        "Monmouth County",
+        "Ocean County",
+        "Somerset County",
+        "Union County",
+    ),
+    # WellCare counties outside that list.
+    Decimal("548.06"): (
+        "Bergen County",
+        "Cumberland County",
+        "Morris County",
+        "Passaic County",
+        "Salem County",
+        "Sussex County",
+    ),
+    Decimal("548.87"): ("Hunterdon County", "Warren County"),
+}
+_NJ_2027_BASE_RATES: dict[str, Decimal] = {
+    county: rate for rate, counties in _NJ_2027_BASE_RATE_COUNTIES.items() for county in counties
+}
+
+#: Coverage year -> county -> monthly base rate. 2026 is Oscar Silver Simple PCP Saver, sold in
+#: every county.
+NJ_BASE_RATES: dict[int, dict[str, Decimal]] = {
+    2026: {county: Decimal("426.25") for county in _NJ_2027_BASE_RATES},
+    2027: _NJ_2027_BASE_RATES,
+}
+
 
 class NjAca(MfbAca):
     """
     NJ ACA Premium Tax Credit, through Get Covered New Jersey. Rules: program-ops
     ``programs/cross_white_label/aca/nj/aca_nj_spec.md``.
 
-    The benchmark premium is DOBI's 2026 base rate for Oscar Silver Simple PCP Saver, the
-    second-lowest Marketplace silver plan, times each member's age rating factor, with
-    dependent children under 20 capped at three. NJ rates by age only and both of the lowest
-    silver plans are sold in every county, so the county doesn't change it. 2026 rates stand
-    in for 2027 until DOBI publishes them. Ages are as of the screening date.
+    The benchmark premium is DOBI's monthly base rate for the second-lowest Marketplace silver
+    plan times each member's age rating factor, with dependent children under 20 capped at
+    three. The base rate is read by coverage year and the household's county: for 2027 the
+    second-lowest plan depends on the county, because some of the cheapest silver plans aren't
+    sold in every county, and for 2026 it is the same in every county. A coverage year or county
+    the table doesn't list raises, so a screen it doesn't cover is reported rather than priced
+    on another year's rate. Ages are as of the screening date.
 
     NJ FamilyCare's Medicaid and CHIP decide who NJ FamilyCare would cover. NJ Medicaid is a
     PolicyEngine program, so while its row is switched off this program is left out of
@@ -84,7 +128,8 @@ class NjAca(MfbAca):
     medicaid_chip_program_codes = ("nj_medicaid", "nj_chip")
     gates_on = medicaid_chip_program_codes
 
-    benchmark_base_rate = Decimal("426.25")
+    dependencies = (*MfbAca.dependencies, "county")
+
     max_rated_children = 3
     rated_child_max_age = 19
 
@@ -101,7 +146,19 @@ class NjAca(MfbAca):
 
         total += sum(sorted(children, reverse=True)[: self.max_rated_children], Decimal(0))
 
-        return self.benchmark_base_rate * total
+        return self.benchmark_base_rate() * total
+
+    def benchmark_base_rate(self) -> Decimal:
+        year = self.coverage_year()
+        county = self.screen.county
+        rates_by_county = NJ_BASE_RATES.get(year)
+        if rates_by_county is None:
+            raise ValueError(f"no NJ base rates for coverage year {year}")
+
+        if county not in rates_by_county:
+            raise ValueError(f"no NJ {year} base rate for county {county!r}")
+
+        return rates_by_county[county]
 
     @staticmethod
     def age_rating_factor(age: Optional[int]) -> Decimal:
