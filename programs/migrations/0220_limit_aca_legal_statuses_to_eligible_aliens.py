@@ -1,0 +1,68 @@
+from django.db import migrations
+
+
+# From taxable years beginning after December 31, 2026, the premium tax credit is limited to citizens,
+# nationals and "eligible aliens": lawful permanent residents, Cuban and Haitian entrants, and people
+# lawfully residing under a Compact of Free Association (P.L. 119-21 §71301, 26 U.S.C. 36B(e)(2)).
+# Refugees, asylees and other lawfully present immigrants no longer qualify. The program-ops ACA base
+# spec records the rule (`immigration_status`) and the list a 2027 row carries: `citizen`, `gc_5plus`,
+# `gc_5less`.
+#
+# These five rows are the PolicyEngine ACA programs still offering the credit to those groups. tx_aca
+# and nj_aca_ptc already match. Screenings from November 1 are for 2027 coverage, so the limit already
+# applies to everyone these rows now serve.
+#
+# `il_aca` never carried `otherWithWorkPermission`, so only `refugee` comes off it.
+#
+# Known gap, not fixed here: Cuban/Haitian entrants and COFA migrants still qualify, but the screener
+# has no status for them. The only one they can pick is `otherWithWorkPermission`, which has to come
+# off because it also holds the groups the law now excludes (TPS, asylees, parolees, DACA). So these
+# two groups stop seeing the credit. Closing it needs a new screener status (`cuban_haitian_cofa_status`
+# in the program-ops ACA base spec). The note is for developers; no program description changes.
+#
+# `ks_aca_ptc_initial_config.json` and `mo_aca_ptc_initial_config.json` drop the same statuses and have
+# to: the importer applies `legal_status_required` with `.add()`, so a config still declaring them would
+# re-add them on a fresh environment. `il_aca`, `ma_aca` and `nc_aca` have no config in the repo.
+#
+# Each entry is (name_abbreviated, statuses to remove). `.remove()` on an absent status is a no-op.
+CHANGES = [
+    ("il_aca", ["refugee"]),
+    ("ks_aca_ptc", ["refugee", "otherWithWorkPermission"]),
+    ("ma_aca", ["refugee", "otherWithWorkPermission"]),
+    ("mo_aca_ptc", ["refugee", "otherWithWorkPermission"]),
+    ("nc_aca", ["refugee", "otherWithWorkPermission"]),
+]
+
+
+def limit_statuses(apps, schema_editor):
+    Program = apps.get_model("programs", "Program")
+    LegalStatus = apps.get_model("programs", "LegalStatus")
+
+    for name, statuses in CHANGES:
+        for program in Program.objects.filter(name_abbreviated=name):
+            for status in statuses:
+                program.legal_status_required.remove(*LegalStatus.objects.filter(status=status))
+            print(f"✅ {program.white_label.code}/{name}: -{', -'.join(statuses)}")
+
+
+def restore_statuses(apps, schema_editor):
+    Program = apps.get_model("programs", "Program")
+    LegalStatus = apps.get_model("programs", "LegalStatus")
+
+    for name, statuses in CHANGES:
+        for program in Program.objects.filter(name_abbreviated=name):
+            for status in statuses:
+                # `.get()` rather than get_or_create: `status` has no unique constraint, so creating
+                # on a miss would insert a row no frontend filter matches.
+                program.legal_status_required.add(LegalStatus.objects.get(status=status))
+            print(f"⏪ {program.white_label.code}/{name}: +{', +'.join(statuses)}")
+
+
+class Migration(migrations.Migration):
+    dependencies = [
+        ("programs", "0219_add_reentry_resources_category"),
+    ]
+
+    operations = [
+        migrations.RunPython(limit_statuses, restore_statuses),
+    ]
