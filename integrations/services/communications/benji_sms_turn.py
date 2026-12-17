@@ -183,7 +183,8 @@ class TurnOutcome(str, enum.Enum):
     MAYBE_SENT = "maybe_sent"
     # The conversation was deleted while the text was queued (a deletion request).
     GONE = "gone"
-    # The binding closed or expired, or ai-service found the conversation closed.
+    # The binding closed or expired, ai-service found the conversation closed, or a STOP
+    # ended the reply between two parts (`stopped_at`, even after a START).
     ENDED = "ended"
     REVOKED = "revoked"
     # The model flagged the text as a revocation (`intents.revocation`): the number is now
@@ -817,7 +818,7 @@ def _finish_reply(delivery: BenjiSmsDelivery) -> TurnOutcome:
     """For a rerun that finds the reply's first text out, or possibly out: RESUMED if a
     later part is still owed (`run_turn` queues its job), and nothing is sent here. A
     text that may have gone out ends the reply there; the parts after it are not sent
-    either, and nor are they after a STOP (`_reply_stopped`)."""
+    either, and nor are they after a STOP (`stopped_at`)."""
     if not delivery.outbound_sid:
         return _maybe_sent(delivery.pk)
     if delivery.part is None:

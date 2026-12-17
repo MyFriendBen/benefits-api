@@ -2113,8 +2113,8 @@ class BenjiSmsDeliveryKind(models.TextChoices):
     """What an outbound text was. Only model replies have an AssistantMessage."""
 
     REPLY = "reply", "Model reply"
-    # A later text of a reply too long for one (MFB-2646), sent straight after it. Same
-    # message and inbound as its reply.
+    # A later text of a reply too long for one (MFB-2646), each sent by its own job once
+    # the text before it is out. Same message and inbound as its reply.
     REMAINDER = "remainder", "Later part of a reply"
     ONRAMP = "onramp", "On-ramp text"
     DISCLOSURE = "disclosure", "AI disclosure"

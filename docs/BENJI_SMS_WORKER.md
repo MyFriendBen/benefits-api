@@ -159,7 +159,9 @@ sent the text before it retries, if it has an attempt left: a turn's retry queue
 part again, and a part job's retry sends it itself. On staging, which has no Heroku
 Scheduler, nothing runs the unsent retry, so a part job that fails for good leaves its
 reply unfinished: look for `screener.benji_sms_reply_part` dead letters, and
-`screener.benji_sms_turn` ones with `TransientTurnError` (a part that could not be queued).
+`screener.benji_sms_turn` ones with `TransientTurnError` whose reply row has an outbound
+SID (a part that could not be queued; without a SID, text 1 was refused and the apology
+went out).
 
 The reply's row is part 1. Each later part has a `remainder` row of its own, with the
 same message and inbound and a `part` number (`benji_sms_delivery_one_row_per_part`), so
@@ -279,7 +281,9 @@ Scheduler, queues the turn again for each reply that is:
 and whose binding is active and has the channel on (the kill switch and the white
 label's flag), whose inbound got no apology, and which was claimed between
 12 minutes (`RETRY_AFTER`: past the longest its turn job is likely still at work; a long
-reply's part jobs, slowed by retries, can run longer, which the locks absorb) and one hour
+reply's part jobs, slowed by retries, can run longer: the locks keep a rerun from sending
+twice, though a part job that finds the inbound held on both attempts is dead-lettered,
+which alarms) and one hour
 (`RETRY_WINDOW`: later than that it no longer reads as an answer) ago. The rerun replays
 the stored exchange from ai-service by `client_message_id`, so no second completion is
 paid for, and sends what is owed under the turn's at-most-once rules. Inside the window an
