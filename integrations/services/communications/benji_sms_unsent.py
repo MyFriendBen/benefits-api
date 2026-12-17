@@ -11,7 +11,8 @@ state". The turn's own two attempts cover most failures; this covers what they l
 `retry_unsent` queues the turn of each such inbound again, and the rerun picks up where
 the stored rows say: it replays the stored exchange from ai-service by
 `client_message_id` (no second completion) and sends what is owed, under the turn's
-at-most-once rules. Run by Heroku Scheduler (`manage.py retry_benji_sms_unsent`).
+at-most-once rules. With the first text out, the rerun queues the job for the next later
+part, which queues the rest one by one. Run by Heroku Scheduler (`manage.py retry_benji_sms_unsent`).
 
 What it leaves alone:
 - an inbound that got the apology: a turn that failed for good was answered by it, and
@@ -40,7 +41,7 @@ from screener.models import AssistantConversationStatus, BenjiSmsDelivery, Benji
 from screener.tasks import enqueue_turn
 
 from .benji_sms import channel_enabled, outbound_enabled
-from .benji_sms_turn import _parts
+from .benji_sms_turn import _next_part, _parts
 
 logger = logging.getLogger(__name__)
 
@@ -114,12 +115,7 @@ def _later_parts_owed(reply: BenjiSmsDelivery, sids: dict[int, Optional[str]]) -
     """Whether a reply whose first text is out still has a later part to send, given its
     later parts' SIDs by part number. A part that may have gone out (marked, no SID) ends
     the reply there, as in the turn."""
-    for number in range(2, len(_parts(reply.message.text)) + 1):
-        if number not in sids:
-            return True
-        if not sids[number]:
-            return False
-    return False
+    return _next_part(len(_parts(reply.message.text)), sids) is not None
 
 
 def retry_unsent(now: Optional[datetime] = None) -> int:
