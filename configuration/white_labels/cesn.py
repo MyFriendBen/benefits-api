@@ -2021,10 +2021,6 @@ class CesnConfigurationData(ConfigurationData):
             "_label": "energyCalculator.questions.householdSize",
             "_default_message": "How many people live in your household?",
         },
-        "questions.householdSize-helpText": {
-            "_label": "energyCalculator.householdSize.helpText",
-            "_default_message": "This can include family or non-family members, adults, and children. Please do not count unborn children in this total.",
-        },
         "questions.hasBenefits-description": {
             "_label": "energyCalculator.hasBenefits.description",
             "_default_message": "You may qualify for some energy programs if someone in your household receives public benefits (for example, SNAP, Medicaid, etc.).",
