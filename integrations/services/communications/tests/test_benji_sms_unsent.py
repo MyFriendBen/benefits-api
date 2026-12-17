@@ -21,6 +21,7 @@ from integrations.services.communications import benji_sms
 from integrations.services.communications import benji_sms_turn as turn
 from integrations.services.communications import benji_sms_unsent as unsent
 from integrations.services.communications.tests.test_benji_sms_turn import (
+    TEN_PART_REPLY,
     REPLY,
     SID,
     TurnTestBase,
@@ -82,6 +83,31 @@ class UnsentRetryTest(TurnTestBase):
         parts = turn._parts(LONG_REPLY)
         self.assertEqual(self.bodies_sent()[3:], parts[1:])
         self.assertEqual(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER).count(), len(parts) - 1)
+
+    def test_parts_past_the_fourth_are_owed_too(self) -> None:
+        # MFB-2747: no cap. Parts 1-4 are out and the job for part 5 failed both attempts.
+        self.ai.reply = TEN_PART_REPLY
+        refused = TwilioRestException(503, "/Messages", msg="down", code=20503)
+        self.create.side_effect = [MagicMock(sid="SM" + f"c{n}" * 16) for n in range(1, 5)] + [refused, refused]
+        with self.assertLogs("screener.tasks", level="ERROR"):
+            self.run_turn()
+        self.age(15)
+        self.create.side_effect = self._accept
+        self.create.reset_mock()
+
+        self.assertEqual(unsent.retry_unsent(), 1)
+
+        self.assertEqual(self.bodies_sent(), turn._parts(TEN_PART_REPLY)[4:])
+
+    def test_the_rest_of_a_reply_a_stop_ended_is_left_alone_after_a_start(self) -> None:
+        self.ai.reply = LONG_REPLY
+        with patch.object(turn, "enqueue_reply_part"):
+            self.run_turn()
+        self.phone.revoke(inbound_sid="SM" + "5a" * 16)
+        self.phone.clear_revocation(inbound_sid="SM" + "5b" * 16)
+        self.age(15)
+
+        self.assertEqual(unsent.unsent_inbounds(), [])
 
     def test_a_reply_sent_in_full_is_left_alone(self) -> None:
         self.ai.reply = LONG_REPLY
