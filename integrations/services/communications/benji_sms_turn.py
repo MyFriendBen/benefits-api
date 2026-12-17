@@ -43,7 +43,8 @@ texts are sent one at a time under the conversation's answer lock
 
 THE DISCLOSURE goes out once per conversation (`benji_sms_delivery_one_disclosure_per_
 binding`; a conversation has one binding for good), before the first reply. It is
-claimed and marked in one insert, so it is never sent twice. Two first texts answered at
+claimed and marked in one insert, so two runs never send it at once; one whose outcome is
+unknown is sent again (AT LEAST ONCE). Two first texts answered at
 once can race, and the loser's reply may then reach the phone before the winner's
 disclosure: the database decides who sends it, not the order the texts arrive in.
 
@@ -1130,10 +1131,10 @@ def _drop_attempt(delivery_pk: int) -> None:
 
 
 def _record_sid(delivery_pk: int, sent: SentText) -> None:
-    """Store the SID Twilio returned, and the segments it says the text took. The mark is
-    already committed, so a failure here cannot lead to a second send; it only leaves the
-    row without the SID the status callback looks it up by. `sent_at` keeps the mark's
-    time, when the text was committed to go."""
+    """Store the SID Twilio returned, and the segments it says the text took. A failure
+    here leaves the row marked with no SID, an unknown outcome to every later run, so the
+    text is sent again although it went out (AT LEAST ONCE: a sure duplicate, which is
+    rare). `sent_at` keeps the mark's time, when the text was committed to go."""
     try:
         BenjiSmsDelivery.objects.filter(pk=delivery_pk).update(outbound_sid=sent.sid, segments=sent.segments)
     except BaseException as exc:

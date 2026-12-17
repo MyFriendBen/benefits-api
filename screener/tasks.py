@@ -106,8 +106,9 @@ REDACTION_NOT_FOUND_RETRY_SECONDS = 45
 # send usually takes well under a second. The soft limit raises SoftTimeLimitExceeded
 # inside the job, which fails it through on_failure and so dead-letters it. One that lands
 # during a Twilio send of a reply's text or the disclosure is SendOutcomeUnknown: the text
-# may be out, so no apology, but it is owed and the job's retry sends it again
-# (benji_sms_turn.py, AT LEAST ONCE, MFB-3025). The hard limit kills the worker child, and Celery then skips on_failure: it
+# is owed and the job's retry sends it again (benji_sms_turn.py, AT LEAST ONCE, MFB-3025).
+# If that fails too, a reply text that may be out gets no apology; an unknown disclosure
+# does, as none of the reply went out. The hard limit kills the worker child, and Celery then skips on_failure: it
 # logs "Hard time limit (125s) exceeded for ..." at ERROR (Sentry sees it) but writes no
 # dead-letter row. Only a job that swallows the soft limit, or hangs where Python cannot
 # interrupt it, gets that far. The broker's visibility_timeout (settings, 300s) must

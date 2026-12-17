@@ -137,9 +137,11 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    a gate refused, or something failed before the request; a resend that fails so keeps
    it, as an earlier attempt may have gone out (no apology follows it). Twilio returning
    a SID stores it on the row. Twilio refusing with a 429 or 5xx, or never being
-   reached, is retried; any other refusal fails the job. A job whose text stays unknown
-   on both attempts dead-letters with `SendOutcomeUnknown` as the alarm, and the unsent
-   retry resends it. A reply a STOP ended (`stopped_at`) is never resent. Fixed replies
+   reached, is retried; any other refusal fails the job. A job whose reply text stays
+   unknown on both attempts dead-letters with `SendOutcomeUnknown` as the alarm, gets no
+   apology, and the unsent retry resends it. A disclosure unknown on both attempts is
+   different: none of the reply went out, so the apology follows and ends the inbound; the
+   disclosure is resent before the next reply in the conversation. A reply a STOP ended (`stopped_at`) is never resent. Fixed replies
    (the STOP confirmation, the apology) stay at most once.
 
 **Long replies.** A reply over 450 characters (`REPLY_CAP`) goes out whole, in several
@@ -163,9 +165,10 @@ sent the text before it retries, if it has an attempt left: a turn's retry queue
 part again, and a part job's retry sends it itself. On staging, which has no Heroku
 Scheduler, nothing runs the unsent retry, so a part job that fails for good leaves its
 reply unfinished: look for `screener.benji_sms_reply_part` dead letters, and
-`screener.benji_sms_turn` ones with `TransientTurnError` whose reply row has an outbound
-SID (a part that could not be queued; without a SID, text 1 was refused and the apology
-went out).
+`screener.benji_sms_turn` ones with `TransientTurnError` or `SendOutcomeUnknown`. Read
+the reply row: an outbound SID means a later part could not be queued; `sent_at` with no
+SID means text 1's outcome is unknown, with no apology, and it is still owed; neither
+means text 1 was refused and the apology went out (check for the inbound's `fixed` row).
 
 The reply's row is part 1. Each later part has a `remainder` row of its own, with the
 same message and inbound and a `part` number (`benji_sms_delivery_one_row_per_part`), so
