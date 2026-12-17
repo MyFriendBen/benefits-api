@@ -71,8 +71,9 @@ FAILURE AND REDACTION (MFB-2648; MFB-1916 proposal v3, decision 5).
   gets "sorry" and then the answer.
 - A reply stored with no outbound SID, and a long reply's later parts still owed, are
   retryable and never lost: `benji_sms_unsent.retry_unsent`, run by Heroku Scheduler,
-  queues their turn again. The rerun replays the stored exchange from ai-service, or,
-  with the first text out, queues the next part owed.
+  queues their turn again. The rerun replays the stored exchange from ai-service, resends
+  a first text whose outcome is unknown from the stored message, or, with the first text
+  out, queues the next part owed.
 - Once a turn has finished with its text, the inbound body is blanked at Twilio (a
   `screener.benji_sms_redact_inbound` job). Redaction keeps the envelope, so a rerun still
   reads `From`; a rerun that finds the body blank and no reply stored has nothing to
@@ -1043,10 +1044,12 @@ def _deliver(
     except BenjiSmsDeliveryUnknown as exc:
         # The mark stays: the text may be out. It is owed all the same, and the job's
         # retry sends it again (AT LEAST ONCE).
-        raise SendOutcomeUnknown(f"Text may have gone out ({exc}); resending.") from None
+        raise SendOutcomeUnknown(f"Text may have gone out ({exc}); owed, to resend.") from None
     except SoftTimeLimitExceeded:
         # The job's time ran out during the send, and Twilio may have the text.
-        raise SendOutcomeUnknown(f"Text may have gone out ({SoftTimeLimitExceeded.__name__}); resending.") from None
+        raise SendOutcomeUnknown(
+            f"Text may have gone out ({SoftTimeLimitExceeded.__name__}); owed, to resend."
+        ) from None
     except Exception:
         # `send_screen_sms` turns every failure of the request into one of its two
         # errors, so anything else came before a request: nothing left.
@@ -1117,8 +1120,9 @@ def _keep_attempt(delivery_pk: int) -> None:
 
 
 def _drop_attempt(delivery_pk: int) -> None:
-    """Delete a row created marked (the disclosure's, a later part's) whose text did not
-    leave, so a retry can claim and send it afresh."""
+    """Delete a row created marked (the disclosure's, a later part's) whose send did not
+    leave, so a retry can claim and send it afresh. On a failed resend an earlier attempt
+    may be on the phone; the row goes all the same, as the text is owed either way."""
     try:
         BenjiSmsDelivery.objects.filter(pk=delivery_pk, outbound_sid__isnull=True).delete()
     except Exception as exc:

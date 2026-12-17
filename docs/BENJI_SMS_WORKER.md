@@ -97,8 +97,10 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    runs never pay for two replies. The lock is per session, not per transaction, so
    nothing stays open across the ai-service and Twilio calls.
 2. **Finish a reply already out.** A replayed or redelivered job finds the reply row for
-   its inbound SID with an outbound SID (or a `sent_at`, below). If a later part of a long
-   reply is still owed (below), it queues the part job (`outcome=resumed`), and stops.
+   its inbound SID with an outbound SID. If a later part of a long reply is still owed
+   (below), it queues the part job (`outcome=resumed`), and stops. One that finds a
+   `sent_at` with no SID (an unknown outcome, below) reads the text at Twilio and resends
+   the stored reply, without asking ai-service again (steps 5 and 6).
 3. **Read the text and its `From` at Twilio** (`read_inbound`). The job carries only the
    SID, so neither passes through the queue or our database. A 429, a 5xx or a network
    failure is retried; any other answer, missing credentials and `DEBUG` (no real
@@ -169,9 +171,9 @@ reply unfinished: look for `screener.benji_sms_reply_part` dead letters, and
 the reply row: an outbound SID means a later part could not be queued (a part job that
 failed its sends dead-letters as `screener.benji_sms_reply_part`, not here); `sent_at`
 with no SID means text 1's outcome is unknown, with no apology, and it is still owed
-unless `stopped_at` is set (a STOP ended it); neither means text 1 was refused, or the
-disclosure failed before it (its row has no SID), and the apology went out (check for
-the inbound's `fixed` row).
+unless `stopped_at` is set (a STOP ended it); neither means text 1 never went (refused,
+the disclosure failed before it, or the answer lock stayed busy), and the inbound's
+`fixed` row says whether the apology went out.
 
 The reply's row is part 1. Each later part has a `remainder` row of its own, with the
 same message and inbound and a `part` number (`benji_sms_delivery_one_row_per_part`), so
@@ -259,7 +261,7 @@ failure no retry can fix, or too many deliveries), its dead letter queues
 `screener.benji_sms_apology`. That job sends the fixed `benji.sms.apology` text, which
 carries the conversation's results link, unless:
 - some of the reply went out, or may have (a long reply partly sent is the unsent retry's
-  to finish; a text that may be out is never followed by "sorry");
+  to finish; a reply text that may be out is never followed by "sorry");
 - the binding may no longer be answered (ended, revoked, the flag off);
 - the inbound already has its one fixed reply.
 
@@ -298,7 +300,8 @@ twice, though a part job that finds the inbound held on both attempts is dead-le
 which alarms) and one hour
 (`RETRY_WINDOW`: later than that it no longer reads as an answer) ago. The rerun replays
 the stored exchange from ai-service by `client_message_id`, so no second completion is
-paid for, and sends what is owed under the turn's at-least-once rules. Inside the window an
+paid for (or, for a first text whose outcome is unknown, resends the stored message),
+and sends what is owed under the turn's at-least-once rules. Inside the window an
 inbound is queued again on every run until it is out, ends or gets its apology. While the
 channel is off nothing is queued (a rerun would stop at the gate), and the summary line
 says `(outbound SMS is off)` when the kill switch is; a reply held that way is picked up
