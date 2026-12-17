@@ -1616,6 +1616,17 @@ class BenjiSmsPhone(models.Model):
                 # the model, so any active binding closes whether or not this revokes.
                 for binding in active:
                     binding.end(AssistantConversationStatus.CLOSED)
+                # A reply going out in parts on a binding this closes ends here, for good:
+                # a START is consent to be texted from then on, not to finish the reply the
+                # person stopped. Set under the bindings' lock, which marking and claiming
+                # each text also take, so a text marked before it is one this STOP follows.
+                BenjiSmsDelivery.objects.filter(
+                    binding__in=active,
+                    kind=BenjiSmsDeliveryKind.REPLY,
+                    part__isnull=False,
+                    sent_at__isnull=False,
+                    stopped_at__isnull=True,
+                ).update(stopped_at=now)
                 applied = phone.revoked_at is None
                 if applied:
                     BenjiSmsPhone.objects.filter(pk=self.pk).update(
@@ -2102,8 +2113,8 @@ class BenjiSmsDeliveryKind(models.TextChoices):
     """What an outbound text was. Only model replies have an AssistantMessage."""
 
     REPLY = "reply", "Model reply"
-    # A later text of a reply too long for one (MFB-2646), sent straight after it. Same
-    # message and inbound as its reply.
+    # A later text of a reply too long for one (MFB-2646), each sent by its own job once
+    # the text before it is out. Same message and inbound as its reply.
     REMAINDER = "remainder", "Later part of a reply"
     ONRAMP = "onramp", "On-ramp text"
     DISCLOSURE = "disclosure", "AI disclosure"
@@ -2319,6 +2330,11 @@ class BenjiSmsDelivery(models.Model):
     # and a reply still unsent past the retry.
     no_status_alarmed_at = models.DateTimeField(blank=True, null=True)
     unsent_alarmed_at = models.DateTimeField(blank=True, null=True)
+    # On a reply's row (part 1): when a STOP closed its binding after its first text was
+    # marked. The rest of the reply is never sent, even after a START (`revoke`). Set on
+    # every such reply of the binding, including ones already out in full, where it
+    # changes nothing; cleared if the first text turns out not to have left.
+    stopped_at = models.DateTimeField(blank=True, null=True)
 
     objects = BenjiSmsDeliveryManager()
 

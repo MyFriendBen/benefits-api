@@ -19,8 +19,10 @@ itself (MFB-2440).
 | Delivery alarms (MFB-2441) | `manage.py check_benji_sms_delivery [--daily]`, run by Heroku Scheduler; [BENJI_SMS_ALARMS.md](BENJI_SMS_ALARMS.md) |
 | End-to-end check | `manage.py benji_sms_worker_check [--fail]` |
 
-**One queue, four jobs.** Everything runs on the `benji_sms` queue.
-`screener.benji_sms_turn` answers one inbound text. `screener.benji_sms_apology` and
+**One queue, five jobs.** Everything runs on the `benji_sms` queue.
+`screener.benji_sms_turn` answers one inbound text and sends the reply's first text.
+`screener.benji_sms_reply_part` sends each later text of a long reply, one job per text
+(see **Long replies** under [The turn](#the-turn)). `screener.benji_sms_apology` and
 `screener.benji_sms_redact_inbound` finish a turn that failed for good, and the second also
 follows every finished turn (MFB-2648; see [Failure, the apology and
 redaction](#failure-the-apology-and-redaction)). `screener.benji_sms_delete_media`
@@ -64,8 +66,10 @@ running (`TooManyDeliveries`), so one that kills its worker every time cannot lo
 **Retries.** Connection errors, timeouts and `TransientTurnError` get one retry, 5 s
 later. Any other error fails at once. Each attempt has a 115 s soft limit and a 125 s hard
 limit. That allows one ai-service call of at most 35 s (`AI_SERVICE_WORKER_TIMEOUT`), up
-to six Twilio calls of 10 s each (the read, the disclosure, and a reply in up to four
-texts) and a 12 s wait for another reply in the conversation. The worst case for a turn
+to three Twilio calls of 10 s each (the read, the disclosure, and the reply's first
+text) and a 12 s wait for another text in the conversation. Each later text of a reply
+is a job of its own, with the same limits for one read and one send, so no reply is long
+enough to run a job out of time. The worst case for a turn
 that fails both attempts is therefore about four minutes. The proposal's 60 s was a working figure for a successful
 turn.
 
@@ -93,8 +97,8 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    runs never pay for two replies. The lock is per session, not per transaction, so
    nothing stays open across the ai-service and Twilio calls.
 2. **Finish a reply already out.** A replayed or redelivered job finds the reply row for
-   its inbound SID with an outbound SID (or a `sent_at`, below). It sends any later parts
-   of a long reply still owed (below), and stops.
+   its inbound SID with an outbound SID (or a `sent_at`, below). If a later part of a long
+   reply is still owed (below), it queues the part job (`outcome=resumed`), and stops.
 3. **Read the text and its `From` at Twilio** (`read_inbound`). The job carries only the
    SID, so neither passes through the queue or our database. A 429, a 5xx or a network
    failure is retried; any other answer, missing credentials and `DEBUG` (no real
@@ -135,29 +139,46 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    MFB-2441) to settle.
 
 **Long replies.** A reply over 450 characters (`REPLY_CAP`) goes out whole, in several
-texts sent one straight after another: nobody has to ask for the rest. Each text is cut
+texts sent one after another: nobody has to ask for the rest. Each later text is a job at
+the back of the queue, so under a burst of texts it can wait behind other jobs. Each text is cut
 at the last sentence end that fits and keeps at least half of it, else at a space, and
 never inside a link, an email address, a phone number or a navigator block that fits in
 a text (`benji_sms_split.py` says how a block is recognized; MFB-2443's SMS prompt fixes
 no layout). A block too long for any text is cut at a line or sentence end inside it,
 never inside a number or address; only a single link too long for a text is sent whole
-past the cap (up to 600 characters). At most four texts (`MAX_PARTS`, about 1,800
-characters): a longer reply is cut short, and the turn logs `Benji SMS turn: a reply
-needs <n> texts; sending the first 4.` at WARNING.
+past the cap (up to 600 characters). There is no cap on how many texts a reply takes
+(MFB-2747): a reply always reaches the person in full.
+
+The turn sends the first text only. Once the locks are let go, it queues
+`screener.benji_sms_reply_part`, which sends the next text still owed and queues itself
+again for the one after, until the reply is out. Each part job runs the turn's checks
+first: one run per inbound at a time (a job that finds the inbound held retries), the
+binding, and the conversation's answer lock. It logs `Benji SMS reply part:
+outcome=<outcome> conversation=<id>`. If the next part cannot be queued, the job that
+sent the text before it retries, if it has an attempt left: a turn's retry queues the
+part again, and a part job's retry sends it itself. On staging, which has no Heroku
+Scheduler, nothing runs the unsent retry, so a part job that fails for good leaves its
+reply unfinished: look for `screener.benji_sms_reply_part` dead letters, and
+`screener.benji_sms_turn` ones with `TransientTurnError` whose reply row has an outbound
+SID (a part that could not be queued; without a SID, text 1 was refused and the apology
+went out).
 
 The reply's row is part 1. Each later part has a `remainder` row of its own, with the
 same message and inbound and a `part` number (`benji_sms_delivery_one_row_per_part`), so
 each text has its own SID and delivery status. Each follows the at-most-once rule above:
 created marked, deleted only if nothing left. A part refused with a 429 or 5xx is sent
-again by the job's retry, which skips the parts already out. One that may have gone out
-ends the reply there; the parts after it are not sent. A STOP between two parts stops
-the rest. Each part is sent once Twilio has accepted the one before; Twilio does not
-promise separate texts arrive in the order sent, but that is the most its API offers.
-Replies in one conversation are sent one at a time, disclosure included (a
-per-conversation advisory lock; a turn waits up to 12 s, then the job retries), so two
-replies' texts never interleave. A job that fails for good between two parts (a database
-error, or both attempts refused) leaves the later parts owed: a rerun of the job sends
-them, and so does the unsent retry (below).
+again by its own job's retry; the parts before it are out and are not sent again. One
+that may have gone out ends the reply there; the parts after it are not sent. A STOP
+between two parts stops the rest, for good: a START after it resumes the conversation,
+not that reply. The STOP sets `stopped_at` on the reply's row under the binding's lock,
+which marking and claiming each text also take, so the order is the lock's, not two
+clocks'. Each part is sent once Twilio has accepted the one before; Twilio does not promise separate texts arrive in the order sent, but that is the
+most its API offers. Texts in one conversation are sent one at a time (a
+per-conversation advisory lock; a job waits up to 12 s, then retries). The lock is let go
+between two parts of a reply, each in its own job. A part job that fails for good (a
+database error, or both attempts refused) is dead-lettered with no apology, since the
+reply is partly out, and leaves its part and the ones after it owed: the unsent retry
+(below) queues the turn again, which queues the part job.
 The stored `AssistantMessage` is always the whole reply; no part's text is stored on its
 row. `remainder_text` is unused and always empty, kept for one release because the code
 live before this one reads it; drop it in the next.
@@ -254,11 +275,15 @@ outcome=... conversation=...` line at INFO.
 Scheduler, queues the turn again for each reply that is:
 - claimed with nothing out (a gate refused the send, a job was lost or killed before
   sending, a dead letter could not be written), or
-- out, with later parts of a long reply still owed and none that may be out;
+- out, with later parts of a long reply still owed, none that may be out, and no STOP since
+  its first text (`stopped_at`);
 
 and whose binding is active and has the channel on (the kill switch and the white
 label's flag), whose inbound got no apology, and which was claimed between
-12 minutes (`RETRY_AFTER`: past the longest its own job is likely still at work) and one hour
+12 minutes (`RETRY_AFTER`: past the longest its turn job is likely still at work; a long
+reply's part jobs, slowed by retries, can run longer: the locks keep a rerun from sending
+twice, though a part job that finds the inbound held on both attempts is dead-lettered,
+which alarms) and one hour
 (`RETRY_WINDOW`: later than that it no longer reads as an answer) ago. The rerun replays
 the stored exchange from ai-service by `client_message_id`, so no second completion is
 paid for, and sends what is owed under the turn's at-most-once rules. Inside the window an
@@ -558,7 +583,8 @@ neither the conversation nor the SID.
 
 Three failures leave no row:
 - **A job killed by the 125 s hard time limit.** Celery skips the failure hook then and logs
-  `Hard time limit (125s) exceeded for screener.benji_sms_turn[<task id>]` at ERROR, which
+  `Hard time limit (125s) exceeded for screener.benji_sms_turn[<task id>]` (or
+  `screener.benji_sms_reply_part`) at ERROR, which
   reaches Sentry. The 115 s soft limit normally ends the job first, through the hook, so it
   is dead-lettered.
 - **The row itself failed to write** (for example, the database was unavailable). This is

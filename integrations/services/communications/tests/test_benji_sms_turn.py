@@ -9,6 +9,7 @@ once; a send whose outcome is unknown is never resent; and nothing logged carrie
 number, the text, the reply or the SID. And (MFB-2646): the first reply in a conversation
 is preceded by the AI disclosure, sent once per conversation; and a long reply goes out
 whole, in several texts at the cap, each sent once, resumed on a retry, stopped by a STOP.
+And (MFB-2747): however many texts a reply needs, each later one in a job of its own.
 
 Most tests start with the disclosure already sent (`already_disclosed`), so they are
 about the reply alone; DisclosureTest starts without it.
@@ -59,6 +60,7 @@ from screener.tasks import (
     InboundNotFoundAtTwilio,
     TransientTurnError,
     benji_sms_redact_inbound,
+    benji_sms_reply_part,
     benji_sms_turn,
 )
 from screener.tests.assistant_helpers import make_conversation
@@ -990,6 +992,13 @@ LONG_REPLY = " ".join(
         "Ask me about any of these, and I can tell you what to expect when you apply.",
     ]
 )
+# Twenty sentences of about 210 characters: two to a text, ten texts.
+TEN_PART_REPLY = " ".join(
+    f"Program {n} could help your household, and you can read how to apply on its page in your results, "
+    f"where the documents it asks for and the office to call are listed together, so nothing has to be "
+    f"looked up twice."
+    for n in range(1, 21)
+)
 
 
 class DisclosureTest(TurnTestBase):
@@ -1179,18 +1188,26 @@ class LongReplyTest(TurnTestBase):
             [(r.part, r.outbound_sid) for r in self.part_rows()], [(2, "SM" + "a2" * 16), (3, "SM" + "a3" * 16)]
         )
 
-    def test_the_rest_goes_out_when_a_job_stopped_after_the_first_text_is_run_again(self) -> None:
-        # Something failed between texts with nothing out; the rerun sends the rest only.
+    def test_the_rest_goes_out_when_a_part_job_that_failed_for_good_is_run_again(self) -> None:
+        # The part job failed for good with nothing out (a database error before the
+        # send, not retried): dead-lettered, no apology, and the rerun sends the rest only.
         real_claim = turn._claim_part
         with (
             patch.object(turn, "_claim_part", side_effect=RuntimeError("db hiccup")),
             self.assertLogs(TASKS_LOGGER, level="ERROR"),
         ):
-            self.assertTrue(self.run_turn().failed())
+            self.assertEqual(self.run_turn().get(), "sent")
         self.assertEqual(len(self.bodies_sent()), 1)
+        dead_letter = BenjiSmsDeadLetter.objects.get()
+        self.assertEqual(
+            (dead_letter.task_name, dead_letter.conversation_id, dead_letter.inbound_sid),
+            ("screener.benji_sms_reply_part", self.conversation.pk, SID),
+        )
+        self.assertEqual(dead_letter.attempts, 1)
+        self.assertFalse(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.FIXED).exists())
 
         with patch.object(turn, "_claim_part", side_effect=real_claim):
-            self.assertEqual(self.run_turn().get(), "sent")
+            self.assertEqual(self.run_turn().get(), "resumed")
 
         self.assertEqual(len(self.bodies_sent()), 3)
         self.assertEqual(" ".join(self.bodies_sent()).split(), LONG_REPLY.split())
@@ -1199,8 +1216,11 @@ class LongReplyTest(TurnTestBase):
     def test_a_part_whose_outcome_is_unknown_ends_the_reply_there(self) -> None:
         self.create.side_effect = [MagicMock(sid="SM" + "a1" * 16), requests.ReadTimeout("slow")]
         with self.assertLogs(TASKS_LOGGER, level="ERROR"):
-            result = self.run_turn()
-        self.assertIsInstance(result.result, benji_sms.BenjiSmsDeliveryUnknown)
+            self.assertEqual(self.run_turn().get(), "sent")
+        self.assertEqual(
+            BenjiSmsDeadLetter.objects.get().error_type,
+            f"{benji_sms.BenjiSmsDeliveryUnknown.__module__}.BenjiSmsDeliveryUnknown",
+        )
 
         self.create.side_effect = self._accept
         with self.assertLogs(turn.logger, level="WARNING") as logs:
@@ -1217,7 +1237,11 @@ class LongReplyTest(TurnTestBase):
 
         self.create.side_effect = accept_then_stop
 
-        self.assertEqual(self.run_turn().get(), "ended")
+        with patch.object(turn, "send_reply_part", wraps=turn.send_reply_part) as part_job:
+            self.assertEqual(self.run_turn().get(), "sent")
+        # The part job ran its checks and found the conversation closed by the STOP.
+        self.assertEqual([c.args for c in part_job.call_args_list], [(str(self.conversation.pk), SID)])
+        self.assertEqual(benji_sms_reply_part.delay(str(self.conversation.pk), SID).get(), turn.TurnOutcome.ENDED.value)
         self.assertEqual(len(self.bodies_sent()), 1)
         self.assertEqual(self.part_rows(), [])
 
@@ -1253,25 +1277,223 @@ class LongReplyTest(TurnTestBase):
         first, second, _, third = self.bodies_sent()
         self.assertEqual(" ".join([first, second, third]).split(), LONG_REPLY.split())
 
-    def test_a_part_another_run_claimed_is_skipped_and_the_rest_still_go(self) -> None:
-        real_claim = turn._claim_part
+    def test_a_stop_committing_as_a_part_is_claimed_sends_no_more(self) -> None:
+        # The part job's first looks pass; the STOP lands before the claim, which looks
+        # again under the binding's lock.
+        real_read = turn._read
 
-        def lose_part_2(delivery: BenjiSmsDelivery, binding: BenjiSmsBinding, number: int) -> Any:
-            return turn.TurnOutcome.ALREADY_SENT if number == 2 else real_claim(delivery, binding, number)
+        def stop_then_read(message_sid: str) -> Any:
+            self.phone.revoke()
+            return real_read(message_sid)
 
-        with patch.object(turn, "_claim_part", side_effect=lose_part_2):
+        with patch.object(turn, "enqueue_reply_part"):
+            self.run_turn()
+        with patch.object(turn, "_read", side_effect=stop_then_read) as read:
+            self.assertEqual(benji_sms_reply_part.delay(str(self.conversation.pk), SID).get(), "ended")
+
+        self.assertEqual(read.call_count, 1)
+        self.assertEqual(len(self.bodies_sent()), 1)
+        self.assertEqual(self.part_rows(), [])
+
+    def stop_then_start(self) -> None:
+        """The person texts STOP, then START: the conversation the STOP closed resumes."""
+        self.phone.revoke(inbound_sid="SM" + "5a" * 16)
+        self.phone.clear_revocation(inbound_sid="SM" + "5b" * 16)
+        self.binding.refresh_from_db()
+        self.assertEqual(self.binding.status, AssistantConversationStatus.ACTIVE)
+
+    def test_a_start_after_a_stop_between_parts_does_not_bring_the_rest_back(self) -> None:
+        with patch.object(turn, "enqueue_reply_part"):
+            self.run_turn()
+        self.stop_then_start()
+
+        # The queued part job, and a rerun of the turn (the unsent retry), send nothing.
+        self.assertEqual(benji_sms_reply_part.delay(str(self.conversation.pk), SID).get(), "ended")
+        self.assertEqual(self.run_turn().get(), "ended")
+        self.assertEqual(len(self.bodies_sent()), 1)
+        self.assertEqual(self.part_rows(), [])
+
+    def test_a_stop_and_start_before_the_reply_do_not_end_it(self) -> None:
+        # A STOP recorded before the reply's first text is not one between its parts.
+        self.stop_then_start()
+        self.assertEqual(self.run_turn().get(), "sent")
+        self.assertEqual(" ".join(self.bodies_sent()).split(), LONG_REPLY.split())
+
+    def test_a_stop_that_arrived_before_the_first_text_but_applied_after_it_ends_the_reply(self) -> None:
+        # "stop texting me" (B) arrives while the answer to A is generated, and its turn
+        # revokes after A's first text is out. B's arrival is older than A's first text,
+        # yet it is the STOP that text precedes: a START after it does not bring A back.
+        stop_sid = "SM" + "b0" * 16
+        BenjiSmsInboundReceipt.objects.arrive(self.phone, stop_sid)
+        BenjiSmsInboundReceipt.objects.decide(self.phone, stop_sid, BenjiSmsOutcome.QUEUED.value, self.conversation.pk)
+        with patch.object(turn, "enqueue_reply_part"):
+            self.assertEqual(self.run_turn().get(), "sent")
+        self.assertTrue(self.phone.revoke(turn_sid=stop_sid))
+        self.phone.clear_revocation(inbound_sid="SM" + "5b" * 16)
+        self.binding.refresh_from_db()
+        self.assertEqual(self.binding.status, AssistantConversationStatus.ACTIVE)
+
+        self.assertEqual(benji_sms_reply_part.delay(str(self.conversation.pk), SID).get(), "ended")
+        self.assertEqual(self.run_turn().get(), "ended")
+        self.assertEqual(len(self.bodies_sent()), 1)
+
+    def test_a_stop_and_start_while_a_part_waits_to_be_claimed_end_the_reply(self) -> None:
+        with patch.object(turn, "enqueue_reply_part"):
+            self.run_turn()
+        real_read = turn._read
+
+        def stop_and_start_then_read(message_sid: str) -> Any:
+            # Both land after the part job's first looks, before it claims its part.
+            self.stop_then_start()
+            return real_read(message_sid)
+
+        with patch.object(turn, "_read", side_effect=stop_and_start_then_read):
+            self.assertEqual(benji_sms_reply_part.delay(str(self.conversation.pk), SID).get(), "ended")
+        self.assertEqual(len(self.bodies_sent()), 1)
+        self.assertEqual(self.part_rows(), [])
+
+    def test_a_stop_does_not_mark_a_reply_not_yet_going_out(self) -> None:
+        with patch.object(turn, "enqueue_reply_part"):
+            self.run_turn()
+        unmarked = BenjiSmsDelivery.objects.create(
+            kind=BenjiSmsDeliveryKind.REPLY,
+            message=AssistantMessage.objects.filter(conversation=self.conversation).last(),
+            binding=self.binding,
+            inbound_sid="SM" + "7c" * 16,
+            part=1,
+        )
+        self.phone.revoke(inbound_sid="SM" + "5a" * 16)
+
+        reply = BenjiSmsDelivery.objects.get(kind=BenjiSmsDeliveryKind.REPLY, inbound_sid=SID)
+        self.assertIsNotNone(reply.stopped_at)
+        unmarked.refresh_from_db()
+        self.assertIsNone(unmarked.stopped_at)
+
+    def test_a_reply_refused_at_its_first_text_by_a_stop_is_owed_whole_after_a_start(self) -> None:
+        # The STOP lands while text 1 is with Twilio, which refuses it (21610): nothing
+        # left, so the STOP came before every text, and START brings the whole reply.
+        expected = turn._parts(LONG_REPLY)
+
+        refused = []
+
+        def stop_then_refuse(*args: Any, **kwargs: Any) -> Any:
+            if kwargs.get("body") == expected[0] and not refused:
+                refused.append(True)
+                self.phone.revoke()
+                raise TwilioRestException(400, "/Messages", msg="unsubscribed", code=21610)
+            return self._accept(*args, **kwargs)
+
+        with patch.object(self.create, "side_effect", stop_then_refuse):
+            self.run_turn()
+            reply = BenjiSmsDelivery.objects.get(kind=BenjiSmsDeliveryKind.REPLY, inbound_sid=SID)
+            self.assertIsNone(reply.sent_at)
+            self.assertIsNone(reply.stopped_at)
+
+            self.phone.clear_revocation(inbound_sid="SM" + "5b" * 16)
+            self.create.reset_mock()
             self.assertEqual(self.run_turn().get(), "sent")
 
-        self.assertEqual(len(self.bodies_sent()), 2)
-        self.assertEqual([r.part for r in self.part_rows()], [3])
+        self.assertEqual(self.bodies_sent(), expected)
 
-    def test_a_reply_too_long_for_four_texts_is_cut_short(self) -> None:
-        self.ai.reply = " ".join([LONG_REPLY] * 3)
-        with self.assertLogs(turn.logger, level="WARNING") as logs:
+    def test_a_ten_part_reply_goes_out_in_full_in_order_one_job_per_later_part(self) -> None:
+        # MFB-2747: no cap on how many texts a reply takes, and no job sends more than one
+        # of its later texts, so no reply is long enough to run a job out of time.
+        self.ai.reply = TEN_PART_REPLY
+        expected = turn._parts(TEN_PART_REPLY)
+        self.assertEqual(len(expected), 10)
+
+        with patch.object(turn, "enqueue_reply_part", wraps=turn.enqueue_reply_part) as queued:
             self.assertEqual(self.run_turn().get(), "sent")
 
-        self.assertEqual(len(self.bodies_sent()), turn.MAX_PARTS)
-        self.assertIn(f"sending the first {turn.MAX_PARTS}", "\n".join(logs.output))
+        self.assertEqual(self.bodies_sent(), expected)
+        self.assertEqual(queued.call_count, 9)
+        self.assertEqual([r.part for r in self.part_rows()], list(range(2, 11)))
+        self.assertTrue(all(r.outbound_sid for r in self.part_rows()))
+        self.assertTrue(all(c.kwargs["to"] == PHONE for c in self.create.call_args_list))
+        self.assertFalse(BenjiSmsDeadLetter.objects.exists())
+
+    def test_a_part_job_that_fails_retries_only_its_own_part(self) -> None:
+        self.ai.reply = TEN_PART_REPLY
+        expected = turn._parts(TEN_PART_REPLY)
+        refused = TwilioRestException(503, "/Messages", msg="down", code=20503)
+        sids = [MagicMock(sid=f"SM{n:032x}") for n in range(1, 11)]
+        # Part 5 is refused once.
+        self.create.side_effect = sids[:4] + [refused] + sids[4:]
+
+        self.assertEqual(self.run_turn().get(), "sent")
+
+        self.assertEqual(self.bodies_sent(), expected[:5] + expected[4:])
+        self.assertEqual(
+            [(r.part, r.outbound_sid) for r in self.part_rows()], [(n, f"SM{n:032x}") for n in range(2, 11)]
+        )
+        self.assertFalse(BenjiSmsDeadLetter.objects.exists())
+
+    def test_a_part_job_run_again_sends_nothing_twice(self) -> None:
+        self.run_turn()
+        self.assertEqual(benji_sms_reply_part.delay(str(self.conversation.pk), SID).get(), "already_sent")
+        self.assertEqual(len(self.bodies_sent()), 3)
+
+    def test_a_duplicate_part_job_sends_the_next_part_owed_not_its_own_again(self) -> None:
+        # Part 2 is out and part 3 owed (the job that sent part 2 died before queueing
+        # part 3). Whichever part job runs next sends part 3, once, in order.
+        with patch.object(turn, "enqueue_reply_part"):
+            self.run_turn()
+            self.assertEqual(benji_sms_reply_part.delay(str(self.conversation.pk), SID).get(), "sent")
+        self.assertEqual([r.part for r in self.part_rows()], [2])
+
+        self.assertEqual(benji_sms_reply_part.delay(str(self.conversation.pk), SID).get(), "sent")
+        self.assertEqual(benji_sms_reply_part.delay(str(self.conversation.pk), SID).get(), "already_sent")
+
+        self.assertEqual(" ".join(self.bodies_sent()).split(), LONG_REPLY.split())
+        self.assertEqual([r.part for r in self.part_rows()], [2, 3])
+
+    def test_a_part_job_that_finds_the_inbound_taken_sends_nothing_and_retries(self) -> None:
+        from django.db import connection
+
+        with patch.object(turn, "enqueue_reply_part"):
+            self.run_turn()
+        other = connection.get_new_connection(connection.get_connection_params())
+        self.addCleanup(other.close)
+        with other.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_lock(%s)", [_lock_key(SID)])
+
+        with self.assertLogs(TASKS_LOGGER, level="ERROR"):
+            result = benji_sms_reply_part.delay(str(self.conversation.pk), SID)
+        self.assertIsInstance(result.result, TransientTurnError)
+        # Both attempts looked, then the dead letter: the alarm, and no apology.
+        self.assertEqual(BenjiSmsDeadLetter.objects.get(task_name="screener.benji_sms_reply_part").attempts, 2)
+        self.assertFalse(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.FIXED).exists())
+        self.assertEqual(len(self.bodies_sent()), 1)
+
+        with other.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_unlock(%s)", [_lock_key(SID)])
+        self.assertEqual(benji_sms_reply_part.delay(str(self.conversation.pk), SID).get(), "sent")
+        self.assertEqual(len(self.bodies_sent()), 3)
+
+    def test_a_part_that_could_not_be_queued_is_queued_by_the_turns_retry(self) -> None:
+        real = turn.enqueue_reply_part
+        calls = []
+
+        def broker_down_once(*args: Any) -> Any:
+            calls.append(args)
+            if len(calls) == 1:
+                raise RuntimeError("broker down")
+            return real(*args)
+
+        with patch.object(turn, "enqueue_reply_part", side_effect=broker_down_once):
+            # The first attempt sent part 1 and failed to queue part 2; the retry finds
+            # part 1 out and queues part 2, which queues part 3.
+            self.assertEqual(self.run_turn().get(), "resumed")
+
+        self.assertEqual(" ".join(self.bodies_sent()).split(), LONG_REPLY.split())
+        self.assertEqual(len(self.bodies_sent()), 3)
+        self.assertFalse(BenjiSmsDeadLetter.objects.exists())
+
+    def test_a_reply_that_fits_queues_no_part_job(self) -> None:
+        self.ai.reply = REPLY
+        with patch.object(turn, "enqueue_reply_part") as queued:
+            self.assertEqual(self.run_turn().get(), "sent")
+        queued.assert_not_called()
 
     def test_one_row_per_part_is_enforced_by_the_database(self) -> None:
         self.run_turn()
