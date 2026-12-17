@@ -45,6 +45,8 @@ WORK_REQUIREMENT_WARNINGS: tuple[WorkRequirementWarning, ...] = (
     WorkRequirementWarning("wa", "wa_apple_health_medicaid_work_requirements_2027", ("wa_apple_health_medicaid",)),
 )
 
+TEMPORARY_WARNING_LABEL = "warning._show_temporary_key-"
+
 ADULT_AND_OTHERS_LIMIT = "From January 2027, this is 1 month for some adults 19 to 64 and 2 months for everyone else."
 
 
@@ -172,6 +174,15 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS("\nDone."))
 
     def _plan_warnings(self) -> list[tuple[WorkRequirementWarning, list[Program]]]:
+        # `new_warning` gets-or-creates its translations under a temporary label before renaming
+        # them, so a leftover row with that label would be reused, and if another warning still
+        # points at it, that warning's text would be overwritten.
+        leftover = list(
+            Translation.objects.filter(label__startswith=TEMPORARY_WARNING_LABEL).values_list("label", flat=True)
+        )
+        if leftover:
+            raise CommandError(f"Leftover temporary warning translations would be reused: {', '.join(leftover)}")
+
         planned = []
         for warning in WORK_REQUIREMENT_WARNINGS:
             programs = []

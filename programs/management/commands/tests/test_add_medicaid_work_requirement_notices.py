@@ -234,6 +234,16 @@ class AddMedicaidWorkRequirementNoticesTest(TestCase):
         translate.assert_not_called()
 
     @patch(TRANSLATE)
+    def test_stops_when_a_leftover_temporary_warning_label_would_be_reused(self, translate: MagicMock) -> None:
+        Translation.objects.add_translation("warning._show_temporary_key-message", "Another warning's text")
+
+        with self.assertRaisesMessage(CommandError, "warning._show_temporary_key-message"):
+            self.run_command()
+
+        self.assertFalse(WarningMessage.objects.exists())
+        translate.assert_not_called()
+
+    @patch(TRANSLATE)
     def test_stops_when_a_program_is_missing(self, translate: MagicMock) -> None:
         self.programs["mo_medicaid"].delete()
 
