@@ -17,7 +17,7 @@ from unittest.mock import patch
 from programs.framework.base import Eligibility, MemberEligibility
 from programs.programs.cross_white_label.aca.nj import NJ_BASE_RATES, NjAca
 from programs.programs.testing_fixtures.custom_calculator import CustomCalculatorTestCase
-from programs.util import UpstreamAbsentError
+from programs.util import DependencyError, UpstreamAbsentError
 from screener.models import HouseholdMember, Screen
 
 
@@ -364,13 +364,32 @@ class TestNjAcaBenchmarkPremium(NjAcaTestCase):
         self.assertEqual(calculator.benchmark_premium([head]), Decimal("506.97") * Decimal("1.278"))
 
     def test_the_base_rate_is_read_by_county_for_2027(self):
+        """All 21 counties, as the spec's §7 ``base_rate`` lists them."""
         expected = {
-            "Essex County": "506.97",
-            "Bergen County": "548.06",
-            "Hunterdon County": "548.87",
-            "Warren County": "548.87",
+            **dict.fromkeys(
+                (
+                    "Atlantic",
+                    "Burlington",
+                    "Camden",
+                    "Cape May",
+                    "Essex",
+                    "Gloucester",
+                    "Hudson",
+                    "Mercer",
+                    "Middlesex",
+                    "Monmouth",
+                    "Ocean",
+                    "Somerset",
+                    "Union",
+                ),
+                "506.97",
+            ),
+            **dict.fromkeys(("Bergen", "Cumberland", "Morris", "Passaic", "Salem", "Sussex"), "548.06"),
+            **dict.fromkeys(("Hunterdon", "Warren"), "548.87"),
         }
-        for county, rate in expected.items():
+        self.assertEqual(len(expected), 21)
+        for name, rate in expected.items():
+            county = f"{name} County"
             with self.subTest(county=county):
                 screen = self.make_screen(household_size=1, county=county)
                 head = self.add_member(screen, age=40, yearly_income=40_000)
@@ -413,9 +432,8 @@ class TestNjAcaBenchmarkPremium(NjAcaTestCase):
         screen = self.make_screen(household_size=1, county=None)
         self.add_member(screen, age=40, yearly_income=40_000)
 
-        # A declared dependency the screen lacks is what leaves the program out of the results.
-        self.assertIn("county", screen.missing_fields())
-        self.assertTrue(screen.missing_fields().has(*NjAca.dependencies))
+        with self.assertRaises(DependencyError):
+            self.calculate(screen, data=nj_familycare(), missing=screen.missing_fields())
 
     def test_age_factors_at_the_table_edges(self):
         self.assertEqual(NjAca.age_rating_factor(0), Decimal("0.765"))

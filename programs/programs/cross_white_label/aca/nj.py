@@ -96,6 +96,8 @@ _NJ_2027_BASE_RATE_COUNTIES: dict[Decimal, tuple[str, ...]] = {
 _NJ_2027_BASE_RATES: dict[str, Decimal] = {
     county: rate for rate, counties in _NJ_2027_BASE_RATE_COUNTIES.items() for county in counties
 }
+if len(_NJ_2027_BASE_RATES) != sum(len(counties) for counties in _NJ_2027_BASE_RATE_COUNTIES.values()):
+    raise ValueError("a county is listed under more than one 2027 NJ base rate")
 
 #: Coverage year -> county -> monthly base rate. 2026 is Oscar Silver Simple PCP Saver, sold in
 #: every county.
