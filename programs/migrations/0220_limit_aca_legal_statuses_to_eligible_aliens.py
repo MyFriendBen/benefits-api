@@ -9,8 +9,9 @@ from django.db import migrations
 # `gc_5less`.
 #
 # These five rows are the PolicyEngine ACA programs still offering the credit to those groups. tx_aca
-# and nj_aca_ptc already match. Screenings from November 1 are for 2027 coverage, so the limit already
-# applies to everyone these rows now serve.
+# and nj_aca_ptc already match. Screenings from November 1 are for 2027 coverage, so the limit applies
+# to everyone these rows serve. The rows themselves are still on the 2026 PolicyEngine period; moving
+# them to 2027 is separate work that waits on the 2027 poverty guidelines.
 #
 # `il_aca` never carried `otherWithWorkPermission`, so only `refugee` comes off it.
 #
@@ -34,28 +35,34 @@ CHANGES = [
 ]
 
 
-def limit_statuses(apps, schema_editor):
+def limit_statuses(apps, schema_editor) -> None:
+    Program = apps.get_model("programs", "Program")
+
+    for name, statuses in CHANGES:
+        programs = Program.objects.filter(name_abbreviated=name)
+        if not programs:
+            print(f"⏭️  {name}: no such program in this environment")
+        for program in programs:
+            held = list(program.legal_status_required.filter(status__in=statuses))
+            program.legal_status_required.remove(*held)
+            removed = sorted({status.status for status in held})
+            print(f"✅ {program.white_label.code}/{name}: removed {removed or 'nothing (already absent)'}")
+
+
+def restore_statuses(apps, schema_editor) -> None:
+    # Adds back every status in CHANGES, including one a row may not have held before the forward
+    # migration (the forward step does not record what it removed).
     Program = apps.get_model("programs", "Program")
     LegalStatus = apps.get_model("programs", "LegalStatus")
 
     for name, statuses in CHANGES:
         for program in Program.objects.filter(name_abbreviated=name):
+            # `status` has no unique constraint, so take the first row rather than `.get()`.
             for status in statuses:
-                program.legal_status_required.remove(*LegalStatus.objects.filter(status=status))
-            print(f"✅ {program.white_label.code}/{name}: -{', -'.join(statuses)}")
-
-
-def restore_statuses(apps, schema_editor):
-    Program = apps.get_model("programs", "Program")
-    LegalStatus = apps.get_model("programs", "LegalStatus")
-
-    for name, statuses in CHANGES:
-        for program in Program.objects.filter(name_abbreviated=name):
-            for status in statuses:
-                # `.get()` rather than get_or_create: `status` has no unique constraint, so creating
-                # on a miss would insert a row no frontend filter matches.
-                program.legal_status_required.add(LegalStatus.objects.get(status=status))
-            print(f"⏪ {program.white_label.code}/{name}: +{', +'.join(statuses)}")
+                legal_status = LegalStatus.objects.filter(status=status).first()
+                if legal_status is not None:
+                    program.legal_status_required.add(legal_status)
+            print(f"⏪ {program.white_label.code}/{name}: restored {statuses}")
 
 
 class Migration(migrations.Migration):

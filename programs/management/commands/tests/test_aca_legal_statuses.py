@@ -16,13 +16,13 @@ ACA_PROGRAMS_WITH_CONFIG = ("ks_aca_ptc", "mo_aca_ptc", "tx_aca")
 
 
 class AcaLegalStatusesTest(SimpleTestCase):
-    def test_no_aca_config_declares_a_status_h_r_1_excludes(self):
+    def test_no_aca_config_declares_a_status_h_r_1_excludes(self) -> None:
         for name in ACA_PROGRAMS_WITH_CONFIG:
             with self.subTest(program=name):
                 declared = set(load_program(name)["program"]["legal_status_required"])
                 self.assertFalse(declared & {"refugee", "otherWithWorkPermission", "non_citizen"}, declared)
 
-    def test_kansas_and_missouri_declare_the_2027_list(self):
+    def test_kansas_and_missouri_declare_the_2027_list(self) -> None:
         for name in ("ks_aca_ptc", "mo_aca_ptc"):
             with self.subTest(program=name):
                 declared = set(load_program(name)["program"]["legal_status_required"])
