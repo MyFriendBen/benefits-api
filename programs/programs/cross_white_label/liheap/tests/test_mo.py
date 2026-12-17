@@ -145,8 +145,8 @@ class TestMoLiheapClassAttributes(MoLiheapTestCase):
         self.assertEqual(MoLiheap.medical_deduction, 100)
         self.assertEqual(MoLiheap.medical_deduction_min_age, 65)
 
-    def test_medicare_premium_is_cms_2026_part_b_standard(self):
-        self.assertEqual(MoLiheap.medicare_premium, 202.90)
+    def test_medicare_premium_is_cms_2027_part_b_standard(self) -> None:
+        self.assertEqual(MoLiheap.medicare_premium, 209.40)
 
     def test_min_applicant_age_is_15(self):
         self.assertEqual(MoLiheap.min_applicant_age, 15)
@@ -324,7 +324,7 @@ class TestMoLiheapMedicalDeduction(MoLiheapTestCase):
 
 
 class TestMoLiheapMedicareDeduction(MoLiheapTestCase):
-    """Deduction 4 — $202.90 per Medicare-covered member."""
+    """Deduction 4 — $209.40 per Medicare-covered member."""
 
     def count(self, screen):
         return self.calculator(screen)._medicare_member_count()
@@ -448,7 +448,7 @@ class TestMoLiheapCountableIncome(MoLiheapTestCase):
         add_income(head, 34_080, "pension", frequency="yearly")
         self.assertEqual(self.countable(screen), 2_840)
 
-    def test_all_four_deductions_stack(self):
+    def test_all_four_deductions_stack(self) -> None:
         screen = self.build(2)
         head = self.add_person(screen, "headOfHousehold", 1959)  # 67
         spouse = self.add_person(screen, "spouse", 1958)  # 68
@@ -457,8 +457,8 @@ class TestMoLiheapCountableIncome(MoLiheapTestCase):
         Insurance.objects.create(household_member=head, none=False, medicare=True)
         Insurance.objects.create(household_member=spouse, none=False, medicare=True)
         self.add_expense(screen, "childSupport", 50)
-        # 3,000 gross - 200 earned - 100 medical - 50 child support - 405.80 Medicare
-        self.assertEqual(self.countable(screen), 2_244.20)
+        # 3,000 gross - 200 earned - 100 medical - 50 child support - 418.80 Medicare
+        self.assertEqual(self.countable(screen), 2_231.20)
 
 
 class TestMoLiheapValue(MoLiheapTestCase):
@@ -554,15 +554,15 @@ class TestMoLiheapScenarios(MoLiheapTestCase):
         # 3,814 - 100 = 3,714 = the size-2 limit
         self.assert_eligible(screen)
 
-    def test_scenario_7_two_medicare_members_eligible_only_after_both_deductions(self):
+    def test_scenario_7_two_medicare_members_eligible_only_after_both_deductions(self) -> None:
         screen = self.build(2, zipcode="64108", county="Jackson County")
         head = self.add_person(screen, "headOfHousehold", 1959)  # 67
         spouse = self.add_person(screen, "spouse", 1958)  # 68
-        add_income(head, 4_219.80, "sSRetirement")
+        add_income(head, 4_232.80, "sSRetirement")
         Insurance.objects.create(household_member=head, none=False, medicare=True)
         Insurance.objects.create(household_member=spouse, none=False, medicare=True)
         self.add_expense(screen, "heating", 180)
-        # 4,219.80 - 100 - 405.80 (2 x 202.90) = 3,714.00 = the size-2 limit
+        # 4,232.80 - 100 - 418.80 (2 x 209.40) = 3,714.00 = the size-2 limit
         self.assert_eligible(screen)
 
     def test_scenario_8_child_support_paid_eligible_only_after_the_deduction(self):

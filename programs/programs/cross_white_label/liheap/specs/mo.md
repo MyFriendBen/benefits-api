@@ -62,13 +62,14 @@
    - Captured via: `Screen.calc_expenses` (accessor) over `["childSupport"]`, monthly
    - Source: LIHEAP Policy and Procedure Manual, Child Support Payments — `All child support payments (except for lump sum payments) paid by` any household member to someone not included in the LIHEAP household — [snapshot `2026-08-20--modss-liheap-policy-procedure-manual`](../../../sources/mo/mo_liheap/2026-08-20--modss-liheap-policy-procedure-manual/content.md), accessed 2026-08-20
 
-   **Deduction 4 — $202.90 per month for each household member who has Medicare.**
+   **Deduction 4 — $209.40 per month for each household member who has Medicare.**
    - Evaluation scope: member
    - Captured via: `HouseholdMember.has_insurance` (accessor) with `"medicare"`, backed by `Insurance.medicare` (Insurance, BooleanField)
-   - Missouri deducts the member's actual SMI premium, and only where the member pays it rather than being in Medicare buy-in. The screener captures neither the premium amount nor buy-in status, so this spec commits to the CMS standard 2026 Part B premium as a conservative approximation. It over-deducts for buy-in households, which admits households rather than excluding them; it is not a claim that any individual pays this amount.
+   - Missouri deducts the member's actual SMI premium, and only where the member pays it rather than being in Medicare buy-in. The screener captures neither the premium amount nor buy-in status, so this spec commits to the CMS standard 2027 Part B premium as a conservative approximation. The 2026 premium ($202.90) applies through 2026-12-31; MFB applies 2027's from its release before January 1, so a December screening deducts $6.50 more per Medicare member, the same inclusive direction. It over-deducts for buy-in households, which admits households rather than excluding them; it is not a claim that any individual pays this amount.
    - Missouri also conditions the deduction on case category — `Allowable for all household members of a B or C case who are` paying this premium, and only on a Category A case where income exceeds the maximum allowed. MFB applies it unconditionally, which is the same inclusive direction.
    - Source: LIHEAP Policy and Procedure Manual, SMI Premium — `SMI is an additional health cost that is available to persons receiving` SS and RRB — [snapshot `2026-08-20--modss-liheap-policy-procedure-manual`](../../../sources/mo/mo_liheap/2026-08-20--modss-liheap-policy-procedure-manual/content.md), accessed 2026-08-20
    - Source: CMS, Medicare Deductible, Coinsurance & Premium Rates CY 2026 Update (MM14279) — `Part B standard premium: $202.90 a month` — [snapshot `2026-08-20--cms-medicare-premium-rates-cy2026`](../../../sources/mo/mo_liheap/2026-08-20--cms-medicare-premium-rates-cy2026/content.md), accessed 2026-08-20
+   - Source: CMS fact sheet, 2027 Medicare Parts A & B Premiums and Deductibles, Medicare Part B Premium and Deductible — `The standard monthly premium for Medicare Part B enrollees will be $209.40 for 2027, an increase of $6.50 from $202.90 in 2026.` — snapshot `2026-12-01--cms-2027-medicare-parts-a-b-premiums-deductibles` in program-ops (`programs/cross_white_label/msp/base/sources/`), accessed 2026-12-01
 
 2. **Household is responsible for its home energy costs**
    - Evaluation scope: household
@@ -230,7 +231,7 @@
 | Deduction 2 — spouse qualifies | boundary: 21 |
 | Deduction 2 — non-spouse member does not qualify | boundary: 12 |
 | Deduction 3 — child support paid | boundary: 8 |
-| Deduction 4 — $202.90 per Medicare member | boundary: 7 |
+| Deduction 4 — $209.40 per Medicare member | boundary: 7 |
 | Exclusion — earned income under 18 | boundary: 16 (17, excluded), 20 (18, counted) |
 | Minor's SSA income still counts | boundary: 23 |
 | Exclusion — interest and dividend income | boundary: 17 |
@@ -327,14 +328,14 @@
 ---
 
 ### Scenario 7: Two Medicare members, eligible only after both deductions — Eligible, $153
-**What we're checking**: the Medicare deduction is applied per member, not once per household (the $202.90 constant is an MFB approximation, not verified policy — see Deduction 4).
-**Expected**: Eligible — $153 ($4,219.80 − $100 elderly − $405.80 Medicare (2 × $202.90) = $3,714.00 = size-2 limit $3,714)
+**What we're checking**: the Medicare deduction is applied per member, not once per household (the $209.40 constant is an MFB approximation, not verified policy — see Deduction 4).
+**Expected**: Eligible — $153 ($4,232.80 − $100 elderly − $418.80 Medicare (2 × $209.40) = $3,714.00 = size-2 limit $3,714)
 **Steps**:
 * Location: ZIP `64108`, county `Jackson County`
-* Person 1: born March 1959 (age 67), head of household, unearned (`sSRetirement`) income $4,219.80/month, insurance: Medicare
+* Person 1: born March 1959 (age 67), head of household, unearned (`sSRetirement`) income $4,232.80/month, insurance: Medicare
 * Person 2: born March 1958 (age 68), spouse, no income, insurance: Medicare
 * Expenses: heating $180/month
-**Why this matters**: confirms the Medicare deduction applies per member, not once per household — applying it only once would give $3,916.90 > $3,714 and wrongly flip this to ineligible.
+**Why this matters**: confirms the Medicare deduction applies per member, not once per household — applying it only once would give $3,923.40 > $3,714 and wrongly flip this to ineligible.
 
 ---
 
