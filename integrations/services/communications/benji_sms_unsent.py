@@ -48,8 +48,11 @@ logger = logging.getLogger(__name__)
 # Past the longest a turn's job is likely still at work on its reply (screener/tasks.py):
 # two attempts of up to 125 s and the retry's wait (up to 45 s), a redelivery after the
 # broker's 300 s visibility timeout, and the redelivered run with a wait for a free child,
-# about 680 s in all. A rerun queued sooner is still safe (the per-inbound lock and the
-# send marks absorb it); this keeps it from being routine.
+# about 680 s in all. A long reply's later parts are jobs of their own (MFB-2747), and a
+# chain of them slowed by retries can run past this. A rerun queued sooner is still safe:
+# the per-inbound lock and the send marks absorb it, and each part still goes out once,
+# though a part job that finds the inbound held on both attempts is dead-lettered (an
+# alarm for a reply that went out). This keeps it from being routine.
 RETRY_AFTER = timedelta(minutes=12)
 # An answer that arrives more than an hour after the question no longer reads as one.
 RETRY_WINDOW = timedelta(hours=1)

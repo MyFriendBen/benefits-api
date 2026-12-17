@@ -244,10 +244,11 @@ def send_reply_part(conversation_id: str, message_sid: str) -> TurnOutcome:
 def _queue_next_part(conversation_id: str, message_sid: str) -> None:
     """Queue the part job if the inbound's reply still has a later part to send.
 
-    A failure to queue raises `TransientTurnError`, so the job that sent the text before
-    it retries: its rerun finds that text out and queues the part again. If that fails too,
-    the job dead-letters (the alarm; no apology, as the reply is partly out) and the part
-    stays owed for the unsent retry (`benji_sms_unsent`)."""
+    A failure to queue raises `TransientTurnError`, for the job that sent the text before
+    it to retry, if it has an attempt left. A turn's retry finds its text out and queues
+    the part again; a part job's retry sends the owed part itself and queues the one after.
+    With no attempt left, the job dead-letters (the alarm; no apology, as the reply is
+    partly out) and the part stays owed for the unsent retry (`benji_sms_unsent`)."""
     try:
         if _next_part_owed(message_sid) is None:
             return

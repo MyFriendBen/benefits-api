@@ -154,7 +154,10 @@ again for the one after, until the reply is out. Each part job runs the turn's c
 first: one run per inbound at a time (a job that finds the inbound held retries), the
 binding, and the conversation's answer lock. It logs `Benji SMS reply part:
 outcome=<outcome> conversation=<id>`. If the next part cannot be queued, the job that
-sent the text before it retries, and its rerun queues the part again.
+sent the text before it retries, if it has an attempt left: a turn's retry queues the
+part again, and a part job's retry sends it itself. On staging, which has no Heroku
+Scheduler, nothing runs the unsent retry, so a part job that fails for good leaves its
+reply unfinished: look for `screener.benji_sms_reply_part` dead letters.
 
 The reply's row is part 1. Each later part has a `remainder` row of its own, with the
 same message and inbound and a `part` number (`benji_sms_delivery_one_row_per_part`), so
@@ -270,7 +273,8 @@ Scheduler, queues the turn again for each reply that is:
 
 and whose binding is active and has the channel on (the kill switch and the white
 label's flag), whose inbound got no apology, and which was claimed between
-12 minutes (`RETRY_AFTER`: past the longest its own job is likely still at work) and one hour
+12 minutes (`RETRY_AFTER`: past the longest its turn job is likely still at work; a long
+reply's part jobs, slowed by retries, can run longer, which the locks absorb) and one hour
 (`RETRY_WINDOW`: later than that it no longer reads as an answer) ago. The rerun replays
 the stored exchange from ai-service by `client_message_id`, so no second completion is
 paid for, and sends what is owed under the turn's at-most-once rules. Inside the window an

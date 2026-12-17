@@ -1189,8 +1189,8 @@ class LongReplyTest(TurnTestBase):
         )
 
     def test_the_rest_goes_out_when_a_part_job_that_failed_for_good_is_run_again(self) -> None:
-        # The part job failed both attempts with nothing out (a database error before the
-        # send): dead-lettered, no apology, and the rerun sends the rest only.
+        # The part job failed for good with nothing out (a database error before the
+        # send, not retried): dead-lettered, no apology, and the rerun sends the rest only.
         real_claim = turn._claim_part
         with (
             patch.object(turn, "_claim_part", side_effect=RuntimeError("db hiccup")),
@@ -1203,6 +1203,7 @@ class LongReplyTest(TurnTestBase):
             (dead_letter.task_name, dead_letter.conversation_id, dead_letter.inbound_sid),
             ("screener.benji_sms_reply_part", self.conversation.pk, SID),
         )
+        self.assertEqual(dead_letter.attempts, 1)
         self.assertFalse(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.FIXED).exists())
 
         with patch.object(turn, "_claim_part", side_effect=real_claim):
@@ -1238,8 +1239,9 @@ class LongReplyTest(TurnTestBase):
 
         with patch.object(turn, "send_reply_part", wraps=turn.send_reply_part) as part_job:
             self.assertEqual(self.run_turn().get(), "sent")
-        # The part job ran its checks and found the conversation closed.
+        # The part job ran its checks and found the conversation closed by the STOP.
         self.assertEqual([c.args for c in part_job.call_args_list], [(str(self.conversation.pk), SID)])
+        self.assertEqual(benji_sms_reply_part.delay(str(self.conversation.pk), SID).get(), turn.TurnOutcome.ENDED.value)
         self.assertEqual(len(self.bodies_sent()), 1)
         self.assertEqual(self.part_rows(), [])
 
@@ -1274,6 +1276,29 @@ class LongReplyTest(TurnTestBase):
         self.assertEqual([r.part for r in self.part_rows()], [2, 3])
         first, second, _, third = self.bodies_sent()
         self.assertEqual(" ".join([first, second, third]).split(), LONG_REPLY.split())
+
+    def test_a_stop_committing_as_a_part_is_claimed_sends_no_more(self) -> None:
+        # The part job's first look passes; the STOP lands before the claim, which looks
+        # again under the binding's lock.
+        real_stopped = turn._stopped
+        looks = []
+
+        def stop_after_first_look(binding: BenjiSmsBinding) -> Any:
+            looks.append(binding)
+            if len(looks) == 1:
+                outcome = real_stopped(binding)
+                self.phone.revoke()
+                return outcome
+            return real_stopped(binding)
+
+        with patch.object(turn, "enqueue_reply_part"):
+            self.run_turn()
+        with patch.object(turn, "_stopped", side_effect=stop_after_first_look):
+            self.assertEqual(benji_sms_reply_part.delay(str(self.conversation.pk), SID).get(), "ended")
+
+        self.assertEqual(len(looks), 2)
+        self.assertEqual(len(self.bodies_sent()), 1)
+        self.assertEqual(self.part_rows(), [])
 
     def test_a_ten_part_reply_goes_out_in_full_in_order_one_job_per_later_part(self) -> None:
         # MFB-2747: no cap on how many texts a reply takes, and no job sends more than one
