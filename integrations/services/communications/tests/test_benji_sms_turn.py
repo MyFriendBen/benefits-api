@@ -1278,25 +1278,20 @@ class LongReplyTest(TurnTestBase):
         self.assertEqual(" ".join([first, second, third]).split(), LONG_REPLY.split())
 
     def test_a_stop_committing_as_a_part_is_claimed_sends_no_more(self) -> None:
-        # The part job's first look passes; the STOP lands before the claim, which looks
+        # The part job's first looks pass; the STOP lands before the claim, which looks
         # again under the binding's lock.
-        real_stopped = turn._stopped
-        looks = []
+        real_read = turn._read
 
-        def stop_after_first_look(binding: BenjiSmsBinding) -> Any:
-            looks.append(binding)
-            if len(looks) == 1:
-                outcome = real_stopped(binding)
-                self.phone.revoke()
-                return outcome
-            return real_stopped(binding)
+        def stop_then_read(message_sid: str) -> Any:
+            self.phone.revoke()
+            return real_read(message_sid)
 
         with patch.object(turn, "enqueue_reply_part"):
             self.run_turn()
-        with patch.object(turn, "_stopped", side_effect=stop_after_first_look):
+        with patch.object(turn, "_read", side_effect=stop_then_read) as read:
             self.assertEqual(benji_sms_reply_part.delay(str(self.conversation.pk), SID).get(), "ended")
 
-        self.assertEqual(len(looks), 2)
+        self.assertEqual(read.call_count, 1)
         self.assertEqual(len(self.bodies_sent()), 1)
         self.assertEqual(self.part_rows(), [])
 
@@ -1323,6 +1318,56 @@ class LongReplyTest(TurnTestBase):
         self.stop_then_start()
         self.assertEqual(self.run_turn().get(), "sent")
         self.assertEqual(" ".join(self.bodies_sent()).split(), LONG_REPLY.split())
+
+    def test_a_stop_that_arrived_before_the_first_text_but_applied_after_it_ends_the_reply(self) -> None:
+        # "stop texting me" (B) arrives while the answer to A is generated, and its turn
+        # revokes after A's first text is out. B's arrival is older than A's first text,
+        # yet it is the STOP that text precedes: a START after it does not bring A back.
+        stop_sid = "SM" + "b0" * 16
+        BenjiSmsInboundReceipt.objects.arrive(self.phone, stop_sid)
+        BenjiSmsInboundReceipt.objects.decide(self.phone, stop_sid, BenjiSmsOutcome.QUEUED.value, self.conversation.pk)
+        with patch.object(turn, "enqueue_reply_part"):
+            self.assertEqual(self.run_turn().get(), "sent")
+        self.assertTrue(self.phone.revoke(turn_sid=stop_sid))
+        self.phone.clear_revocation(inbound_sid="SM" + "5b" * 16)
+        self.binding.refresh_from_db()
+        self.assertEqual(self.binding.status, AssistantConversationStatus.ACTIVE)
+
+        self.assertEqual(benji_sms_reply_part.delay(str(self.conversation.pk), SID).get(), "ended")
+        self.assertEqual(self.run_turn().get(), "ended")
+        self.assertEqual(len(self.bodies_sent()), 1)
+
+    def test_a_stop_and_start_while_a_part_waits_to_be_claimed_end_the_reply(self) -> None:
+        with patch.object(turn, "enqueue_reply_part"):
+            self.run_turn()
+        real_read = turn._read
+
+        def stop_and_start_then_read(message_sid: str) -> Any:
+            # Both land after the part job's first looks, before it claims its part.
+            self.stop_then_start()
+            return real_read(message_sid)
+
+        with patch.object(turn, "_read", side_effect=stop_and_start_then_read):
+            self.assertEqual(benji_sms_reply_part.delay(str(self.conversation.pk), SID).get(), "ended")
+        self.assertEqual(len(self.bodies_sent()), 1)
+        self.assertEqual(self.part_rows(), [])
+
+    def test_a_stop_marks_only_replies_already_going_out_on_the_binding_it_closes(self) -> None:
+        with patch.object(turn, "enqueue_reply_part"):
+            self.run_turn()
+        unmarked = BenjiSmsDelivery.objects.create(
+            kind=BenjiSmsDeliveryKind.REPLY,
+            message=AssistantMessage.objects.filter(conversation=self.conversation).last(),
+            binding=self.binding,
+            inbound_sid="SM" + "7c" * 16,
+            part=1,
+        )
+        self.phone.revoke(inbound_sid="SM" + "5a" * 16)
+
+        reply = BenjiSmsDelivery.objects.get(kind=BenjiSmsDeliveryKind.REPLY, inbound_sid=SID)
+        self.assertIsNotNone(reply.stopped_at)
+        unmarked.refresh_from_db()
+        self.assertIsNone(unmarked.stopped_at)
 
     def test_a_ten_part_reply_goes_out_in_full_in_order_one_job_per_later_part(self) -> None:
         # MFB-2747: no cap on how many texts a reply takes, and no job sends more than one

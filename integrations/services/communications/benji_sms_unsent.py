@@ -38,15 +38,7 @@ from typing import Optional
 
 from django.utils import timezone
 
-from django.db.models import Exists, OuterRef
-
-from screener.models import (
-    AssistantConversationStatus,
-    BenjiSmsDelivery,
-    BenjiSmsDeliveryKind,
-    BenjiSmsInboundReceipt,
-    BenjiSmsOutcome,
-)
+from screener.models import AssistantConversationStatus, BenjiSmsDelivery, BenjiSmsDeliveryKind
 from screener.tasks import enqueue_turn
 
 from .benji_sms import channel_enabled, outbound_enabled
@@ -104,15 +96,6 @@ def owed_replies(**filters: object) -> list[BenjiSmsDelivery]:
             **filters,
         )
         .exclude(inbound_sid__in=apologized)
-        .annotate(
-            stopped_since=Exists(
-                BenjiSmsInboundReceipt.objects.filter(
-                    phone_id=OuterRef("binding__phone_id"),
-                    outcome=BenjiSmsOutcome.STOPPED.value,
-                    created_at__gt=OuterRef("sent_at"),
-                )
-            )
-        )
         .select_related("message", "binding__white_label")
         .order_by("created_at")
     )
@@ -130,7 +113,7 @@ def owed_replies(**filters: object) -> list[BenjiSmsDelivery]:
         elif (
             reply.outbound_sid
             and reply.part is not None
-            and not reply.stopped_since
+            and reply.stopped_at is None
             and _later_parts_owed(reply, later.get(reply.inbound_sid, {}))
         ):
             owed.append(reply)

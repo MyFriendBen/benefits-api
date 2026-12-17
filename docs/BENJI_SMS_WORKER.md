@@ -168,8 +168,9 @@ created marked, deleted only if nothing left. A part refused with a 429 or 5xx i
 again by its own job's retry; the parts before it are out and are not sent again. One
 that may have gone out ends the reply there; the parts after it are not sent. A STOP
 between two parts stops the rest, for good: a START after it resumes the conversation,
-not that reply (a STOP receipt recorded after the reply's first text ends it). Each part is sent once Twilio has accepted the one
-before; Twilio does not promise separate texts arrive in the order sent, but that is the
+not that reply. The STOP sets `stopped_at` on the reply's row under the binding's lock,
+which marking and claiming each text also take, so the order is the lock's, not two
+clocks'. Each part is sent once Twilio has accepted the one before; Twilio does not promise separate texts arrive in the order sent, but that is the
 most its API offers. Texts in one conversation are sent one at a time (a
 per-conversation advisory lock; a job waits up to 12 s, then retries). The lock is let go
 between two parts of a reply, each in its own job. A part job that fails for good (a
@@ -272,7 +273,8 @@ outcome=... conversation=...` line at INFO.
 Scheduler, queues the turn again for each reply that is:
 - claimed with nothing out (a gate refused the send, a job was lost or killed before
   sending, a dead letter could not be written), or
-- out, with later parts of a long reply still owed and none that may be out;
+- out, with later parts of a long reply still owed, none that may be out, and no STOP since
+  its first text (`stopped_at`);
 
 and whose binding is active and has the channel on (the kill switch and the white
 label's flag), whose inbound got no apology, and which was claimed between
