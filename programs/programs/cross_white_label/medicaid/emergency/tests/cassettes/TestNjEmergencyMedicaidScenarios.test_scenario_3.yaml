@@ -14,7 +14,7 @@ interactions:
       "NJ"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026": null},
       "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false},
       "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}},
-      "marital_units": {}}, "version": "2.186.3"}'
+      "marital_units": {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -47,7 +47,7 @@ interactions:
         {"2026": "NJ"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026":
         0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
         false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
-        false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.186.3",
+        false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.230.2",
         "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
@@ -59,15 +59,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Thu, 17 Dec 2026 19:38:15 GMT
+      - Thu, 17 Dec 2026 19:57:47 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-c085d84614ee456b8134ef1fb35901ba-b71bfc71706f50ac-00
+      - 00-1bca4335598082000292805018e5ddfa-8dab471a34cfce32-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - c085d84614ee456b8134ef1fb35901ba
+      - 1bca4335598082000292805018e5ddfa;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -75,15 +75,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - edbb269c-f149-42ad-8802-795d2e417929
+      - 7501cf52-ff50-448e-9b72-f7d0fc19f9c2
       x-policyengine-route-channel:
-      - current
+      - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '53'
+      - '58'
       x-ratelimit-reset:
-      - '1797536337'
+      - '1797537516'
     status:
       code: 200
       message: OK

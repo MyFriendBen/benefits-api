@@ -26,7 +26,7 @@ interactions:
       false}, "heating_cooling_expense": {"2026": 0.0}, "childcare_expenses": {"2026":
       0.0}, "water_expense": {"2026": 0.0}, "phone_expense": {"2026": 0.0}, "homeowners_association_fees":
       {"2026": 0.0}, "homeowners_insurance": {"2026": 0.0}, "snap_if_takes_up": {"2026-12":
-      null}}}, "marital_units": {}}, "version": "2.186.3"}'
+      null}}}, "marital_units": {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -71,7 +71,7 @@ interactions:
         {"2026": 0.0}, "water_expense": {"2026": 0.0}, "phone_expense": {"2026": 0.0},
         "homeowners_association_fees": {"2026": 0.0}, "homeowners_insurance": {"2026":
         0.0}, "snap_if_takes_up": {"2026-12": 27.0}}}, "marital_units": {}}, "policyengine_bundle":
-        {"model_version": "2.186.3", "data_version": null, "dataset": null}}'
+        {"model_version": "2.230.2", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
@@ -82,15 +82,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Thu, 17 Dec 2026 19:35:10 GMT
+      - Thu, 17 Dec 2026 19:53:34 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-d63ee6e40facab8aab2cdfeabdb42ec6-5d9b182a42b46657-00
+      - 00-30f810a002c4fac300b4b0c08986c1ff-87fb17d275540c13-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - d63ee6e40facab8aab2cdfeabdb42ec6
+      - 30f810a002c4fac300b4b0c08986c1ff
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -98,15 +98,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - aaf00d94-d6ec-4f59-8a66-d5ee7aef7989
+      - dd9ae83e-4292-4b81-a2cf-aa8d89dcc0da
       x-policyengine-route-channel:
-      - current
+      - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '57'
+      - '55'
       x-ratelimit-reset:
-      - '1797536167'
+      - '1797537265'
     status:
       code: 200
       message: OK

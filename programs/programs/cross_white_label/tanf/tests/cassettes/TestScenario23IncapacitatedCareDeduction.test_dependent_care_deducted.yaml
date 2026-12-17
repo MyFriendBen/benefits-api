@@ -40,7 +40,7 @@ interactions:
       false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap": {"2026":
       false}, "takes_up_snap_if_eligible": {"2026": false}, "spm_unit_cash_assets":
       {"2026": 0}, "childcare_expenses": {"2026": 0.0}, "mo_tanf": {"2026": null}}},
-      "marital_units": {"2301-2302": {"members": ["2301", "2302"]}}}, "version": "2.186.3"}'
+      "marital_units": {"2301-2302": {"members": ["2301", "2302"]}}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -100,7 +100,7 @@ interactions:
         {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}, "spm_unit_cash_assets":
         {"2026": 0}, "childcare_expenses": {"2026": 0.0}, "mo_tanf": {"2026": 2004.0}}},
         "marital_units": {"2301-2302": {"members": ["2301", "2302"]}}}, "policyengine_bundle":
-        {"model_version": "2.186.3", "data_version": null, "dataset": null}}'
+        {"model_version": "2.230.2", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
@@ -111,15 +111,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Thu, 17 Dec 2026 19:47:07 GMT
+      - Thu, 17 Dec 2026 20:08:49 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-6a4de85a3af7fb0eef4211e86ef8199d-f2566146be21010c-00
+      - 00-75c5c984afbac5b6f0bf144d627fdeb3-b3aad7bd23a932f0-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 6a4de85a3af7fb0eef4211e86ef8199d
+      - 75c5c984afbac5b6f0bf144d627fdeb3
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -127,15 +127,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - fe91b416-7037-4040-92bf-96bdf9c1168f
+      - f33de2b6-7c4e-4670-a2aa-137842dcfcb3
       x-policyengine-route-channel:
-      - current
+      - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '44'
+      - '46'
       x-ratelimit-reset:
-      - '1797536856'
+      - '1797538164'
     status:
       code: 200
       message: OK

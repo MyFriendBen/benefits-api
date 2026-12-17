@@ -14,7 +14,7 @@ interactions:
       null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
       false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
       false}, "nc_tanf_countable_gross_unearned_income": {"2026": 0}, "nc_tanf": {"2026":
-      null}}}, "marital_units": {}}, "version": "2.186.3"}'
+      null}}}, "marital_units": {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -47,7 +47,7 @@ interactions:
         false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap": {"2026":
         false}, "takes_up_snap_if_eligible": {"2026": false}, "nc_tanf_countable_gross_unearned_income":
         {"2026": 0}, "nc_tanf": {"2026": 300.30005}}}, "marital_units": {}}, "policyengine_bundle":
-        {"model_version": "2.186.3", "data_version": null, "dataset": null}}'
+        {"model_version": "2.230.2", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
@@ -58,15 +58,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Thu, 17 Dec 2026 19:47:28 GMT
+      - Thu, 17 Dec 2026 20:09:13 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-58871541f3827bec483f94711c4152e4-0b27d5e51bd58ebc-00
+      - 00-fae4a7bdc507a84fc0f94a1fe96cd339-25b8dc8547832c39-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 58871541f3827bec483f94711c4152e4
+      - fae4a7bdc507a84fc0f94a1fe96cd339
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -74,15 +74,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 84cf2061-78a2-4e0c-a105-58601aeb728b
+      - 93fb71f8-5e0b-4d99-a8de-4e04ee534722
       x-policyengine-route-channel:
-      - current
+      - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '32'
+      - '48'
       x-ratelimit-reset:
-      - '1797536856'
+      - '1797538154'
     status:
       code: 200
       message: OK

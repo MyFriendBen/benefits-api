@@ -14,7 +14,7 @@ interactions:
       "NJ"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026": null},
       "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false},
       "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}},
-      "marital_units": {}}, "version": "2.186.3"}'
+      "marital_units": {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -47,7 +47,7 @@ interactions:
         {"2026": "NJ"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026":
         0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
         false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
-        false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.186.3",
+        false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.230.2",
         "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
@@ -59,15 +59,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Thu, 17 Dec 2026 19:38:09 GMT
+      - Thu, 17 Dec 2026 19:57:38 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-d4987a9179a06156bcbdea529cf1e94a-7423a5bab214f8a9-00
+      - 00-0a59b6e331ff4e7a7410c16e88000ac4-acac627e85e25a50-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - d4987a9179a06156bcbdea529cf1e94a
+      - 0a59b6e331ff4e7a7410c16e88000ac4
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -75,15 +75,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - aba9b0e3-955f-428a-b384-ddb8bfbeaa21
+      - 1d8c9603-b266-463f-94d7-9e0e4509304d
       x-policyengine-route-channel:
-      - current
+      - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '55'
+      - '59'
       x-ratelimit-reset:
-      - '1797536337'
+      - '1797537516'
     status:
       code: 200
       message: OK

@@ -23,7 +23,7 @@ interactions:
       {"2026": "NJ"}}}, "spm_units": {"spm_unit": {"members": ["1", "2"], "tanf":
       {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
-      {"2026": false}}}, "marital_units": {}}, "version": "2.186.3"}'
+      {"2026": false}}}, "marital_units": {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -66,10 +66,10 @@ interactions:
         "2"], "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
         {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
         {"2026": false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version":
-        "2.186.3", "data_version": null, "dataset": null}}'
+        "2.230.2", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
       Content-Length:
       - '2084'
       access-control-allow-origin:
@@ -77,15 +77,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Thu, 17 Dec 2026 19:38:23 GMT
+      - Thu, 17 Dec 2026 19:57:55 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-e60119f7ea8a6761077f989cbce530dd-149e94a2b099aa87-00
+      - 00-fea5a460ec765b79f7ef4a6c8de58822-cf71a37a418fd20b-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - e60119f7ea8a6761077f989cbce530dd
+      - fea5a460ec765b79f7ef4a6c8de58822
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -93,15 +93,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 98570584-f78e-490a-862a-4c04ad61978d
+      - 2681e263-241c-48c3-bb89-84f924a5147f
       x-policyengine-route-channel:
-      - current
+      - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '52'
+      - '57'
       x-ratelimit-reset:
-      - '1797536337'
+      - '1797537520'
     status:
       code: 200
       message: OK

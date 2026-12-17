@@ -15,7 +15,7 @@ interactions:
       {"2026": "WYANDOTTE_COUNTY_KS"}}}, "spm_units": {"spm_unit": {"members": ["1"],
       "tanf": {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
-      {"2026": false}}}, "marital_units": {}}, "version": "2.186.3"}'
+      {"2026": false}}}, "marital_units": {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -49,11 +49,11 @@ interactions:
         "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026": 0.0}, "receives_tanf":
         {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap":
         {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.186.3", "data_version": null,
+        {}}, "policyengine_bundle": {"model_version": "2.230.2", "data_version": null,
         "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
       Content-Length:
       - '1391'
       access-control-allow-origin:
@@ -61,15 +61,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Thu, 17 Dec 2026 19:33:43 GMT
+      - Thu, 17 Dec 2026 19:51:40 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-3fbc78f3bc0c1d2eed80a46aa74c742b-5c7bfe2d00cb8c14-00
+      - 00-a5ff1f122e96e5eca514a4bb2174354c-02e050439db67439-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 3fbc78f3bc0c1d2eed80a46aa74c742b
+      - a5ff1f122e96e5eca514a4bb2174354c
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -77,15 +77,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 5c7c9b4b-447c-429d-803e-e4b1826c5f5f
+      - ff47c21b-eb32-4fe5-bc8f-56ec12671745
       x-policyengine-route-channel:
-      - current
+      - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '58'
+      - '55'
       x-ratelimit-reset:
-      - '1797536070'
+      - '1797537139'
     status:
       code: 200
       message: OK

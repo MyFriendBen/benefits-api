@@ -17,7 +17,7 @@ interactions:
       ["91031", "91032"], "mo_wftc": {"2025": null}}}, "families": {"family": {"members":
       ["91031", "91032"]}}, "households": {"household": {"members": ["91031", "91032"],
       "state_code": {"2025": "MO"}}}, "spm_units": {"spm_unit": {"members": ["91031",
-      "91032"]}}, "marital_units": {}}, "version": "2.186.3"}'
+      "91032"]}}, "marital_units": {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -54,7 +54,7 @@ interactions:
         {"members": ["91031", "91032"]}}, "households": {"household": {"members":
         ["91031", "91032"], "state_code": {"2025": "MO"}}}, "spm_units": {"spm_unit":
         {"members": ["91031", "91032"]}}, "marital_units": {}}, "policyengine_bundle":
-        {"model_version": "2.186.3", "data_version": null, "dataset": null}}'
+        {"model_version": "2.230.2", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
@@ -65,15 +65,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Thu, 17 Dec 2026 19:48:51 GMT
+      - Thu, 17 Dec 2026 20:11:11 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-9a66fb9d09d1fb7afeaa89a25b7d890b-70d5c202dd686f9b-00
+      - 00-98f039686d09d4c6d296fef3d328fc76-376a0e8c8408dcfe-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 9a66fb9d09d1fb7afeaa89a25b7d890b
+      - 98f039686d09d4c6d296fef3d328fc76
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -81,15 +81,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 9315a8e5-849d-47bc-968e-4f6b9a6ea7db
+      - 46885793-a10a-4896-a87d-bc59d60cdba0
       x-policyengine-route-channel:
-      - current
+      - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '55'
+      - '56'
       x-ratelimit-reset:
-      - '1797536977'
+      - '1797538308'
     status:
       code: 200
       message: OK

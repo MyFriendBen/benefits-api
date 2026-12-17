@@ -33,7 +33,7 @@ interactions:
       false}, "heating_cooling_expense": {"2026": 0.0}, "childcare_expenses": {"2026":
       0.0}, "water_expense": {"2026": 0.0}, "phone_expense": {"2026": 0.0}, "homeowners_association_fees":
       {"2026": 0.0}, "homeowners_insurance": {"2026": 0.0}, "snap_if_takes_up": {"2026-01":
-      null}}}, "marital_units": {}}, "version": "2.186.3"}'
+      null}}}, "marital_units": {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -85,11 +85,11 @@ interactions:
         {"2026": 0.0}, "childcare_expenses": {"2026": 0.0}, "water_expense": {"2026":
         0.0}, "phone_expense": {"2026": 0.0}, "homeowners_association_fees": {"2026":
         0.0}, "homeowners_insurance": {"2026": 0.0}, "snap_if_takes_up": {"2026-01":
-        487.0}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.186.3",
+        487.0}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.230.2",
         "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      - h3=":443"; ma=2592000
       Content-Length:
       - '3061'
       access-control-allow-origin:
@@ -97,15 +97,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Thu, 17 Dec 2026 19:46:31 GMT
+      - Thu, 17 Dec 2026 20:08:14 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-f7b0bff65f26b00e02261968d4e6879b-70a5b99e103c7546-00
+      - 00-3687906e96ab4423ccb0dcbc07226f00-9e70ebbbedc36ec0-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - f7b0bff65f26b00e02261968d4e6879b
+      - 3687906e96ab4423ccb0dcbc07226f00;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -113,15 +113,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 0f89ec17-e7ce-4577-847d-76d38d4bd80c
+      - bc2877a2-7ec7-4a5f-9543-f50359eaa28c
       x-policyengine-route-channel:
-      - current
+      - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '58'
+      - '59'
       x-ratelimit-reset:
-      - '1797536841'
+      - '1797538154'
     status:
       code: 200
       message: OK

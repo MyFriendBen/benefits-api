@@ -19,7 +19,7 @@ interactions:
       {"2026": 48600.0}, "spm_unit_cash_assets": {"2026": 0}, "tanf": {"2026": null},
       "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false},
       "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}},
-      "marital_units": {}}, "version": "2.186.3"}'
+      "marital_units": {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -57,7 +57,7 @@ interactions:
         0}, "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
         {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
         {"2026": false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version":
-        "2.186.3", "data_version": null, "dataset": null}}'
+        "2.230.2", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
@@ -68,15 +68,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Thu, 17 Dec 2026 19:34:07 GMT
+      - Thu, 17 Dec 2026 19:52:12 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-581bd890fd35b9f670e36b1576681bb6-2acd1673f5d88f26-00
+      - 00-9989fb136581cb67cc729b0b4d0cfb06-b49ebbd8be33bd5e-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 581bd890fd35b9f670e36b1576681bb6
+      - 9989fb136581cb67cc729b0b4d0cfb06
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -84,15 +84,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - c167d90b-9c40-4c88-99eb-daa2fe61f92f
+      - 5a267047-1f8c-49c7-8678-25ba6b070232
       x-policyengine-route-channel:
-      - current
+      - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '49'
+      - '48'
       x-ratelimit-reset:
-      - '1797536070'
+      - '1797537141'
     status:
       code: 200
       message: OK

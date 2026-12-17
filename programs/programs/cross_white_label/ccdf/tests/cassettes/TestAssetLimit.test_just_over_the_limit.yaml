@@ -16,7 +16,7 @@ interactions:
       {"family": {"members": ["73031", "73032"]}}, "households": {"household": {"members":
       ["73031", "73032"], "state_code": {"2026": "MA"}}}, "spm_units": {"spm_unit":
       {"members": ["73031", "73032"], "spm_unit_assets": {"2026": 1000001}, "ma_ccfa_eligible":
-      {"2026": null}}}, "marital_units": {}}, "version": "2.186.3"}'
+      {"2026": null}}}, "marital_units": {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -51,11 +51,11 @@ interactions:
         "73032"]}}, "households": {"household": {"members": ["73031", "73032"], "state_code":
         {"2026": "MA"}}}, "spm_units": {"spm_unit": {"members": ["73031", "73032"],
         "spm_unit_assets": {"2026": 1000001}, "ma_ccfa_eligible": {"2026": false}}},
-        "marital_units": {}}, "policyengine_bundle": {"model_version": "2.186.3",
+        "marital_units": {}}, "policyengine_bundle": {"model_version": "2.230.2",
         "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
       Content-Length:
       - '1497'
       access-control-allow-origin:
@@ -63,15 +63,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Thu, 17 Dec 2026 19:33:55 GMT
+      - Thu, 17 Dec 2026 19:51:55 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-ed9acd25cadfba93388add6f00762dd6-f274d666dcb42ec4-00
+      - 00-81b18bbf9c7e0b17a9c8e39834a462bf-67df2de6908b9867-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - ed9acd25cadfba93388add6f00762dd6
+      - 81b18bbf9c7e0b17a9c8e39834a462bf
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -79,15 +79,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 89fb2fc9-d28d-4006-be98-872d702bdb1f
+      - 3bc30824-4d23-47ea-8f48-d21e026bbe21
       x-policyengine-route-channel:
-      - current
+      - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '48'
+      - '51'
       x-ratelimit-reset:
-      - '1797536041'
+      - '1797537139'
     status:
       code: 200
       message: OK

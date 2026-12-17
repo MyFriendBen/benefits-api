@@ -51,7 +51,7 @@ interactions:
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
       {"2026": false}, "spm_unit_cash_assets": {"2026": 0}, "childcare_expenses":
       {"2026": 0.0}, "mo_tanf": {"2026": null}}}, "marital_units": {"2001-2002": {"members":
-      ["2001", "2002"]}}}, "version": "2.186.3"}'
+      ["2001", "2002"]}}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -122,7 +122,7 @@ interactions:
         false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
         false}, "spm_unit_cash_assets": {"2026": 0}, "childcare_expenses": {"2026":
         0.0}, "mo_tanf": {"2026": 2016.0}}}, "marital_units": {"2001-2002": {"members":
-        ["2001", "2002"]}}}, "policyengine_bundle": {"model_version": "2.186.3", "data_version":
+        ["2001", "2002"]}}}, "policyengine_bundle": {"model_version": "2.230.2", "data_version":
         null, "dataset": null}}'
     headers:
       Alt-Svc:
@@ -134,15 +134,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Thu, 17 Dec 2026 19:47:03 GMT
+      - Thu, 17 Dec 2026 20:08:44 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-d0d66ea875ce231793312d5098a7b756-612455503bad2f2b-00
+      - 00-1992d44bc9c4d3f8c28c4dc04b70d2d8-60611f1f309026c8-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - d0d66ea875ce231793312d5098a7b756
+      - 1992d44bc9c4d3f8c28c4dc04b70d2d8;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -150,15 +150,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - f2e750fa-98e9-4ff7-868c-6a781a25e556
+      - cb04a7ad-d440-443b-89e5-dafaf388c791
       x-policyengine-route-channel:
-      - current
+      - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '51'
+      - '48'
       x-ratelimit-reset:
-      - '1797536841'
+      - '1797538164'
     status:
       code: 200
       message: OK

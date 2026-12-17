@@ -15,7 +15,7 @@ interactions:
       {"2026": "WYANDOTTE_COUNTY_KS"}}}, "spm_units": {"spm_unit": {"members": ["1"],
       "tanf": {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
-      {"2026": false}}}, "marital_units": {}}, "version": "2.186.3"}'
+      {"2026": false}}}, "marital_units": {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -49,10 +49,10 @@ interactions:
         {"members": ["1"], "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false},
         "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap": {"2026": false},
         "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units": {}}, "policyengine_bundle":
-        {"model_version": "2.186.3", "data_version": null, "dataset": null}}'
+        {"model_version": "2.230.2", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      - h3=":443"; ma=2592000
       Content-Length:
       - '1391'
       access-control-allow-origin:
@@ -60,15 +60,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Thu, 17 Dec 2026 19:33:36 GMT
+      - Thu, 17 Dec 2026 19:51:32 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-72212dc8e62e2595482e38fbf5ba55bc-2e643dbeb6cfbe18-01
+      - 00-d0e24b808ab2d4214e189eeaf3e0d6e8-7f46cf7877760a7e-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 72212dc8e62e2595482e38fbf5ba55bc;o=1
+      - d0e24b808ab2d4214e189eeaf3e0d6e8;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -76,15 +76,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 107b6e68-eac6-4b74-a2e9-b942fa13671e
+      - 1507876c-1745-4b07-b69c-3c2d12dbcc7c
       x-policyengine-route-channel:
-      - current
+      - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '56'
+      - '57'
       x-ratelimit-reset:
-      - '1797536041'
+      - '1797537139'
     status:
       code: 200
       message: OK

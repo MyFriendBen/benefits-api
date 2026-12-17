@@ -21,7 +21,7 @@ interactions:
       ["201", "202"], "state_code": {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members":
       ["201", "202"], "tanf": {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
-      {"2026": false}}}, "marital_units": {}}, "version": "2.186.3"}'
+      {"2026": false}}}, "marital_units": {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -61,11 +61,11 @@ interactions:
         "MO"}}}, "spm_units": {"spm_unit": {"members": ["201", "202"], "tanf": {"2026":
         0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
         false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
-        false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.186.3",
+        false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.230.2",
         "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      - h3=":443"; ma=2592000
       Content-Length:
       - '1925'
       access-control-allow-origin:
@@ -73,15 +73,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Thu, 17 Dec 2026 19:35:24 GMT
+      - Thu, 17 Dec 2026 19:53:51 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-c4c38f651bd8e7d8343f3e10718ffb88-f510398ecb496048-00
+      - 00-8a9c97d8461386786dd1e5662fa3882a-82bc799e335635da-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - c4c38f651bd8e7d8343f3e10718ffb88
+      - 8a9c97d8461386786dd1e5662fa3882a
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -89,15 +89,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 257a4193-83d5-46ff-b9de-c3630e621bfe
+      - ee62cbf7-1a5f-4090-b670-a3b613cbca3f
       x-policyengine-route-channel:
-      - current
+      - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '54'
+      - '46'
       x-ratelimit-reset:
-      - '1797536167'
+      - '1797537237'
     status:
       code: 200
       message: OK

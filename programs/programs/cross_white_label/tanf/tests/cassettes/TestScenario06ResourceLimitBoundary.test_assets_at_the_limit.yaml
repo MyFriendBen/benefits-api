@@ -28,7 +28,7 @@ interactions:
       null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
       false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
       false}, "spm_unit_cash_assets": {"2026": 1000}, "childcare_expenses": {"2026":
-      0.0}, "mo_tanf": {"2026": null}}}, "marital_units": {}}, "version": "2.186.3"}'
+      0.0}, "mo_tanf": {"2026": null}}}, "marital_units": {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -76,7 +76,7 @@ interactions:
         false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
         false}, "spm_unit_cash_assets": {"2026": 1000}, "childcare_expenses": {"2026":
         0.0}, "mo_tanf": {"2026": 2808.0}}}, "marital_units": {}}, "policyengine_bundle":
-        {"model_version": "2.186.3", "data_version": null, "dataset": null}}'
+        {"model_version": "2.230.2", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
@@ -87,15 +87,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Thu, 17 Dec 2026 19:46:44 GMT
+      - Thu, 17 Dec 2026 20:08:23 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-b36a2f31da2559ed5e4eb50f13762627-2d4bf0991a452efa-00
+      - 00-7349c454a47ece47d350dd2bd5fdc8dc-b32b20c0594237e0-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - b36a2f31da2559ed5e4eb50f13762627
+      - 7349c454a47ece47d350dd2bd5fdc8dc
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -103,15 +103,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 8078d6f1-2ad4-4c1b-8d48-175cb453f9de
+      - 3167c689-86cb-4637-8e63-63f1bd3eab7c
       x-policyengine-route-channel:
-      - current
+      - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '56'
+      - '59'
       x-ratelimit-reset:
-      - '1797536856'
+      - '1797538164'
     status:
       code: 200
       message: OK

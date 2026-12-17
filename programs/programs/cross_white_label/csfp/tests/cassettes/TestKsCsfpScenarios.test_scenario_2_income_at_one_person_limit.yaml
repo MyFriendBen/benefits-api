@@ -13,7 +13,7 @@ interactions:
       {"2026": 23940.0}, "spm_unit_cash_assets": {"2026": 0}, "tanf": {"2026": null},
       "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false},
       "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}},
-      "marital_units": {}}, "version": "2.186.3"}'
+      "marital_units": {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -45,7 +45,7 @@ interactions:
         {"2026": 0}, "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
         {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
         {"2026": false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version":
-        "2.186.3", "data_version": null, "dataset": null}}'
+        "2.230.2", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
@@ -56,15 +56,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Thu, 17 Dec 2026 19:34:27 GMT
+      - Thu, 17 Dec 2026 19:52:44 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-ee18faa37905d7c4432e3d2fada55012-30d16ca839b4dcf6-00
+      - 00-a45b7aab67691d6c4ae80c6bf8a1f836-ef8c5d893cc5aa38-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - ee18faa37905d7c4432e3d2fada55012
+      - a45b7aab67691d6c4ae80c6bf8a1f836
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -72,15 +72,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 0da8d40d-dbe8-4203-b0ec-f4982c5d29d9
+      - 58dc6b42-05c4-43a2-92d9-e6e35e4915fa
       x-policyengine-route-channel:
-      - current
+      - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '45'
+      - '55'
       x-ratelimit-reset:
-      - '1797536070'
+      - '1797537203'
     status:
       code: 200
       message: OK
