@@ -15,7 +15,7 @@ interactions:
       "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026": null}, "receives_tanf":
       {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap":
       {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units":
-      {}}, "version": "2.162.1"}'
+      {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -49,10 +49,10 @@ interactions:
         "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
         {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
         {"2026": false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version":
-        "2.162.1", "data_version": null, "dataset": null}}'
+        "2.230.2", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
       Content-Length:
       - '1352'
       access-control-allow-origin:
@@ -60,15 +60,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Mon, 14 Dec 2026 18:09:15 GMT
+      - Thu, 17 Dec 2026 19:57:15 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-d931ed6df1b32dbddf413025c23035db-daece69dd5efbb40-00
+      - 00-c9cfa353f7429a960ef9b0706dad3710-170064efb86583d7-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - d931ed6df1b32dbddf413025c23035db
+      - c9cfa353f7429a960ef9b0706dad3710
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -76,15 +76,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 9f64f206-fa79-4294-9cc2-d1db2f9a48d5
+      - d30063cc-c824-4dc4-991b-d52a94787d25
       x-policyengine-route-channel:
-      - current
+      - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '48'
+      - '55'
       x-ratelimit-reset:
-      - '1797271786'
+      - '1797537455'
     status:
       code: 200
       message: OK

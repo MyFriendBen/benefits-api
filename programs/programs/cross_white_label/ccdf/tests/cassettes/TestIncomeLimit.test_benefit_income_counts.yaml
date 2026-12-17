@@ -16,7 +16,7 @@ interactions:
       {"family": {"members": ["73021", "73022"]}}, "households": {"household": {"members":
       ["73021", "73022"], "state_code": {"2026": "MA"}}}, "spm_units": {"spm_unit":
       {"members": ["73021", "73022"], "spm_unit_assets": {"2026": 0}, "ma_ccfa_eligible":
-      {"2026": null}}}, "marital_units": {}}, "version": "2.162.1"}'
+      {"2026": null}}}, "marital_units": {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -51,11 +51,11 @@ interactions:
         "73022"]}}, "households": {"household": {"members": ["73021", "73022"], "state_code":
         {"2026": "MA"}}}, "spm_units": {"spm_unit": {"members": ["73021", "73022"],
         "spm_unit_assets": {"2026": 0}, "ma_ccfa_eligible": {"2026": false}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.162.1", "data_version": null,
+        {}}, "policyengine_bundle": {"model_version": "2.230.2", "data_version": null,
         "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      - h3=":443"; ma=2592000
       Content-Length:
       - '1475'
       access-control-allow-origin:
@@ -63,15 +63,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 09 Dec 2026 20:19:43 GMT
+      - Thu, 17 Dec 2026 19:51:51 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-90a4a3a57fced624c72aa4bb778e0de4-a32c0011d914d417-00
+      - 00-b1c01ebea2182682f2db6847a699953d-ae29d15cb3e165c1-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 90a4a3a57fced624c72aa4bb778e0de4
+      - b1c01ebea2182682f2db6847a699953d
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -79,15 +79,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 8ba669ce-96c6-4b69-a9fc-2a80fed26a7e
+      - f62a18b6-9f57-463f-8c77-f3267a20d2eb
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '48'
+      - '53'
       x-ratelimit-reset:
-      - '1796847616'
+      - '1797537139'
     status:
       code: 200
       message: OK

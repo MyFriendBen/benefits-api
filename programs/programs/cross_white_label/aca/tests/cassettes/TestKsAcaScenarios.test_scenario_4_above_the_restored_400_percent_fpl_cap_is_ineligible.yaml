@@ -15,7 +15,7 @@ interactions:
       {"2026": "WYANDOTTE_COUNTY_KS"}}}, "spm_units": {"spm_unit": {"members": ["1"],
       "tanf": {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
-      {"2026": false}}}, "marital_units": {}}, "version": "2.162.1"}'
+      {"2026": false}}}, "marital_units": {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -49,7 +49,7 @@ interactions:
         "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026": 0.0}, "receives_tanf":
         {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap":
         {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.162.1", "data_version": null,
+        {}}, "policyengine_bundle": {"model_version": "2.230.2", "data_version": null,
         "dataset": null}}'
     headers:
       Alt-Svc:
@@ -61,15 +61,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 09 Dec 2026 20:19:28 GMT
+      - Thu, 17 Dec 2026 19:51:36 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-2dd794ba8ba31eee8c9d754b877ad018-111a838886f05bea-00
+      - 00-5dce9a55842b405f5bd0d0bdae5bf3fe-5efb1baee0ccb634-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 2dd794ba8ba31eee8c9d754b877ad018
+      - 5dce9a55842b405f5bd0d0bdae5bf3fe
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -77,7 +77,7 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - de997e44-ff22-4ac0-9d36-874d193c332e
+      - 6a29c02d-4b83-45db-9ae0-9bbbc2647903
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
@@ -85,7 +85,7 @@ interactions:
       x-ratelimit-remaining:
       - '56'
       x-ratelimit-reset:
-      - '1796847616'
+      - '1797537139'
     status:
       code: 200
       message: OK

@@ -16,7 +16,7 @@ interactions:
       {"family": {"members": ["73041", "73042"]}}, "households": {"household": {"members":
       ["73041", "73042"], "state_code": {"2026": "MA"}}}, "spm_units": {"spm_unit":
       {"members": ["73041", "73042"], "spm_unit_assets": {"2026": 0}, "ma_ccfa_eligible":
-      {"2026": null}}}, "marital_units": {}}, "version": "2.162.1"}'
+      {"2026": null}}}, "marital_units": {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -51,7 +51,7 @@ interactions:
         "73042"]}}, "households": {"household": {"members": ["73041", "73042"], "state_code":
         {"2026": "MA"}}}, "spm_units": {"spm_unit": {"members": ["73041", "73042"],
         "spm_unit_assets": {"2026": 0}, "ma_ccfa_eligible": {"2026": true}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.162.1", "data_version": null,
+        {}}, "policyengine_bundle": {"model_version": "2.230.2", "data_version": null,
         "dataset": null}}'
     headers:
       Alt-Svc:
@@ -63,15 +63,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 09 Dec 2026 20:19:53 GMT
+      - Thu, 17 Dec 2026 19:52:00 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-1df491d30d16e793aa16912f33f8e085-558b0a4692629d3f-00
+      - 00-51521d4b7126e637bc86cba525172f2b-6963c0ceea4b4f1d-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 1df491d30d16e793aa16912f33f8e085
+      - 51521d4b7126e637bc86cba525172f2b
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -79,15 +79,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 60f261e1-8470-4533-a9cb-77235b1506ad
+      - 6921b441-8a1c-4875-b79b-1ee3c5e608ea
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '43'
+      - '51'
       x-ratelimit-reset:
-      - '1796847616'
+      - '1797537141'
     status:
       code: 200
       message: OK

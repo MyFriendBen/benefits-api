@@ -25,7 +25,7 @@ interactions:
       {"household": {"members": ["91131", "91132", "91133"], "state_code": {"2025":
       "MO"}}}, "spm_units": {"spm_unit": {"members": ["91131", "91132", "91133"]}},
       "marital_units": {"91131-91132": {"members": ["91131", "91132"]}}}, "version":
-      "2.162.1"}'
+      "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -70,10 +70,10 @@ interactions:
         {"household": {"members": ["91131", "91132", "91133"], "state_code": {"2025":
         "MO"}}}, "spm_units": {"spm_unit": {"members": ["91131", "91132", "91133"]}},
         "marital_units": {"91131-91132": {"members": ["91131", "91132"]}}}, "policyengine_bundle":
-        {"model_version": "2.162.1", "data_version": null, "dataset": null}}'
+        {"model_version": "2.230.2", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
       Content-Length:
       - '2207'
       access-control-allow-origin:
@@ -81,15 +81,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 09 Dec 2026 20:32:34 GMT
+      - Thu, 17 Dec 2026 20:11:51 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-ccd130ff11cdb9daca67c10c32d24dad-33e47e1e9464c333-00
+      - 00-218ae355b0936395575ff8eb65039e05-81cd8db1a398490f-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - ccd130ff11cdb9daca67c10c32d24dad
+      - 218ae355b0936395575ff8eb65039e05
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -97,15 +97,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 6a7fc650-8552-4c2d-bdb3-3e86e0e3de25
+      - 6862a3b1-802f-448f-8cd5-00f0d6ff7105
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '47'
+      - '59'
       x-ratelimit-reset:
-      - '1796848366'
+      - '1797538368'
     status:
       code: 200
       message: OK

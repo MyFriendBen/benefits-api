@@ -29,7 +29,7 @@ interactions:
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
       {"2026": false}, "spm_unit_cash_assets": {"2026": 0}, "childcare_expenses":
       {"2026": 1200.0}, "mo_tanf": {"2026": null}}}, "marital_units": {}}, "version":
-      "2.162.1"}'
+      "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -77,10 +77,10 @@ interactions:
         {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
         {"2026": false}, "spm_unit_cash_assets": {"2026": 0}, "childcare_expenses":
         {"2026": 1200.0}, "mo_tanf": {"2026": 2568.0}}}, "marital_units": {}}, "policyengine_bundle":
-        {"model_version": "2.162.1", "data_version": null, "dataset": null}}'
+        {"model_version": "2.230.2", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      - h3=":443"; ma=2592000
       Content-Length:
       - '2498'
       access-control-allow-origin:
@@ -88,15 +88,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 09 Dec 2026 20:29:56 GMT
+      - Thu, 17 Dec 2026 20:08:36 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-5bf2314e052d8233f7f09051c2fdffbe-c285824d7118e5b7-00
+      - 00-0cc704bc4e190f8acbec1ff4ee4c4cdc-245e82bee17e6a6a-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 5bf2314e052d8233f7f09051c2fdffbe
+      - 0cc704bc4e190f8acbec1ff4ee4c4cdc
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -104,15 +104,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - d7e87323-9cb9-42f7-a553-6f6e9d75f537
+      - 624085b0-e84b-4302-af61-ce5edfb937d9
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '55'
+      - '53'
       x-ratelimit-reset:
-      - '1796848242'
+      - '1797538164'
     status:
       code: 200
       message: OK

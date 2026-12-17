@@ -5,7 +5,7 @@ interactions:
       {"family": {"members": ["101"]}}, "households": {"household": {"members": ["101"],
       "state_code": {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["101"],
       "school_meal_countable_income": {"2026": 18000.0}, "csfp_countable_income":
-      {"2026": 18000.0}}}, "marital_units": {}}, "version": "2.162.1"}'
+      {"2026": 18000.0}}}, "marital_units": {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -29,7 +29,7 @@ interactions:
         ["101"]}}, "households": {"household": {"members": ["101"], "state_code":
         {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["101"], "school_meal_countable_income":
         {"2026": 18000.0}, "csfp_countable_income": {"2026": 18000.0}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.162.1", "data_version": null,
+        {}}, "policyengine_bundle": {"model_version": "2.230.2", "data_version": null,
         "dataset": null}}'
     headers:
       Alt-Svc:
@@ -41,15 +41,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 09 Dec 2026 20:21:15 GMT
+      - Thu, 17 Dec 2026 19:53:22 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-2cd40f2ec52f5ea1039be504f6c2175b-4b76eb15f3eec6fd-00
+      - 00-30f96bbb99a844cbe2504ef10d0a5f9e-151ecaae40c78c30-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 2cd40f2ec52f5ea1039be504f6c2175b
+      - 30f96bbb99a844cbe2504ef10d0a5f9e
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -57,15 +57,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 0e0633c8-50fe-444f-bca8-4bf74e9c98b2
+      - 82a0d065-4843-46bc-a720-4e5960780d9a
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '47'
+      - '55'
       x-ratelimit-reset:
-      - '1796847682'
+      - '1797537237'
     status:
       code: 200
       message: OK

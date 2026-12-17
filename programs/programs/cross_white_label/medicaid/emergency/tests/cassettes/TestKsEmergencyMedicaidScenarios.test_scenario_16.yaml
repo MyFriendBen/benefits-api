@@ -25,7 +25,7 @@ interactions:
       {"members": ["1", "2"], "tanf": {"2026": null}, "receives_tanf": {"2026": false},
       "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap": {"2026": false},
       "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units": {}}, "version":
-      "2.162.1"}'
+      "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -68,11 +68,11 @@ interactions:
         {"spm_unit": {"members": ["1", "2"], "tanf": {"2026": 0.0}, "receives_tanf":
         {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap":
         {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.162.1", "data_version": null,
+        {}}, "policyengine_bundle": {"model_version": "2.230.2", "data_version": null,
         "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      - h3=":443"; ma=2592000
       Content-Length:
       - '2190'
       access-control-allow-origin:
@@ -80,15 +80,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 09 Dec 2026 21:39:49 GMT
+      - Thu, 17 Dec 2026 19:55:36 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-8b72e7024afecdc263fc6012bbf0a9c3-f0136d12ce56b6bf-00
+      - 00-7a46f272ee2ddc99e3dae8fdad0f31f9-c706dc63f2f837fd-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 8b72e7024afecdc263fc6012bbf0a9c3
+      - 7a46f272ee2ddc99e3dae8fdad0f31f9
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -96,15 +96,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 0c50bec8-d7f4-44a9-a912-c3dafaf099a2
+      - 92def6e2-ded4-4352-9a71-45e7d0c3f1ad
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '57'
+      - '59'
       x-ratelimit-reset:
-      - '1796852438'
+      - '1797537394'
     status:
       code: 200
       message: OK
