@@ -5,7 +5,7 @@ From tax year 2027 the premium tax credit is limited to citizens, lawful permane
 Cuban/Haitian entrants and COFA migrants (P.L. 119-21 §71301), so `refugee` and
 `otherWithWorkPermission` must not come back. The importer applies `legal_status_required` with
 `.add()`, so a config that still declares them re-adds them on any fresh environment. The same
-rows are narrowed in live databases by migration 0220.
+rows are narrowed in live databases by migration 0221.
 """
 
 from django.test import SimpleTestCase

@@ -67,7 +67,7 @@ def restore_statuses(apps, schema_editor) -> None:
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("programs", "0219_add_reentry_resources_category"),
+        ("programs", "0220_co_il_ma_tax_credits_prior_tax_year"),
     ]
 
     operations = [
