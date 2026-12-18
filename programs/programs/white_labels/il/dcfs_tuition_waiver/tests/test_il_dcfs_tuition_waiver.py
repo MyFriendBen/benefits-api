@@ -100,14 +100,14 @@ class TestIlDcfsTuitionWaiver(CustomCalculatorTestCase):
         self.assertEqual(e.value, 0)
 
     def test_scenario_4_enrolled_less_than_half_time(self) -> None:
-        """Any enrollment passes: `student_full_time` asks "half-time or more", not full-time."""
+        """Below half-time rules out the full-time enrollment the law requires (312.160(b))."""
         screen = self.make_screen(1)
         self.add(screen, "headOfHousehold", 20, True, {**ENROLLED, "student_full_time": False})
 
         e = self.calculate(screen)
 
-        self.assertTrue(e.eligible)
-        self.assertEqual(e.value, VALUE)
+        self.assertFalse(e.eligible)
+        self.assertEqual(e.value, 0)
 
     def test_scenario_5_foster_history_and_enrollment_on_different_members(self) -> None:
         """Both rules are tested on the same member, not across the household."""
@@ -157,6 +157,32 @@ class TestIlDcfsTuitionWaiver(CustomCalculatorTestCase):
         self.assertEqual(e.value, VALUE)
 
     # --- edges beyond the scenarios ---
+
+    def test_blank_half_time_answer_still_passes(self) -> None:
+        """Only an explicit "no" fails; a blank answer can't rule out full-time."""
+        screen = self.make_screen(1)
+        self.add(screen, "headOfHousehold", 20, True, {**ENROLLED, "student_full_time": None})
+
+        e = self.calculate(screen)
+
+        self.assertTrue(e.eligible)
+        self.assertEqual(e.value, VALUE)
+
+    def test_job_training_student_below_half_time_does_not_qualify(self) -> None:
+        """The below-half-time rule applies to job-training students too."""
+        screen = self.make_screen(1)
+        self.add(
+            screen,
+            "headOfHousehold",
+            20,
+            True,
+            {**ENROLLED, "student_full_time": False, "student_job_training_program": True},
+        )
+
+        e = self.calculate(screen)
+
+        self.assertFalse(e.eligible)
+        self.assertEqual(e.value, 0)
 
     def test_foster_child_relationship_without_the_tile_does_not_qualify(self) -> None:
         """The spec reads the tile only; "Foster Child / Kinship Care" also covers informal kinship care."""

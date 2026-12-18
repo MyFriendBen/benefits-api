@@ -15,8 +15,11 @@ class IlDcfsTuitionWaiver(ProgramCalculator):
     Evaluated per member; a member counts when both hold:
       - `dcfs_care`: they ticked the "Ever in foster care, even briefly" tile. The spec reads the
         tile only, not the `fosterChild` relationship, which also covers informal kinship care;
-      - `postsecondary_enrollment`: they're a student. Any enrollment passes: `student_full_time`
-        asks "half-time or more", not full-time, and job-training students aren't screened out.
+      - `postsecondary_enrollment`: they're a student and didn't answer that they're enrolled
+        less than half-time. The law requires full-time (89 Ill. Adm. Code 312.160(b)), but
+        `student_full_time` asks "half-time or more", so "yes" can't tell half-time from
+        full-time and still passes; only "no" rules full-time out. A blank answer passes too.
+        Job-training students aren't screened out.
 
     Data gaps (spec §5), surfaced in the description, plus a state-of-care warning shown to
     everyone: the care was with Illinois DCFS; how the member left care; the school is an Illinois
@@ -38,3 +41,6 @@ class IlDcfsTuitionWaiver(ProgramCalculator):
     def member_eligible(self, e: MemberEligibility) -> None:
         e.condition(e.member.was_in_foster_care is True)
         e.condition(e.member.student is True)
+        # Only an explicit "no" to "half-time or more" fails; `student_full_time` is deliberately
+        # not a dependency, so a blank answer passes instead of skipping the program.
+        e.condition(e.member.student_full_time is not False)
