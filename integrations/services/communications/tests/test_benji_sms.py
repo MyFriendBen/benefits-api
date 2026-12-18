@@ -145,7 +145,9 @@ class SendTest(TestCase):
         with switch("true"):
             sent = self.screen_send(make_white_label(flag=True))
         self.assertEqual(sent, benji_sms.SentText(sid="SM123", segments=None))
-        self.create.assert_called_once_with(from_=TWILIO["TWILIO_PHONE_NUMBER"], to=PHONE, body="hello")
+        self.create.assert_called_once_with(
+            from_=TWILIO["TWILIO_PHONE_NUMBER"], to=PHONE, body="hello", smart_encoded="true"
+        )
 
     def test_fixed_reply_sends_on_switch_alone(self) -> None:
         with switch("true"):
@@ -162,6 +164,13 @@ class SendTest(TestCase):
         with switch("true"):
             benji_sms.send_fixed_reply(PHONE, "hello", status_callback="https://example.test/status")
         self.assertEqual(self.create.call_args.kwargs["status_callback"], "https://example.test/status")
+
+    def test_every_send_asks_twilio_for_smart_encoding(self) -> None:
+        # MFB-3028: em dashes and curly quotes would bill a text as UCS-2.
+        with switch("true"):
+            self.fixed_reply()
+            self.screen_send(make_white_label(flag=True))
+        self.assertEqual([c.kwargs["smart_encoded"] for c in self.create.call_args_list], ["true", "true"])
 
     def test_white_label_is_required_for_screen_sends(self) -> None:
         with switch("true"), self.assertRaises(TypeError):
