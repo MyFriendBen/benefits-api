@@ -140,6 +140,7 @@ import requests
 from celery.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
 from django.db import IntegrityError, OperationalError, connection, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from screener.assistant import AI_SERVICE_WORKER_TIMEOUT, ai_service_request
@@ -446,6 +447,9 @@ def _run_held(binding: BenjiSmsBinding, conversation_id: str, message_sid: str) 
         if claimed.stopped_at is not None:
             return TurnOutcome.ENDED
         inbound = _read(message_sid)
+        # An earlier attempt may have left the earlier reply's owed texts (its own run held
+        # them then): they still go first.
+        _send_earlier_reply_owed(binding, message_sid, inbound)
         with _one_answer_at_a_time(binding):
             not_disclosed = _disclose_once(binding, inbound, message_sid, binding.conversation.locale)
             if not_disclosed is not None:
@@ -491,13 +495,16 @@ def _send_earlier_reply_owed(binding: BenjiSmsBinding, message_sid: str, inbound
     reply (EARLIER REPLY OWED, MFB-3026). Its sends fail as the reply's own do (the job
     retries, and the retry looks again first); a send a gate refused or a check stopped
     ends it, and the reply's own checks then decide."""
-    earlier = (
-        BenjiSmsDelivery.objects.filter(binding=binding, kind=BenjiSmsDeliveryKind.REPLY)
-        .exclude(inbound_sid=message_sid)
-        .select_related("message")
-        .order_by("-created_at", "-pk")
-        .first()
-    )
+    replies = BenjiSmsDelivery.objects.filter(binding=binding, kind=BenjiSmsDeliveryKind.REPLY)
+    own = replies.filter(inbound_sid=message_sid).only("pk", "created_at").first()
+    earlier_ones = replies.exclude(inbound_sid=message_sid)
+    if own is not None:
+        # A rerun of a reply already claimed: only a reply claimed before it is earlier.
+        # A newer text's reply, claimed since, must not go first.
+        earlier_ones = earlier_ones.filter(
+            Q(created_at__lt=own.created_at) | Q(created_at=own.created_at, pk__lt=own.pk)
+        )
+    earlier = earlier_ones.select_related("message").order_by("-created_at", "-pk").first()
     if earlier is None or _owed_text(earlier) is None:
         return
     with _one_run_per_inbound(earlier.inbound_sid, wait_seconds=EARLIER_REPLY_WAIT_SECONDS) as held:
@@ -557,6 +564,10 @@ def _send_owed_texts(reply_pk: int, binding: BenjiSmsBinding, inbound: InboundMe
             not_disclosed = _disclose_once(binding, inbound, reply.inbound_sid, binding.conversation.locale)
             if not_disclosed is not None:
                 return sent, False
+            if time.monotonic() - started >= EARLIER_REPLY_SEND_SECONDS:
+                # The disclosure took the time: the first text stays owed, for that
+                # reply's own retries and the next text's turn.
+                return sent, True
             outcome = _send_reply(reply, binding, inbound)
         else:
             claimed = _claim_part(reply, binding, number)

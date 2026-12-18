@@ -1698,6 +1698,49 @@ class EarlierReplyOwedTest(TurnTestBase):
         self.assertEqual(self.bodies_sent(), [REPLY] * (MAX_RETRIES + 2) + [NEXT_REPLY])
         self.assertTrue(BenjiSmsDelivery.objects.get(kind=BenjiSmsDeliveryKind.REPLY, inbound_sid=SID).outbound_sid)
 
+    def test_a_resend_of_the_next_reply_still_sends_the_earlier_owed_text_first(self) -> None:
+        # The next reply's first attempt left the earlier reply alone (its own run held
+        # it then) and timed out at Twilio; the resend sends part 3 first.
+        self.leave_part_three_owed()
+        self.create.side_effect = requests.ReadTimeout("slow")
+        with (
+            patch.object(turn, "_send_earlier_reply_owed"),
+            self.assertLogs(TASKS_LOGGER, level="ERROR"),
+        ):
+            self.texted(SID_2, "and wic?")
+        self.create.side_effect = self._accept
+
+        self.assertEqual(self.run_turn(SID_2).get(), "sent")
+
+        self.assertEqual(self.bodies_sent()[-2:], [self.parts[2], NEXT_REPLY])
+
+    def test_a_rerun_never_sends_a_newer_reply_first(self) -> None:
+        # Text A's reply is claimed and unsent (its send failed, retry pending); text B's
+        # reply, claimed after it, has part 3 owed. A's rerun sends A's reply only: B's
+        # owed part is not "earlier", and must not go before it.
+        self.ai.reply = REPLY
+        self.run_turn()
+        BenjiSmsDelivery.objects.filter(inbound_sid=SID).update(outbound_sid=None, sent_at=None)
+        self.ai.reply = LONG_REPLY
+        real_claim = turn._claim_part
+
+        def fail_part_three(delivery: Any, binding: Any, number: int) -> Any:
+            if number == 3:
+                raise RuntimeError("db hiccup")
+            return real_claim(delivery, binding, number)
+
+        with (
+            patch.object(turn, "_send_earlier_reply_owed"),
+            patch.object(turn, "_claim_part", side_effect=fail_part_three),
+            self.assertLogs(TASKS_LOGGER, level="ERROR"),
+        ):
+            self.texted(SID_2, "and wic?")
+        self.assertEqual(self.bodies_sent(), [REPLY] + self.parts[:2])
+
+        self.assertEqual(self.run_turn(SID).get(), "sent")
+
+        self.assertEqual(self.bodies_sent(), [REPLY] + self.parts[:2] + [REPLY])
+
     def test_a_reply_never_sent_goes_out_before_the_next_reply(self) -> None:
         # A gate refused it, or its job was lost before it sent anything.
         self.ai.reply = REPLY

@@ -320,7 +320,8 @@ the stored exchange from ai-service by `client_message_id`, so no second complet
 paid for (or, for a first text whose outcome is unknown, resends the stored message),
 and sends what is owed under the turn's at-least-once rules. A newer text in the
 conversation sends the latest earlier reply's owed texts first, whatever their age (the
-turn's step 5), so the window only bounds replies with no newer text. Inside the window an
+turn's step 5), unless that reply's own run held it then or it is not the latest; the
+window still bounds those, and replies with no newer text. Inside the window an
 inbound is queued again on every run until it is out, ends or gets its apology. While the
 channel is off nothing is queued (a rerun would stop at the gate), and the summary line
 says `(outbound SMS is off)` when the kill switch is; a reply held that way is picked up
