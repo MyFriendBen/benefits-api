@@ -8,13 +8,14 @@ interactions:
       {"2026": 0}, "taxable_alimony_income": {"2026": 0}, "is_medicare_eligible":
       {"2026": null}, "meets_ssi_disability_criteria": {"2026": false}, "ssi_engaged_in_sga":
       {"2026": null}, "ssi": {"2026": null}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
-      {"2026": false}, "medicaid": {"2026": null}, "medicaid_category": {"2026": null}}},
-      "tax_units": {"main_tax_unit": {"members": ["1"]}}, "families": {"family": {"members":
-      ["1"]}}, "households": {"household": {"members": ["1"], "state_code": {"2026":
-      "NJ"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026": null},
-      "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false},
-      "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}},
-      "marital_units": {}}, "version": "2.230.2"}'
+      {"2026": false}, "medicaid_work_requirement_eligible": {"2026": true}, "medicaid":
+      {"2026": null}, "medicaid_category": {"2026": null}}}, "tax_units": {"main_tax_unit":
+      {"members": ["1"]}}, "families": {"family": {"members": ["1"]}}, "households":
+      {"household": {"members": ["1"], "state_code": {"2026": "NJ"}}}, "spm_units":
+      {"spm_unit": {"members": ["1"], "tanf": {"2026": null}, "receives_tanf": {"2026":
+      false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap": {"2026":
+      false}, "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units": {}},
+      "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -23,7 +24,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '1211'
+      - '1265'
       Content-Type:
       - application/json
       User-Agent:
@@ -41,33 +42,34 @@ interactions:
         {"2026": 0}, "is_medicare_eligible": {"2026": false}, "meets_ssi_disability_criteria":
         {"2026": false}, "ssi_engaged_in_sga": {"2026": false}, "ssi": {"2026": 0.0},
         "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false},
-        "medicaid": {"2026": 8617.433}, "medicaid_category": {"2026": "ADULT"}}},
-        "tax_units": {"main_tax_unit": {"members": ["1"]}}, "families": {"family":
-        {"members": ["1"]}}, "households": {"household": {"members": ["1"], "state_code":
-        {"2026": "NJ"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026":
-        0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
-        false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
-        false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.230.2",
-        "data_version": null, "dataset": null}}'
+        "medicaid_work_requirement_eligible": {"2026": true}, "medicaid": {"2026":
+        8617.433}, "medicaid_category": {"2026": "ADULT"}}}, "tax_units": {"main_tax_unit":
+        {"members": ["1"]}}, "families": {"family": {"members": ["1"]}}, "households":
+        {"household": {"members": ["1"], "state_code": {"2026": "NJ"}}}, "spm_units":
+        {"spm_unit": {"members": ["1"], "tanf": {"2026": 0.0}, "receives_tanf": {"2026":
+        false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap": {"2026":
+        false}, "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units": {}},
+        "policyengine_bundle": {"model_version": "2.230.2", "data_version": null,
+        "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
       Content-Length:
-      - '1318'
+      - '1372'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Thu, 17 Dec 2026 19:57:38 GMT
+      - Thu, 17 Dec 2026 23:47:31 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-0a59b6e331ff4e7a7410c16e88000ac4-acac627e85e25a50-00
+      - 00-401b6a9ca78a9f5c381556ceab740f85-51012c6e27539c88-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 0a59b6e331ff4e7a7410c16e88000ac4
+      - 401b6a9ca78a9f5c381556ceab740f85
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -75,15 +77,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 1d8c9603-b266-463f-94d7-9e0e4509304d
+      - 7fc1e13f-b3b5-4ef6-8fe9-c3a337f59a13
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '59'
+      - '55'
       x-ratelimit-reset:
-      - '1797537516'
+      - '1797551274'
     status:
       code: 200
       message: OK

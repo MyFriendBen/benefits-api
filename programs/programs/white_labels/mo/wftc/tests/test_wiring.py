@@ -45,20 +45,15 @@ class TestMoWftcWiring(TestCase):
         18's student child stops qualifying."""
         self.assertIn(dependency.member.FullTimeCollegeStudentDependency, MoWftc.pe_inputs)
 
-    def test_preserves_every_other_federal_eitc_input(self):
-        """MO swaps the age basis and adds inputs; it never drops anything else."""
-        for federal_input in dependency.eitc_inputs:
-            if federal_input is dependency.member.AgeDependency:
-                continue
-            self.assertIn(federal_input, MoWftc.pe_inputs)
+    def test_sends_every_eitc_input(self) -> None:
+        for eitc_input in dependency.eitc_inputs:
+            self.assertIn(eitc_input, MoWftc.pe_inputs)
 
-    def test_adds_exactly_the_five_extra_inputs(self):
+    def test_adds_exactly_the_three_extra_inputs(self) -> None:
         added = [dep for dep in MoWftc.pe_inputs if dep not in dependency.eitc_inputs]
         self.assertCountEqual(
             added,
             [
-                dependency.member.AgeAtEndOfClaimYearDependency,
-                dependency.member.FullTimeCollegeStudentDependency,
                 dependency.member.PropertyTaxExpenseDependency,
                 dependency.member.RentDependency,
                 dependency.household.MoStateCodeDependency,

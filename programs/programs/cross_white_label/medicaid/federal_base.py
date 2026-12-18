@@ -25,6 +25,9 @@ inputs sent. Where they differ from ``Medicaid.pe_inputs``:
   self-reported disability checkboxes are not sent.
 - Simulated SSI is never treated as received: only a member's own SSI income line counts
   (``receives_ssi``), even when the household ticked the SSI tile without an amount.
+- The community engagement (work) requirement is always met
+  (``MedicaidWorkRequirementEligibleDependency``): the spec leaves it unevaluated, and on its
+  defaults PolicyEngine would deny expansion adults from the 2027 benefit year.
 - Foster status is not sent. PolicyEngine counts a foster child as a dependent child, so a
   non-relative foster parent passes the parent route in every state; this is an accepted gap.
 
@@ -93,6 +96,7 @@ class FederalMedicaid(PolicyEngineMembersCalculator, abstract=True):
         dependency.member.OwnSsdiDisabilityDependency,
         dependency.member.OwnSsdiNotEngagedInSgaDependency,
         *_RECEIPT_INPUTS,
+        dependency.member.MedicaidWorkRequirementEligibleDependency,
     ]
     pe_outputs = [dependency.member.Medicaid, dependency.member.MedicaidCategory]
 
