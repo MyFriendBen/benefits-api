@@ -215,6 +215,10 @@ class TaxUnitDependentAtEndOfClaimYearDependency(Member):
     def value(self) -> bool:
         claim_year = self.period_year
 
+        if claim_year is not None and self.member.born_after(claim_year):
+            # In either tax unit: no one counts for a year before they were born.
+            return False
+
         if claim_year is not None and self.member.is_in_tax_unit():
             return self.member.is_dependent(claim_year)
 
@@ -373,11 +377,23 @@ class IsPermanentlyAndTotallyDisabledDependency(Member):
     disability, not whether the disability is expected to last at least a year or end in
     death and prevents substantial gainful activity, which is the IRS test. Blindness is left
     out: it doesn't by itself meet that test.
+
+    Sent only for the relationships that can make someone a qualifying child (IRC
+    § 152(c)(2)). PolicyEngine's test rejects a parent or grandparent only through inputs we
+    don't send, so a disabled mother sent as a dependent with this flag would count as a
+    qualifying child (probed: $0 → $4,427 federal EITC).
     """
 
     field = "is_permanently_and_totally_disabled"
 
+    QUALIFYING_CHILD_RELATIONSHIPS = frozenset(
+        {"child", "fosterChild", "stepChild", "grandChild", "sisterOrBrother", "stepSisterOrBrother"}
+    )
+
     def value(self) -> bool:
+        if self.member.relationship not in self.QUALIFYING_CHILD_RELATIONSHIPS:
+            return False
+
         return bool(self.member.disabled or self.member.long_term_disability)
 
 

@@ -30,7 +30,8 @@ from integrations.clients.policyengine import versions as pe_versions
 #: EXPECTED_CONFLICTING_DEPENDENCIES (tax-year vs screening-date age and dependents, school-meals
 #: vs CSFP income, NC Work First's self-employment); a screen carrying two of them needs all 3.
 #: The tax-year split comes from the PolicyEngine tax credits, which all send the same tax-year
-#: inputs, so it adds one request however many credits a screen has. No white label offers all
+#: inputs, so it adds one request however many credits a screen has (see `_partition` for why
+#: the age and dependent slots don't split it twice). No white label offers all
 #: three: the self-employment split is NC-only, and NC has no PolicyEngine tax credit.
 #:
 #: This bounds the request *count* only. Three slow-but-not-failing calls would outlast the
@@ -512,12 +513,25 @@ def _partition(
 
         remaining_set = set(remaining)
         losers: set = set()
-        for slot_groups in _group_by_value([c for c in contributions if c.program_index in remaining_set]).values():
-            if len(slot_groups) < 2:
+        contested = [
+            slot_groups
+            for slot_groups in _group_by_value([c for c in contributions if c.program_index in remaining_set]).values()
+            if len(slot_groups) >= 2
+        ]
+        # Widest disagreement first, and a program that has already lost a slot this pass has
+        # no say in the next. Otherwise one group of programs can lose one slot and win another
+        # -- tax credits outnumbered on `age` by every program sending today's age, but
+        # outnumbering the one or two sending today's dependents -- and push the programs on
+        # the far side of the second slot into a third request they don't need.
+        contested.sort(key=lambda slot_groups: -len({i for _, indexes in slot_groups for i in indexes}))
+        for slot_groups in contested:
+            standing = [(value, [i for i in indexes if i not in losers]) for value, indexes in slot_groups]
+            standing = [(value, indexes) for value, indexes in standing if indexes]
+            if len(standing) < 2:
                 continue
 
-            winner = max(range(len(slot_groups)), key=lambda i: len(set(slot_groups[i][1])))
-            for position, (_, indexes) in enumerate(slot_groups):
+            winner = max(range(len(standing)), key=lambda i: len(set(standing[i][1])))
+            for position, (_, indexes) in enumerate(standing):
                 if position != winner:
                     losers.update(indexes)
 

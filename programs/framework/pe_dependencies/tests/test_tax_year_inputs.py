@@ -135,6 +135,19 @@ class TestTaxYearDependents(TaxYearHousehold):
         self.assertFalse(child.is_in_tax_unit())
         self.assertFalse(self.send(member.TaxUnitDependentAtEndOfClaimYearDependency, child))
 
+    def test_born_after_the_tax_year_outside_the_heads_unit_is_not_a_dependent(self) -> None:
+        """The second tax unit's members are all its dependents on the screening date, but a
+        baby born after the tax year counts in neither unit for it."""
+        roommate = self.add("roommate", datetime.date(1996, 4, 1))
+        IncomeStream.objects.create(
+            screen=self.screen, household_member=roommate, type="wages", amount=25000, frequency="yearly"
+        )
+        baby = self.add("roommate", datetime.date(TAX_YEAR + 1, 1, 1))
+
+        self.assertFalse(baby.is_in_tax_unit())
+        self.assertTrue(self.send(member.TaxUnitDependentDependency, baby))
+        self.assertFalse(self.send(member.TaxUnitDependentAtEndOfClaimYearDependency, baby))
+
     def test_falls_back_to_the_screening_date_without_a_period(self) -> None:
         baby = self.add("child", datetime.date(TAX_YEAR + 1, 1, 1))
         dep = member.TaxUnitDependentAtEndOfClaimYearDependency(self.screen, baby, self.screen.relationship_map())
@@ -162,6 +175,20 @@ class TestStudentAndDisabilityFlags(TaxYearHousehold):
         child = self.add("child", datetime.date(2001, 6, 1), long_term_disability=True)
 
         self.assertTrue(self.send(member.IsPermanentlyAndTotallyDisabledDependency, child))
+
+    def test_a_disabled_parent_is_not_flagged(self) -> None:
+        """Only a qualifying-child relationship gets the flag. PolicyEngine would otherwise count
+        a disabled mother sent as a dependent as a qualifying child (probed: $0 → $4,427 EITC)."""
+        mother = self.add("parent", datetime.date(1958, 6, 1), long_term_disability=True)
+
+        self.assertTrue(self.send(member.TaxUnitDependentAtEndOfClaimYearDependency, mother))
+        self.assertFalse(self.send(member.IsPermanentlyAndTotallyDisabledDependency, mother))
+
+    def test_a_disabled_head_is_not_flagged(self) -> None:
+        self.parent.disabled = True
+        self.parent.save()
+
+        self.assertFalse(self.send(member.IsPermanentlyAndTotallyDisabledDependency, self.parent))
 
     def test_no_disability_reported_is_false(self) -> None:
         self.assertFalse(self.send(member.IsPermanentlyAndTotallyDisabledDependency, self.parent))
