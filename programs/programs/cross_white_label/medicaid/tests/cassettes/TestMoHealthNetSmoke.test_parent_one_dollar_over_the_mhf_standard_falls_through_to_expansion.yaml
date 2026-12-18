@@ -7,16 +7,17 @@ interactions:
       {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation": {"2026":
       0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions": {"2026":
       0}, "ssi": {"2026": null}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
-      {"2026": false}, "meets_ssi_disability_criteria": {"2026": null}, "is_blind":
-      {"2026": false}, "medicaid": {"2026": null}, "medicaid_category": {"2026": null},
-      "is_optional_senior_or_disabled_for_medicaid": {"2026": null}}, "2": {"age":
-      {"2026": 11}, "is_pregnant": {"2026": false}, "ssi_countable_resources": {"2026":
-      0}, "is_disabled": {"2026": null}, "employment_income": {"2026": 0}, "self_employment_income":
-      {"2026": 0}, "rental_income": {"2026": 0}, "taxable_pension_income": {"2026":
-      0}, "veterans_benefits": {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation":
-      {"2026": 0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions":
-      {"2026": 0}, "ssi": {"2026": null}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
-      {"2026": false}, "meets_ssi_disability_criteria": {"2026": null}, "is_blind":
+      {"2026": false}, "medicaid_work_requirement_eligible": {"2026": true}, "meets_ssi_disability_criteria":
+      {"2026": null}, "is_blind": {"2026": false}, "medicaid": {"2026": null}, "medicaid_category":
+      {"2026": null}, "is_optional_senior_or_disabled_for_medicaid": {"2026": null}},
+      "2": {"age": {"2026": 11}, "is_pregnant": {"2026": false}, "ssi_countable_resources":
+      {"2026": 0}, "is_disabled": {"2026": null}, "employment_income": {"2026": 0},
+      "self_employment_income": {"2026": 0}, "rental_income": {"2026": 0}, "taxable_pension_income":
+      {"2026": 0}, "veterans_benefits": {"2026": 0}, "social_security": {"2026": 0},
+      "unemployment_compensation": {"2026": 0}, "long_term_capital_gains": {"2026":
+      0}, "taxable_ira_distributions": {"2026": 0}, "ssi": {"2026": null}, "receives_ssi":
+      {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false}, "medicaid_work_requirement_eligible":
+      {"2026": true}, "meets_ssi_disability_criteria": {"2026": null}, "is_blind":
       {"2026": false}, "medicaid": {"2026": null}, "medicaid_category": {"2026": null},
       "is_optional_senior_or_disabled_for_medicaid": {"2026": null}}}, "tax_units":
       {"main_tax_unit": {"members": ["1", "2"]}}, "families": {"family": {"members":
@@ -33,7 +34,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '2039'
+      - '2147'
       Content-Type:
       - application/json
       User-Agent:
@@ -49,16 +50,17 @@ interactions:
         0}, "veterans_benefits": {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation":
         {"2026": 0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions":
         {"2026": 0}, "ssi": {"2026": 0.0}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
-        {"2026": false}, "meets_ssi_disability_criteria": {"2026": false}, "is_blind":
-        {"2026": false}, "medicaid": {"2026": 7669.411}, "medicaid_category": {"2026":
-        "ADULT"}, "is_optional_senior_or_disabled_for_medicaid": {"2026": false}},
-        "2": {"age": {"2026": 11}, "is_pregnant": {"2026": false}, "ssi_countable_resources":
-        {"2026": 0}, "is_disabled": {"2026": false}, "employment_income": {"2026":
-        0}, "self_employment_income": {"2026": 0}, "rental_income": {"2026": 0}, "taxable_pension_income":
-        {"2026": 0}, "veterans_benefits": {"2026": 0}, "social_security": {"2026":
-        0}, "unemployment_compensation": {"2026": 0}, "long_term_capital_gains": {"2026":
-        0}, "taxable_ira_distributions": {"2026": 0}, "ssi": {"2026": 0.0}, "receives_ssi":
-        {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false}, "meets_ssi_disability_criteria":
+        {"2026": false}, "medicaid_work_requirement_eligible": {"2026": true}, "meets_ssi_disability_criteria":
+        {"2026": false}, "is_blind": {"2026": false}, "medicaid": {"2026": 7669.411},
+        "medicaid_category": {"2026": "ADULT"}, "is_optional_senior_or_disabled_for_medicaid":
+        {"2026": false}}, "2": {"age": {"2026": 11}, "is_pregnant": {"2026": false},
+        "ssi_countable_resources": {"2026": 0}, "is_disabled": {"2026": false}, "employment_income":
+        {"2026": 0}, "self_employment_income": {"2026": 0}, "rental_income": {"2026":
+        0}, "taxable_pension_income": {"2026": 0}, "veterans_benefits": {"2026": 0},
+        "social_security": {"2026": 0}, "unemployment_compensation": {"2026": 0},
+        "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions": {"2026":
+        0}, "ssi": {"2026": 0.0}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
+        {"2026": false}, "medicaid_work_requirement_eligible": {"2026": true}, "meets_ssi_disability_criteria":
         {"2026": false}, "is_blind": {"2026": false}, "medicaid": {"2026": 5759.685},
         "medicaid_category": {"2026": "OLDER_CHILD"}, "is_optional_senior_or_disabled_for_medicaid":
         {"2026": false}}}, "tax_units": {"main_tax_unit": {"members": ["1", "2"]}},
@@ -72,21 +74,21 @@ interactions:
       Alt-Svc:
       - h3=":443"; ma=2592000
       Content-Length:
-      - '2162'
+      - '2270'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Thu, 17 Dec 2026 19:58:26 GMT
+      - Thu, 17 Dec 2026 23:48:10 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-b8060110d8f9134e7da3115ae043f312-20dc031664126088-01
+      - 00-42e8ede352f27aa8c5fb8f21a2524c95-1a838ac1d1b15327-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - b8060110d8f9134e7da3115ae043f312;o=1
+      - 42e8ede352f27aa8c5fb8f21a2524c95
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -94,15 +96,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 7ff336ea-305a-4480-adad-2c1bc47c1239
+      - 056ff39b-e02c-4417-8236-83d1c036e0c6
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '54'
+      - '55'
       x-ratelimit-reset:
-      - '1797537516'
+      - '1797551326'
     status:
       code: 200
       message: OK

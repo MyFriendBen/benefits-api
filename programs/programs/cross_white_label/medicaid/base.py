@@ -16,6 +16,8 @@ class Medicaid(PolicyEngineMembersCalculator, abstract=True):
         # medicaid_category has an SSI-recipient pathway, which must not fire off
         # simulated SSI.
         *dependency.receipt_contract,
+        # The spec leaves the work requirement unevaluated; see the dependency.
+        dependency.member.MedicaidWorkRequirementEligibleDependency,
     ]
     pe_outputs = [
         dependency.member.AgeDependency,

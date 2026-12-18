@@ -1256,6 +1256,31 @@ class IsMedicaidEligibleDependency(Member):
         return None
 
 
+class MedicaidWorkRequirementEligibleDependency(Member):
+    """Treat every member as meeting the Medicaid work requirement (community engagement).
+
+    PolicyEngine applies the federal requirement to expansion adults from the 2027 benefit
+    year, read from ``Program.year``, not today's date. It needs monthly work, service, work
+    program and school hours and a list of exemptions, none of which the screener collects,
+    so on defaults it would deny an expansion adult earning under minimum wage times 80 hours
+    a month who has no exemption it can see. The federal Medicaid base spec leaves
+    ``community_engagement`` unevaluated with the effect "widens", so the requirement must not
+    narrow a result. PolicyEngine's own documentation says to supply this variable when a
+    review result is available.
+
+    Sent at every period, not only from 2027: before the requirement applies PolicyEngine
+    doesn't read it, so the answer is unchanged. Every program whose PolicyEngine formula reads
+    Medicaid eligibility sends it too (ACA's premium tax credit bars a member who fails the
+    requirement; Lifeline is categorically eligible off Medicaid enrollment), so the
+    requirement is off no matter which program's request carries the household.
+    """
+
+    field = "medicaid_work_requirement_eligible"
+
+    def value(self) -> bool:
+        return True
+
+
 class FosterCareDependency(Member):
     """Foster care history, from either the self-reported tile or the relationship.
 
