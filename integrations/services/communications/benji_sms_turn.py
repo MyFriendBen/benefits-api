@@ -50,7 +50,9 @@ nor one that got the apology. It runs after the model call, so a text that revok
 consent in words sends nothing more. A run of that reply that holds its inbound for more
 than EARLIER_REPLY_WAIT_SECONDS is sending it now, and the turn answers without it; past
 EARLIER_REPLY_SEND_SECONDS of sends, the turn queues that reply's part job for the rest
-and answers. Only the latest earlier reply is looked at: an older one still owed is the
+(a first text still owed waits for its own retries or the next text) and answers. A
+failure a retry can fix fails the turn, as its own sends do; any other is logged and the
+turn answers. Only the latest earlier reply is looked at: an older one still owed is the
 unsent retry's, inside its window.
 
 Twilio does not promise that separate texts arrive in the order sent; each part is sent
@@ -140,7 +142,6 @@ import requests
 from celery.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
 from django.db import IntegrityError, OperationalError, connection, transaction
-from django.db.models import Q
 from django.utils import timezone
 
 from screener.assistant import AI_SERVICE_WORKER_TIMEOUT, ai_service_request
@@ -493,18 +494,18 @@ def _run_held(binding: BenjiSmsBinding, conversation_id: str, message_sid: str) 
 def _send_earlier_reply_owed(binding: BenjiSmsBinding, message_sid: str, inbound: InboundMessage) -> None:
     """Send what the conversation's latest earlier reply still owes, before this inbound's
     reply (EARLIER REPLY OWED, MFB-3026). Its sends fail as the reply's own do (the job
-    retries, and the retry looks again first); a send a gate refused or a check stopped
-    ends it, and the reply's own checks then decide."""
+    retries, and the retry looks again first); one a retry cannot fix is logged and the
+    turn answers all the same, so one broken earlier text never fails every later one. A
+    send a gate refused or a check stopped ends it, and the reply's own checks decide."""
     replies = BenjiSmsDelivery.objects.filter(binding=binding, kind=BenjiSmsDeliveryKind.REPLY)
-    own = replies.filter(inbound_sid=message_sid).only("pk", "created_at").first()
+    own = replies.filter(inbound_sid=message_sid).only("pk").first()
     earlier_ones = replies.exclude(inbound_sid=message_sid)
     if own is not None:
         # A rerun of a reply already claimed: only a reply claimed before it is earlier.
-        # A newer text's reply, claimed since, must not go first.
-        earlier_ones = earlier_ones.filter(
-            Q(created_at__lt=own.created_at) | Q(created_at=own.created_at, pk__lt=own.pk)
-        )
-    earlier = earlier_ones.select_related("message").order_by("-created_at", "-pk").first()
+        # A newer text's reply, claimed since, must not go first. By row id, the order
+        # the rows were inserted in, not by dyno clocks.
+        earlier_ones = earlier_ones.filter(pk__lt=own.pk)
+    earlier = earlier_ones.select_related("message").order_by("-pk").first()
     if earlier is None or _owed_text(earlier) is None:
         return
     with _one_run_per_inbound(earlier.inbound_sid, wait_seconds=EARLIER_REPLY_WAIT_SECONDS) as held:
@@ -515,7 +516,18 @@ def _send_earlier_reply_owed(binding: BenjiSmsBinding, message_sid: str, inbound
             )
             return
         with _one_answer_at_a_time(binding):
-            sent, more = _send_owed_texts(earlier.pk, binding, inbound)
+            try:
+                sent, more = _send_owed_texts(earlier.pk, binding, inbound)
+            except TransientTurnError:
+                raise
+            except Exception as exc:
+                # Class only: the text can quote ids. The earlier text stays owed.
+                logger.error(
+                    "Benji SMS turn: an earlier reply's owed text failed (%s); answering (conversation %s).",
+                    type(exc).__name__,
+                    binding.conversation_id,
+                )
+                return
     if sent:
         logger.info(
             "Benji SMS turn: sent %d owed text(s) of an earlier reply first (conversation %s).",

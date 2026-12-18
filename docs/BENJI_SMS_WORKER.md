@@ -100,7 +100,7 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    its inbound SID with an outbound SID. If a later part of a long reply is still owed
    (below), it queues the part job (`outcome=resumed`), and stops. One that finds a
    `sent_at` with no SID (an unknown outcome, below) reads the text at Twilio and resends
-   the stored reply, without asking ai-service again (steps 6 and 7).
+   the stored reply, without asking ai-service again (steps 5 to 7).
 3. **Read the text and its `From` at Twilio** (`read_inbound`). The job carries only the
    SID, so neither passes through the queue or our database. A 429, a 5xx or a network
    failure is retried; any other answer, missing credentials and `DEBUG` (no real
@@ -127,7 +127,13 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    run (a part job sends a text in about a second); a run that holds it longer is
    sending it, and the turn answers without it. Sends start only in the first 5 s
    (`EARLIER_REPLY_SEND_SECONDS`); past that the turn queues the earlier reply's part job
-   for the rest. Its failures are the turn's, as for the reply's own sends. A part job of
+   for the rest (a first text still owed waits for its own retries or the next text).
+   A failure a retry can fix is the turn's, as for the reply's own sends: the turn's dead
+   letter (`SendOutcomeUnknown`, `TransientTurnError`) can then be for the earlier
+   reply's text, the new inbound has no reply row and gets the apology, and the owed text
+   is on the earlier reply's rows (same conversation, the earlier inbound SID). Any other
+   failure is logged (`an earlier reply's owed text failed`, ERROR) and the turn answers,
+   so one broken earlier text never fails every later one. A part job of
    the earlier reply still queued then finds its part out and sends nothing. Logs
    `Benji SMS turn: sent <n> owed text(s) of an earlier reply first` at INFO. Only the
    latest earlier reply is looked at; an older one still owed is the unsent retry's.
@@ -183,8 +189,9 @@ sent the text before it retries, if it has an attempt left: a turn's retry queue
 part again, and a part job's retry sends it itself. On staging, which has no Heroku
 Scheduler, nothing runs the unsent retry, so a part job that fails for good leaves its
 reply unfinished: look for `screener.benji_sms_reply_part` dead letters, and
-`screener.benji_sms_turn` ones with `TransientTurnError` or `SendOutcomeUnknown`. Read
-the reply row: an outbound SID means a later part could not be queued (a part job that
+`screener.benji_sms_turn` ones with `TransientTurnError` or `SendOutcomeUnknown`. If the
+inbound has no reply row, the failure was an earlier reply's owed text (step 5): read
+the conversation's latest earlier reply row instead. Otherwise read the reply row: an outbound SID means a later part could not be queued (a part job that
 failed its sends dead-letters as `screener.benji_sms_reply_part`, not here); `sent_at`
 with no SID means text 1's outcome is unknown, with no apology, and it is still owed
 unless `stopped_at` is set (a STOP ended it); neither means text 1 never went (refused,

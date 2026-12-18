@@ -1741,6 +1741,25 @@ class EarlierReplyOwedTest(TurnTestBase):
 
         self.assertEqual(self.bodies_sent(), [REPLY] + self.parts[:2] + [REPLY])
 
+    def test_an_earlier_text_that_fails_for_good_does_not_fail_the_next_reply(self) -> None:
+        self.leave_part_three_owed()
+        real_claim = turn._claim_part
+
+        def fail_part_three(delivery: Any, binding: Any, number: int) -> Any:
+            if number == 3:
+                raise RuntimeError("broken row")
+            return real_claim(delivery, binding, number)
+
+        with (
+            patch.object(turn, "_claim_part", side_effect=fail_part_three),
+            self.assertLogs(turn.logger, level="ERROR") as logs,
+        ):
+            self.assertEqual(self.texted(SID_2, "and wic?").get(), "sent")
+
+        self.assertEqual(self.bodies_sent(), self.parts[:2] + [NEXT_REPLY])
+        self.assertIn("an earlier reply's owed text failed (RuntimeError)", "\n".join(logs.output))
+        self.assertFalse(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.FIXED).exists())
+
     def test_a_reply_never_sent_goes_out_before_the_next_reply(self) -> None:
         # A gate refused it, or its job was lost before it sent anything.
         self.ai.reply = REPLY
