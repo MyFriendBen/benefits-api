@@ -27,7 +27,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import requests
-from celery.exceptions import Retry
+from celery.exceptions import Retry, SoftTimeLimitExceeded
 from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -1672,11 +1672,16 @@ class EarlierReplyOwedTest(TurnTestBase):
         # Long past the unsent retry's window.
         BenjiSmsDelivery.objects.filter(inbound_sid=SID).update(created_at=timezone.now() - timedelta(days=2))
 
-        with self.assertLogs(turn.logger, level="INFO") as logs:
+        with (
+            patch.object(turn, "_redact_later", wraps=turn._redact_later) as redact_later,
+            self.assertLogs(turn.logger, level="INFO") as logs,
+        ):
             self.assertEqual(self.texted(SID_2, "and wic?").get(), "sent")
 
         self.assertEqual(self.bodies_sent(), self.parts + [NEXT_REPLY])
         self.assertIn("sent 1 owed text(s) of an earlier reply first", "\n".join(logs.output))
+        # The earlier inbound's own run may have stopped at its held lock, unredacted.
+        redact_later.assert_any_call(SID, str(self.conversation.pk))
         (part_three,) = BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER, part=3)
         self.assertEqual(part_three.inbound_sid, SID)
         self.assertTrue(part_three.outbound_sid)
@@ -1759,6 +1764,27 @@ class EarlierReplyOwedTest(TurnTestBase):
         self.assertEqual(self.bodies_sent(), self.parts[:2] + [NEXT_REPLY])
         self.assertIn("an earlier reply's owed text failed (RuntimeError)", "\n".join(logs.output))
         self.assertFalse(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.FIXED).exists())
+
+    def test_the_soft_time_limit_in_an_earlier_text_fails_the_turn(self) -> None:
+        # Swallowed, the turn would run on to the hard kill, with no dead letter.
+        self.leave_part_three_owed()
+        real_claim = turn._claim_part
+
+        def run_out_of_time(delivery: Any, binding: Any, number: int) -> Any:
+            if number == 3:
+                raise SoftTimeLimitExceeded()
+            return real_claim(delivery, binding, number)
+
+        with (
+            patch.object(turn, "_claim_part", side_effect=run_out_of_time),
+            self.assertLogs(TASKS_LOGGER, level="ERROR"),
+        ):
+            self.texted(SID_2, "and wic?")
+
+        self.assertNotIn(NEXT_REPLY, self.bodies_sent())
+        self.assertTrue(
+            BenjiSmsDeadLetter.objects.filter(task_name="screener.benji_sms_turn", inbound_sid=SID_2).exists()
+        )
 
     def test_a_reply_never_sent_goes_out_before_the_next_reply(self) -> None:
         # A gate refused it, or its job was lost before it sent anything.
