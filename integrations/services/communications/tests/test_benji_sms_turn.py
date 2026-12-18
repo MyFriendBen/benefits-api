@@ -265,7 +265,7 @@ class InboundToSentReplyTest(TurnTestBase):
         self.assertEqual(result.get(), "sent")
         self.twilio.messages.assert_any_call(SID)
         self.create.assert_called_once_with(
-            from_=OUR_NUMBER, to=PHONE, body=REPLY, status_callback=ORIGIN + STATUS_PATH
+            from_=OUR_NUMBER, to=PHONE, body=REPLY, status_callback=ORIGIN + STATUS_PATH, smart_encoded=True
         )
         (row,) = self.reply_rows()
         reply = AssistantMessage.objects.get(conversation=self.conversation, role="assistant")

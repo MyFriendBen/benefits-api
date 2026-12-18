@@ -310,7 +310,10 @@ def _send(
         )
         return None
 
-    kwargs = {"from_": settings.TWILIO_PHONE_NUMBER, "to": to, "body": body}
+    # smart_encoded: Twilio swaps em dashes, curly quotes and other Unicode punctuation for
+    # plain characters, so a text stays in GSM-7 and is not billed as about twice the
+    # segments (MFB-3028). Accented letters are not swapped and still cost UCS-2.
+    kwargs = {"from_": settings.TWILIO_PHONE_NUMBER, "to": to, "body": body, "smart_encoded": True}
     if status_callback:
         kwargs["status_callback"] = status_callback
 
