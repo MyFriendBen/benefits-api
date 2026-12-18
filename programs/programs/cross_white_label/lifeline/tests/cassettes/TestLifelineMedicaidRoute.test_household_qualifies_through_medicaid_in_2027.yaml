@@ -1,0 +1,99 @@
+interactions:
+- request:
+    body: '{"household": {"people": {"1": {"employment_income": {"2027": 60000}, "self_employment_income":
+      {"2027": 0}, "rental_income": {"2027": 0}, "taxable_pension_income": {"2027":
+      0}, "veterans_benefits": {"2027": 0}, "social_security": {"2027": 0}, "unemployment_compensation":
+      {"2027": 0}, "long_term_capital_gains": {"2027": 0}, "taxable_ira_distributions":
+      {"2027": 0}, "ssi": {"2027": null}, "receives_ssi": {"2027": false}, "takes_up_ssi_if_eligible":
+      {"2027": false}, "medicaid_work_requirement_eligible": {"2027": true}}, "2":
+      {"employment_income": {"2027": 0}, "self_employment_income": {"2027": 0}, "rental_income":
+      {"2027": 0}, "taxable_pension_income": {"2027": 0}, "veterans_benefits": {"2027":
+      0}, "social_security": {"2027": 0}, "unemployment_compensation": {"2027": 0},
+      "long_term_capital_gains": {"2027": 0}, "taxable_ira_distributions": {"2027":
+      0}, "ssi": {"2027": null}, "receives_ssi": {"2027": false}, "takes_up_ssi_if_eligible":
+      {"2027": false}, "medicaid_work_requirement_eligible": {"2027": true}}}, "tax_units":
+      {"main_tax_unit": {"members": ["1"]}, "secondary_tax_unit": {"members": ["2"]}},
+      "families": {"family": {"members": ["1", "2"]}}, "households": {"household":
+      {"members": ["1", "2"], "state_code": {"2027": "MO"}}}, "spm_units": {"spm_unit":
+      {"members": ["1", "2"], "broadband_cost": {"2027": 500}, "phone_cost": {"2027":
+      0.0}, "tanf": {"2027": null}, "receives_tanf": {"2027": false}, "takes_up_tanf_if_eligible":
+      {"2027": false}, "receives_snap": {"2027": false}, "takes_up_snap_if_eligible":
+      {"2027": false}, "lifeline": {"2027": null}}}, "marital_units": {}}, "version":
+      "2.230.2"}'
+    headers:
+      Accept:
+      - '*/*'
+      Accept-Encoding:
+      - gzip, deflate
+      Connection:
+      - keep-alive
+      Content-Length:
+      - '1615'
+      Content-Type:
+      - application/json
+      User-Agent:
+      - python-requests/2.33.0
+    method: POST
+    uri: https://household.api.policyengine.org/us/calculate
+  response:
+    body:
+      string: '{"status": "ok", "message": null, "result": {"people": {"1": {"employment_income":
+        {"2027": 60000}, "self_employment_income": {"2027": 0}, "rental_income": {"2027":
+        0}, "taxable_pension_income": {"2027": 0}, "veterans_benefits": {"2027": 0},
+        "social_security": {"2027": 0}, "unemployment_compensation": {"2027": 0},
+        "long_term_capital_gains": {"2027": 0}, "taxable_ira_distributions": {"2027":
+        0}, "ssi": {"2027": 0.0}, "receives_ssi": {"2027": false}, "takes_up_ssi_if_eligible":
+        {"2027": false}, "medicaid_work_requirement_eligible": {"2027": true}}, "2":
+        {"employment_income": {"2027": 0}, "self_employment_income": {"2027": 0},
+        "rental_income": {"2027": 0}, "taxable_pension_income": {"2027": 0}, "veterans_benefits":
+        {"2027": 0}, "social_security": {"2027": 0}, "unemployment_compensation":
+        {"2027": 0}, "long_term_capital_gains": {"2027": 0}, "taxable_ira_distributions":
+        {"2027": 0}, "ssi": {"2027": 0.0}, "receives_ssi": {"2027": false}, "takes_up_ssi_if_eligible":
+        {"2027": false}, "medicaid_work_requirement_eligible": {"2027": true}}}, "tax_units":
+        {"main_tax_unit": {"members": ["1"]}, "secondary_tax_unit": {"members": ["2"]}},
+        "families": {"family": {"members": ["1", "2"]}}, "households": {"household":
+        {"members": ["1", "2"], "state_code": {"2027": "MO"}}}, "spm_units": {"spm_unit":
+        {"members": ["1", "2"], "broadband_cost": {"2027": 500}, "phone_cost": {"2027":
+        0.0}, "tanf": {"2027": 0.0}, "receives_tanf": {"2027": false}, "takes_up_tanf_if_eligible":
+        {"2027": false}, "receives_snap": {"2027": false}, "takes_up_snap_if_eligible":
+        {"2027": false}, "lifeline": {"2027": 111.0}}}, "marital_units": {}}, "policyengine_bundle":
+        {"model_version": "2.230.2", "data_version": null, "dataset": null}}'
+    headers:
+      Alt-Svc:
+      - h3=":443"; ma=2592000
+      Content-Length:
+      - '1713'
+      access-control-allow-origin:
+      - '*'
+      content-type:
+      - application/json
+      date:
+      - Thu, 17 Dec 2026 23:57:10 GMT
+      server:
+      - Google Frontend
+      traceparent:
+      - 00-5f65fa02993c8f96d1cb6bd8c244ef10-cfc4998b4e277462-00
+      via:
+      - 1.1 google
+      x-cloud-trace-context:
+      - 5f65fa02993c8f96d1cb6bd8c244ef10
+      x-policyengine-backend:
+      - modal
+      x-policyengine-primary-backend:
+      - modal
+      x-policyengine-primary-state:
+      - healthy
+      x-policyengine-request-id:
+      - 6da8f9da-973c-4e8a-8dc3-331a562b8251
+      x-policyengine-route-channel:
+      - frontier
+      x-ratelimit-limit:
+      - '60'
+      x-ratelimit-remaining:
+      - '47'
+      x-ratelimit-reset:
+      - '1797551835'
+    status:
+      code: 200
+      message: OK
+version: 1

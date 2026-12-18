@@ -1,3 +1,4 @@
+from decimal import ROUND_HALF_UP, Decimal
 from programs.framework.base import MemberEligibility, ProgramCalculator
 from typing import ClassVar
 
@@ -10,7 +11,11 @@ class MedicareSavings(ProgramCalculator):
         "married": 17_470,
     }
     min_age = 65
-    member_amount = 185 * 12
+    # 2027 standard Part B premium, per month: CMS fact sheet, 2027 Medicare Parts A & B Premiums and
+    # Deductibles. It ships before January 1, so a December screening sees it in place of 2026's $202.90.
+    part_b_premium: ClassVar[Decimal] = Decimal("209.40")
+    # The premium for a year, rounded half-up once to whole dollars.
+    member_amount: ClassVar[int] = int((part_b_premium * 12).quantize(Decimal(1), rounding=ROUND_HALF_UP))
     general_income_disregard = 20 * 12
     earned_income_disregard = 65 * 12
     max_income_percent = 1.35

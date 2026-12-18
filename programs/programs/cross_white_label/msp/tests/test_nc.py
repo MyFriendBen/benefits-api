@@ -3,6 +3,7 @@ from unittest.mock import Mock
 from django.test import SimpleTestCase as TestCase
 
 from programs.framework.base import Eligibility, MemberEligibility
+from programs.programs.cross_white_label.msp.base_mfb import MedicareSavings
 from programs.programs.cross_white_label.msp.nc import MedicareSavingsNC
 
 # Approximate 2026 federal FPL values (48 contiguous states, yearly)
@@ -91,7 +92,7 @@ class TestScenario1MedicaidIndividual(TestCase):
     """
     Scenario 1: single person, age 68, Medicare, SS Retirement $1,000/month, assets $5,000.
     Income <= 100% FPL but assets > Medicaid limit ($2,000) → PASS via Step 1.
-    Expected benefit: $203 * 12 = $2,436/year.
+    Expected benefit: $209.40 * 12 = $2,512.80, rounded to $2,513/year.
     """
 
     def setUp(self):
@@ -393,9 +394,9 @@ class TestScenario9SingleOverMSPCeiling(TestCase):
 
 
 class TestBenefitAmount(TestCase):
-    """Eligible member receives the annual Part B premium: $203/month * 12 = $2,436/year."""
+    """Eligible member receives the annual Part B premium: $209.40/month * 12 = $2,512.80, rounded to $2,513/year."""
 
-    def test_eligible_member_receives_annual_premium(self):
+    def test_eligible_member_receives_annual_premium(self) -> None:
         member = make_member(pk=1, age=68, yearly_unearned=12_000)
         calculator = make_calculator([member], assets=5_000)
 
@@ -407,4 +408,8 @@ class TestBenefitAmount(TestCase):
         calculator.value(household_e)
 
         self.assertTrue(member_e.eligible)
-        self.assertEqual(member_e.value, 203 * 12)
+        self.assertEqual(member_e.value, 2_513)
+
+    def test_nc_and_co_share_the_base_premium(self) -> None:
+        self.assertEqual(MedicareSavings.member_amount, 2_513)
+        self.assertEqual(MedicareSavingsNC.member_amount, MedicareSavings.member_amount)

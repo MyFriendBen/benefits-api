@@ -7,15 +7,16 @@ interactions:
       {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation": {"2026":
       0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions": {"2026":
       0}, "ssi": {"2026": null}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
-      {"2026": false}, "is_tax_unit_dependent": {"2026": false}, "is_tax_unit_head":
-      {"2026": true}, "is_tax_unit_spouse": {"2026": false}, "has_esi": {"2026": false}}},
-      "tax_units": {"main_tax_unit": {"members": ["1"], "aca_ptc": {"2026": null}}},
-      "families": {"family": {"members": ["1"]}}, "households": {"household": {"members":
-      ["1"], "zip_code": {"2026": "66101"}, "state_code": {"2026": "KS"}, "county_str":
-      {"2026": "WYANDOTTE_COUNTY_KS"}}}, "spm_units": {"spm_unit": {"members": ["1"],
-      "tanf": {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
-      {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
-      {"2026": false}}}, "marital_units": {}}, "version": "2.230.2"}'
+      {"2026": false}, "medicaid_work_requirement_eligible": {"2026": true}, "is_tax_unit_dependent":
+      {"2026": false}, "is_tax_unit_head": {"2026": true}, "is_tax_unit_spouse": {"2026":
+      false}, "has_esi": {"2026": false}}}, "tax_units": {"main_tax_unit": {"members":
+      ["1"], "aca_ptc": {"2026": null}}}, "families": {"family": {"members": ["1"]}},
+      "households": {"household": {"members": ["1"], "zip_code": {"2026": "66101"},
+      "state_code": {"2026": "KS"}, "county_str": {"2026": "WYANDOTTE_COUNTY_KS"}}},
+      "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026": null}, "receives_tanf":
+      {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap":
+      {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units":
+      {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -24,7 +25,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '1294'
+      - '1348'
       Content-Type:
       - application/json
       User-Agent:
@@ -40,36 +41,36 @@ interactions:
         {"2026": 0}, "veterans_benefits": {"2026": 0}, "social_security": {"2026":
         0}, "unemployment_compensation": {"2026": 0}, "long_term_capital_gains": {"2026":
         0}, "taxable_ira_distributions": {"2026": 0}, "ssi": {"2026": 0.0}, "receives_ssi":
-        {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false}, "is_tax_unit_dependent":
-        {"2026": false}, "is_tax_unit_head": {"2026": true}, "is_tax_unit_spouse":
-        {"2026": false}, "has_esi": {"2026": false}}}, "tax_units": {"main_tax_unit":
-        {"members": ["1"], "aca_ptc": {"2026": 6257.194}}}, "families": {"family":
-        {"members": ["1"]}}, "households": {"household": {"members": ["1"], "zip_code":
-        {"2026": "66101"}, "state_code": {"2026": "KS"}, "county_str": {"2026": "WYANDOTTE_COUNTY_KS"}}},
-        "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026": 0.0}, "receives_tanf":
-        {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap":
-        {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.230.2", "data_version": null,
-        "dataset": null}}'
+        {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false}, "medicaid_work_requirement_eligible":
+        {"2026": true}, "is_tax_unit_dependent": {"2026": false}, "is_tax_unit_head":
+        {"2026": true}, "is_tax_unit_spouse": {"2026": false}, "has_esi": {"2026":
+        false}}}, "tax_units": {"main_tax_unit": {"members": ["1"], "aca_ptc": {"2026":
+        6257.194}}}, "families": {"family": {"members": ["1"]}}, "households": {"household":
+        {"members": ["1"], "zip_code": {"2026": "66101"}, "state_code": {"2026": "KS"},
+        "county_str": {"2026": "WYANDOTTE_COUNTY_KS"}}}, "spm_units": {"spm_unit":
+        {"members": ["1"], "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false},
+        "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap": {"2026": false},
+        "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units": {}}, "policyengine_bundle":
+        {"model_version": "2.230.2", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      - h3=":443"; ma=2592000
       Content-Length:
-      - '1397'
+      - '1451'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Thu, 17 Dec 2026 19:51:24 GMT
+      - Thu, 17 Dec 2026 23:41:57 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-e09b7cfa0eb793aebb8e6f76139ea768-865111e8b3d4cca2-00
+      - 00-a76ba9cc12a7ddf65d18b3412c3c22bd-236c54776ae34135-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - e09b7cfa0eb793aebb8e6f76139ea768
+      - a76ba9cc12a7ddf65d18b3412c3c22bd;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -77,7 +78,7 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - cd6bb41a-cd36-4fd4-9ee9-41c584e3e8cc
+      - 45baf547-4438-4606-a9cb-e2c418a7c273
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
@@ -85,7 +86,7 @@ interactions:
       x-ratelimit-remaining:
       - '59'
       x-ratelimit-reset:
-      - '1797537141'
+      - '1797550974'
     status:
       code: 200
       message: OK

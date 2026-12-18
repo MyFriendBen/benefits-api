@@ -7,15 +7,15 @@ interactions:
       {"2026": 0}, "social_security": {"2026": 60000}, "unemployment_compensation":
       {"2026": 0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions":
       {"2026": 0}, "ssi": {"2026": null}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
-      {"2026": false}, "meets_ssi_disability_criteria": {"2026": true}, "is_blind":
-      {"2026": false}, "medicaid": {"2026": null}, "medicaid_category": {"2026": null},
-      "is_optional_senior_or_disabled_for_medicaid": {"2026": null}}}, "tax_units":
-      {"main_tax_unit": {"members": ["1"]}}, "families": {"family": {"members": ["1"]}},
-      "households": {"household": {"members": ["1"], "state_code": {"2026": "KS"}}},
-      "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026": null}, "receives_tanf":
-      {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap":
-      {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units":
-      {}}, "version": "2.230.2"}'
+      {"2026": false}, "medicaid_work_requirement_eligible": {"2026": true}, "meets_ssi_disability_criteria":
+      {"2026": true}, "is_blind": {"2026": false}, "medicaid": {"2026": null}, "medicaid_category":
+      {"2026": null}, "is_optional_senior_or_disabled_for_medicaid": {"2026": null}}},
+      "tax_units": {"main_tax_unit": {"members": ["1"]}}, "families": {"family": {"members":
+      ["1"]}}, "households": {"household": {"members": ["1"], "state_code": {"2026":
+      "KS"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026": null},
+      "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false},
+      "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}},
+      "marital_units": {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -24,7 +24,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '1254'
+      - '1308'
       Content-Type:
       - application/json
       User-Agent:
@@ -40,35 +40,36 @@ interactions:
         0}, "veterans_benefits": {"2026": 0}, "social_security": {"2026": 60000},
         "unemployment_compensation": {"2026": 0}, "long_term_capital_gains": {"2026":
         0}, "taxable_ira_distributions": {"2026": 0}, "ssi": {"2026": 0.0}, "receives_ssi":
-        {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false}, "meets_ssi_disability_criteria":
-        {"2026": true}, "is_blind": {"2026": false}, "medicaid": {"2026": 0.0}, "medicaid_category":
-        {"2026": "NONE"}, "is_optional_senior_or_disabled_for_medicaid": {"2026":
-        false}}}, "tax_units": {"main_tax_unit": {"members": ["1"]}}, "families":
-        {"family": {"members": ["1"]}}, "households": {"household": {"members": ["1"],
-        "state_code": {"2026": "KS"}}}, "spm_units": {"spm_unit": {"members": ["1"],
-        "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
-        {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
-        {"2026": false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version":
-        "2.230.2", "data_version": null, "dataset": null}}'
+        {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false}, "medicaid_work_requirement_eligible":
+        {"2026": true}, "meets_ssi_disability_criteria": {"2026": true}, "is_blind":
+        {"2026": false}, "medicaid": {"2026": 0.0}, "medicaid_category": {"2026":
+        "NONE"}, "is_optional_senior_or_disabled_for_medicaid": {"2026": false}}},
+        "tax_units": {"main_tax_unit": {"members": ["1"]}}, "families": {"family":
+        {"members": ["1"]}}, "households": {"household": {"members": ["1"], "state_code":
+        {"2026": "KS"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2026":
+        0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
+        false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
+        false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version": "2.230.2",
+        "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
       Content-Length:
-      - '1354'
+      - '1408'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Thu, 17 Dec 2026 19:55:29 GMT
+      - Thu, 17 Dec 2026 23:45:29 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-cf41c450234b4e9c7881fc1936d085e4-bdc7296fd179e826-01
+      - 00-b530b28cce2fe881cb0b423c1764ee3d-470bb955bd3f2633-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - cf41c450234b4e9c7881fc1936d085e4;o=1
+      - b530b28cce2fe881cb0b423c1764ee3d
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -76,15 +77,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 2db201b9-2c05-4ee9-8d8e-019a1a3432a7
+      - a9bf74a1-0e72-4946-a701-5591ca0865c9
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '57'
+      - '55'
       x-ratelimit-reset:
-      - '1797537369'
+      - '1797551145'
     status:
       code: 200
       message: OK

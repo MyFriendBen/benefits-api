@@ -28,7 +28,7 @@ class MoPts(PolicyEngineTaxUnitCalulator):
         dependency.member.AgeAtEndOfClaimYearDependency,
         dependency.member.TaxUnitHeadDependency,
         dependency.member.TaxUnitSpouseDependency,
-        dependency.member.TaxUnitDependentDependency,
+        dependency.member.TaxUnitDependentAtEndOfClaimYearDependency,
         dependency.member.IsDisabledDependency,
         dependency.member.IsFullyDisabledServiceConnectedVeteranDependency,
         dependency.member.PropertyTaxExpenseDependency,

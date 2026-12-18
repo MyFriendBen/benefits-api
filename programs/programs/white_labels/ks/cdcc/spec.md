@@ -15,6 +15,7 @@
      - `birth_year + birth_month (HouseholdMember)`
      - `relationship (HouseholdMember)`
      - `disabled`, `long_term_disability`, `visually_impaired (HouseholdMember)` (any of these marks a member incapable of self-care)
+   - Age basis: age on December 31 of the tax year (the program's configured year), not on the screening date. A child who turns 13 during the tax year doesn't count for any of it. IRC § 21 counts care before the 13th birthday, but PolicyEngine reads one age per year, so that part-year case is a known gap. A member born after the tax year isn't in the household for it (sent as not a dependent).
    - Note: A full-time student is **not** a qualifying individual — only a child under 13 or a person incapable of self-care qualifies. (Student status matters separately, for the deemed-income exception in Criterion 9.)
    - Source: IRC § 21(b)(1); K.S.A. 79-32,111 (Kansas adopts federal definitions); Kansas K-40 Instructions - Child and Dependent Care Credit section
 
@@ -63,7 +64,7 @@
 
 ## Benefit Value
 
-Calculated by the Policy Engine `ks_cdcc` calculator. The credit is non-refundable and computed as follows:
+Calculated by the Policy Engine `ks_cdcc` calculator for the program's configured tax year. The figures below are PolicyEngine's, not independently verified. The credit is non-refundable and computed as follows:
 
 1. **Federal CDCC amount** is calculated first per IRC § 21. The credit percentage (20%–35%) is determined by the taxpayer's AGI: 35% for AGI ≤ $15,000, decreasing by 1 percentage point per $2,000 (or fraction) above $15,000, with a floor of 20%. This percentage is applied to qualifying care expenses, capped at $3,000 (one qualifying individual) or $6,000 (two or more).
 
@@ -94,7 +95,7 @@ Dollar values for the eligible scenarios are PolicyEngine-verified (KS CDCC = 50
 [ ] Scenario 4 (Child age 13 — just above qualifying age cutoff): User should be **ineligible**
 [ ] Scenario 5 (Married couple, non-working spouse — spouse lacks earned income): User should be **ineligible**
 [ ] Scenario 6 (Two working parents, three qualifying children): User should be **eligible**, value: $1,050/year
-[ ] Scenario 7 (Child turns 13 mid-year — still 12 at time of screening): User should be **eligible**, value: $570/year
+[ ] Scenario 7 (Child turns 13 during the tax year): User should be **ineligible**
 [ ] Scenario 8 (No qualifying dependent — only teenager age 16 in household): User should be **ineligible**
 [ ] Scenario 9 (Disabled adult dependent — alternative qualifying individual): User should be **eligible** per IRC § 21, value: $540/year
 [ ] Scenario 10 (Disabled spouse with no earned income — deemed-income path): User should be **eligible** per IRC § 21(d)(2), value: $490/year
@@ -199,18 +200,18 @@ Dollar values for the eligible scenarios are PolicyEngine-verified (KS CDCC = 50
 
 ---
 
-### Scenario 7: Child Turns 13 Mid-Year — Still 12 at Time of Screening
-**What we're checking**: Child is currently 12 but will turn 13 later this calendar year. Tests the age boundary logic at its most critical point for criterion 1.
-**Expected**: Eligible, value: $570/year
+### Scenario 7: Child Turns 13 During the Tax Year
+**What we're checking**: The only child turns 13 in December of the tax year. Tests that criterion 1's age is measured on December 31 of the tax year, not on the screening date.
+**Expected**: Not eligible
 
 **Steps**:
 - **Location**: Enter ZIP code `66502`, Select county `Riley County`
 - **Household**: Number of people: `2`
 - **Person 1**: Relationship: `Head of Household`, Birth month/year: `March 1988` (age 38), Has earned income: Yes, Employment income: `$3,200/month` (wages), Filing status: Single / Head of Household, Last tax filing year: `2025`
-- **Person 2**: Relationship: `Child`, Birth month/year: `December 2013` (age 12, turns 13 in December 2026), Lives with head of household: Yes
+- **Person 2**: Relationship: `Child`, Birth month/year: `December 2013` (13 on December 31, 2026, the tax year), Lives with head of household: Yes
 - **Expenses**: Child care expenses: Yes, Monthly child care cost: `$400`
 
-**Why this matters**: Under IRC § 21(b)(1), the qualifying-age test is whether the child is under 13. A child currently 12 qualifies even if they turn 13 later in the year. Tests that the screener uses current age, not end-of-year age.
+**Why this matters**: The credit is claimed for a tax year, so the age that counts is the one at its end. Screened in, say, November 2026, this child is still 12 and would have qualified on the screening-date age. At December 31, 2026 they are 13, so there is no qualifying individual. (IRC § 21(b)(1) would count care before the birthday; PolicyEngine's one age per year doesn't. See criterion 1.)
 
 ---
 

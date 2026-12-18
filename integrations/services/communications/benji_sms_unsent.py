@@ -6,19 +6,25 @@ state". The turn's own two attempts cover most failures; this covers what they l
 - a reply the gates refused (the flag or the kill switch off for a moment);
 - a job lost before it sent anything (a worker killed, a broker restart, a hard time
   limit, a dead letter that could not be written);
+- a text whose outcome stayed unknown (marked, no SID) after the job's own retries:
+  owed, and resent (MFB-3025, benji_sms_turn.py, AT LEAST ONCE);
 - a long reply whose later parts are still owed after a job failed between two parts.
+
+A newer text in the conversation does not wait for this: its turn sends the latest
+earlier reply's owed texts first, whatever their age (benji_sms_turn.py, EARLIER REPLY
+OWED, MFB-3026), unless that reply's own run held it then, or it is not the latest
+earlier reply. RETRY_WINDOW still bounds those, and replies with no newer text.
 
 `retry_unsent` queues the turn of each such inbound again, and the rerun picks up where
 the stored rows say: it replays the stored exchange from ai-service by
 `client_message_id` (no second completion) and sends what is owed, under the turn's
-at-most-once rules. With the first text out, the rerun queues the job for the next later
+at-least-once rules. With the first text out, the rerun queues the job for the next later
 part, which queues the rest one by one. Run by Heroku Scheduler (`manage.py retry_benji_sms_unsent`).
 
 What it leaves alone:
 - an inbound that got the apology: a turn that failed for good was answered by it, and
   "sorry" followed by the answer is worse than either (benji_sms_turn.py, FAILURE AND
   REDACTION);
-- any text that may have gone out (marked, no SID): never resent;
 - the rest of a reply a STOP ended between two parts, even after a START;
 - replies claimed less than RETRY_AFTER ago, whose job may still be running or retrying,
   and more than RETRY_WINDOW ago, which would arrive too late to read as an answer.
@@ -108,7 +114,9 @@ def owed_replies(**filters: object) -> list[BenjiSmsDelivery]:
         later.setdefault(inbound_sid, {})[part] = outbound_sid
     owed = []
     for reply in replies:
-        if reply.outbound_sid is None and reply.sent_at is None:
+        if not reply.outbound_sid and reply.stopped_at is None:
+            # Never sent, or its outcome unknown (marked, no SID): owed either way. Not a
+            # reply a STOP ended after a text that may have gone out.
             owed.append(reply)
         elif (
             reply.outbound_sid
@@ -122,8 +130,8 @@ def owed_replies(**filters: object) -> list[BenjiSmsDelivery]:
 
 def _later_parts_owed(reply: BenjiSmsDelivery, sids: dict[int, Optional[str]]) -> bool:
     """Whether a reply whose first text is out still has a later part to send, given its
-    later parts' SIDs by part number. A part that may have gone out (marked, no SID) ends
-    the reply there, as in the turn."""
+    later parts' SIDs by part number. A part whose outcome was unknown (marked, no SID)
+    is owed, as in the turn."""
     return _next_part(len(_parts(reply.message.text)), sids) is not None
 
 
