@@ -6,8 +6,8 @@ Exercised through test-only subclasses that set what a state sets. The base spec
 its own, so each rule in its sections 3, 4 and 7 gets a test here; NJ's spec scenarios run end
 to end in ``test_nj.py``.
 
-The spec states the Part B premium to the cent ($202.90/month); values are annual and rounded
-half-up to whole dollars, so one member is $2,435 a year.
+Values are annual and rounded half-up to whole dollars. The calculator carries the 2027 Part B
+premium ($209.40/month), which ships before January 1, so one member is $2,513 a year.
 """
 
 from decimal import Decimal
@@ -19,8 +19,8 @@ from programs.programs.testing_fixtures.custom_calculator import CustomCalculato
 from programs.util import Dependencies, DependencyError
 from screener.models import HouseholdMember, Screen
 
-PART_B = 2_435  # $202.90 × 12, rounded
-PART_A = 6_780  # $565 × 12
+PART_B = 2_513  # $209.40 × 12, rounded
+PART_A = 7_164  # $597 × 12
 
 
 class StandInMsp(MspFederalBase):
@@ -95,8 +95,8 @@ class TestRegistration(MspBaseTestCase):
     def test_constants(self) -> None:
         self.assertEqual(MspFederalBase.resource_limit, {False: 9_950, True: 14_910})
         self.assertEqual(MspFederalBase.qdwi_resource_limit, {False: 4_000, True: 6_000})
-        self.assertEqual(MspFederalBase.part_b_premium, Decimal("202.90"))
-        self.assertEqual(MspFederalBase.part_a_full_premium, Decimal(565))
+        self.assertEqual(MspFederalBase.part_b_premium, Decimal("209.40"))
+        self.assertEqual(MspFederalBase.part_a_full_premium, Decimal(597))
         self.assertEqual((MspFederalBase.sga_monthly, MspFederalBase.sga_monthly_blind), (1_690, 2_830))
 
 

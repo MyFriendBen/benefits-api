@@ -96,11 +96,12 @@ class MoLiheap(ProgramCalculator):
     #: a disability, never once per qualifying member.
     medical_deduction = 100
     medical_deduction_min_age = 65
-    #: CMS standard 2026 Part B premium. Missouri deducts the member's actual
+    #: CMS standard 2027 Part B premium. Missouri deducts the member's actual
     #: premium and only where they pay it rather than being in buy-in; neither is
     #: screenable, so this over-deducts for buy-in households, which admits
-    #: households rather than excluding them.
-    medicare_premium = 202.90
+    #: households rather than excluding them. It ships before January 1, so a
+    #: December screening deducts it in place of 2026's $202.90.
+    medicare_premium = 209.40
 
     #: Missouri denies an application from an applicant under 15 outright.
     min_applicant_age = 15
