@@ -4,6 +4,7 @@ from typing import Iterable
 
 import programs.framework.eligibility_messages as messages
 from programs.framework.base import Eligibility, MemberEligibility, ProgramCalculator
+from programs.framework.pe_dependencies.receipt import screen_reports_tanf
 from screener.models import HouseholdMember
 
 #: FNS's FY 2025 average monthly food cost per participant, which FNS states is the monthly
@@ -22,7 +23,8 @@ class FederalWic(ProgramCalculator):
 
     A member qualifies as pregnant, an infant (under 1) or a child (1 to 4), and is income
     eligible when the household is at or under 185% of the poverty guideline, counting one
-    more person per pregnant member, or adjunctively: the household reports SNAP or TANF,
+    more person per pregnant member, or adjunctively: the household reports SNAP, or TANF (the
+    benefits-step answer or `cashAssistance` income above $0, never `cashAssistanceOther`),
     the member is on Medicaid, or a pregnant member or infant in the household is.
 
     Deviations: postpartum and breastfeeding women are never counted, since the screener
@@ -40,7 +42,7 @@ class FederalWic(ProgramCalculator):
 
     # Not `pregnant`: the Get Ahead apps never send it, and a missing answer already reads as
     # not pregnant (`is True`), so requiring it would drop WIC from every one of their screens.
-    dependencies = ["age", "household_size", "income_amount", "income_frequency"]
+    dependencies = ["age", "household_size", "income_amount", "income_frequency", "income_type"]
 
     def member_eligible(self, e: MemberEligibility) -> None:
         member = e.member
@@ -90,8 +92,9 @@ class FederalWic(ProgramCalculator):
 
     @cached_property
     def household_adjunctive(self) -> bool:
-        """SNAP or TANF reaches every member of the household."""
-        return self.screen.has_base_benefit("snap") or self.screen.has_base_benefit("tanf")
+        """SNAP or TANF reaches every member of the household. TANF is the benefits-step answer
+        or reported TANF income; other cash assistance is not TANF (spec `adjunctive_income_eligibility`)."""
+        return self.screen.has_base_benefit("snap") or screen_reports_tanf(self.screen)
 
     @cached_property
     def family_medicaid(self) -> bool:
