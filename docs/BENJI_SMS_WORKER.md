@@ -100,7 +100,7 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    its inbound SID with an outbound SID. If a later part of a long reply is still owed
    (below), it queues the part job (`outcome=resumed`), and stops. One that finds a
    `sent_at` with no SID (an unknown outcome, below) reads the text at Twilio and resends
-   the stored reply, without asking ai-service again (steps 5 and 6).
+   the stored reply, without asking ai-service again (steps 6 and 7).
 3. **Read the text and its `From` at Twilio** (`read_inbound`). The job carries only the
    SID, so neither passes through the queue or our database. A 429, a 5xx or a network
    failure is retried; any other answer, missing credentials and `DEBUG` (no real
@@ -115,7 +115,23 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    generating after its router has answered or the connection dropped (up to about
    41 s), and a retry that arrives first would miss the stored exchange and pay for a
    second reply.
-5. **The disclosure**, before the first reply in a conversation: the `benji.sms.disclosure`
+5. **An earlier reply's owed texts** (MFB-3026). Before its own reply, the turn sends
+   what the conversation's latest earlier reply still owes, to this inbound's `From`,
+   whatever its age: its first text if that is not out (never sent, or its outcome
+   unknown), then each later part not out, in order, each with the marks and checks of
+   its own send. Otherwise those texts would wait for the unsent retry (12 to 60 min)
+   and could land after the newer answer. Not a reply a STOP ended (`stopped_at`), nor
+   one whose inbound got the apology, and nothing at all when the new text revokes
+   consent in words (this step comes after the model call). It takes that reply's
+   inbound lock, waiting up to 5 s (`EARLIER_REPLY_WAIT_SECONDS`) for the reply's own
+   run (a part job sends a text in about a second); a run that holds it longer is
+   sending it, and the turn answers without it. Sends start only in the first 5 s
+   (`EARLIER_REPLY_SEND_SECONDS`); past that the turn queues the earlier reply's part job
+   for the rest. Its failures are the turn's, as for the reply's own sends. A part job of
+   the earlier reply still queued then finds its part out and sends nothing. Logs
+   `Benji SMS turn: sent <n> owed text(s) of an earlier reply first` at INFO. Only the
+   latest earlier reply is looked at; an older one still owed is the unsent retry's.
+6. **The disclosure**, before the first reply in a conversation: the `benji.sms.disclosure`
    text, as its own message. Once per conversation, enforced by the database
    (`benji_sms_delivery_one_disclosure_per_binding`; a conversation has one binding for
    good). Its row is created already marked (below). One whose outcome is unknown is
@@ -124,7 +140,7 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    reply waits for the retry. Two first texts
    answered at once can race: one sends the disclosure, and the other's reply may reach
    the phone first.
-6. **Send** the reply to the inbound's `From` through `send_screen_sms`, with a status
+7. **Send** the reply to the inbound's `From` through `send_screen_sms`, with a status
    callback once MFB-2441's route exists. Each inbound has one reply row
    (`benji_sms_delivery_one_reply_per_inbound`); the text sent is that row's own message,
    so the record always names what the person received. **At least once** (MFB-3025):
@@ -191,7 +207,8 @@ per-conversation advisory lock; a job waits up to 12 s, then retries). The lock 
 between two parts of a reply, each in its own job. A part job that fails for good (a
 database error, or both attempts refused) is dead-lettered with no apology, since the
 reply is partly out, and leaves its part and the ones after it owed: the unsent retry
-(below) queues the turn again, which queues the part job.
+(below) queues the turn again, which queues the part job. If the person texts again
+first, the new text's turn sends the owed parts before its own reply (step 5).
 The stored `AssistantMessage` is always the whole reply; no part's text is stored on its
 row. `remainder_text` is unused and always empty, kept for one release because the code
 live before this one reads it; drop it in the next.
@@ -301,7 +318,9 @@ which alarms) and one hour
 (`RETRY_WINDOW`: later than that it no longer reads as an answer) ago. The rerun replays
 the stored exchange from ai-service by `client_message_id`, so no second completion is
 paid for (or, for a first text whose outcome is unknown, resends the stored message),
-and sends what is owed under the turn's at-least-once rules. Inside the window an
+and sends what is owed under the turn's at-least-once rules. A newer text in the
+conversation sends the latest earlier reply's owed texts first, whatever their age (the
+turn's step 5), so the window only bounds replies with no newer text. Inside the window an
 inbound is queued again on every run until it is out, ends or gets its apology. While the
 channel is off nothing is queued (a rerun would stop at the gate), and the summary line
 says `(outbound SMS is off)` when the kill switch is; a reply held that way is picked up

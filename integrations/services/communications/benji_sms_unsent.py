@@ -10,6 +10,10 @@ state". The turn's own two attempts cover most failures; this covers what they l
   owed, and resent (MFB-3025, benji_sms_turn.py, AT LEAST ONCE);
 - a long reply whose later parts are still owed after a job failed between two parts.
 
+A newer text in the conversation does not wait for this: its turn sends the latest
+earlier reply's owed texts first, whatever their age (benji_sms_turn.py, EARLIER REPLY
+OWED, MFB-3026). So RETRY_WINDOW bounds only replies with no newer text.
+
 `retry_unsent` queues the turn of each such inbound again, and the rerun picks up where
 the stored rows say: it replays the stored exchange from ai-service by
 `client_message_id` (no second completion) and sends what is owed, under the turn's
