@@ -1792,13 +1792,19 @@ class NcConfigurationData(ConfigurationData):
                 "id": "referrerHook.logoAlts.hfed",
                 "defaultMessage": "Hispanic Federation and MyFriendBen home page button",
             },
+            # The logo is the header's home link, so its description names where the link goes.
             "ccla": {
-                "id": "cclaHeader.logo.alt",
-                "defaultMessage": "Charlotte Center for Legal Advocacy and MyFriendBen logo",
+                "id": "referrerHook.logoAlts.ccla",
+                "defaultMessage": "Charlotte Center for Legal Advocacy and MyFriendBen home page button",
             },
-            "lanc": {"id": "lancHeader.logo.alt", "defaultMessage": "LANC and myfriendben logo"},
-            # The description today's NC 211 header gives its logo, already translated.
-            "211nc": {"id": "211Header.logo.alt", "defaultMessage": "211 and myfriendben logo"},
+            "lanc": {
+                "id": "referrerHook.logoAlts.lanc",
+                "defaultMessage": "Legal Aid of North Carolina and MyFriendBen home page button",
+            },
+            "211nc": {
+                "id": "referrerHook.logoAlts.211nc",
+                "defaultMessage": "NC 211 and MyFriendBen home page button",
+            },
         },
         "logoFooterSource": {"default": "MFB_NCFooterLogo"},
         "logoFooterAlt": {"default": {"id": "footer.logo.alt", "defaultMessage": "MFB Logo"}},
