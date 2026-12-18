@@ -10,6 +10,7 @@ the white label.
 """
 
 from programs.framework.base import Eligibility
+from programs.framework.pe_dependencies.receipt import TANF_INCOME_TYPE
 from programs.programs.testing_fixtures.custom_calculator import CustomCalculatorTestCase
 from programs.programs.white_labels.federal.wic.calculator import FederalWic
 from screener.models import HouseholdMember, Screen
@@ -75,6 +76,10 @@ class TestRegistration(FederalWicTestCase):
         rather than dropping the program."""
         self.assertNotIn("pregnant", FederalWic.dependencies)
 
+    def test_income_type_is_a_dependency(self):
+        """TANF reported as income is read by its type."""
+        self.assertIn("income_type", FederalWic.dependencies)
+
     def test_insurance_is_not_a_dependency(self):
         """Medicaid is one way in among several; a screen with no insurance answer loses that
         route, not the program."""
@@ -128,6 +133,18 @@ class TestScenarios(FederalWicTestCase):
         self.receive(screen, "tanf")
 
         self.assert_eligible(self.calculate(screen))
+
+    def test_scenario_17_over_the_limit_with_tanf_entered_only_as_income(self):
+        screen = self.household(("headOfHousehold", 30), ("child", 2), wages=70_000)
+        self.add_income(self.member(screen, 0), 300, income_type=TANF_INCOME_TYPE)
+
+        self.assert_eligible(self.calculate(screen))
+
+    def test_scenario_18_over_the_limit_with_other_cash_assistance_entered_as_income(self):
+        screen = self.household(("headOfHousehold", 30), ("child", 2), wages=70_000)
+        self.add_income(self.member(screen, 0), 300, income_type="cashAssistanceOther")
+
+        self.assert_ineligible(self.calculate(screen))
 
     def test_scenario_9_over_the_limit_and_the_child_is_on_medicaid(self):
         screen = self.household(("headOfHousehold", 30), ("child", 2), wages=60_000)
