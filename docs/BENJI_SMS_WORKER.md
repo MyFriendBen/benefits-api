@@ -187,6 +187,12 @@ never inside a number or address; only a single link too long for a text is sent
 past the cap (up to 600 characters). There is no cap on how many texts a reply takes
 (MFB-2747): a reply always reaches the person in full.
 
+Every Benji text is sent with Twilio's `SmartEncoded`, which swaps em dashes, curly quotes
+and other Unicode punctuation for plain characters, so a text the model wrote with them is
+billed as plain GSM-7 rather than about twice the segments (MFB-3028). Accented letters
+outside GSM-7 (á, í, ó, ú) and emoji stay as written, so a Spanish reply, or one with an
+emoji, can still cost more segments per text.
+
 The turn sends the first text only. Once the locks are let go, it queues
 `screener.benji_sms_reply_part`, which sends the next text still owed and queues itself
 again for the one after, until the reply is out. Each part job runs the turn's checks

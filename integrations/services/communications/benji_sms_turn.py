@@ -176,8 +176,9 @@ logger = logging.getLogger(__name__)
 
 SMS_CHANNEL = AssistantChannel.SMS.value
 # The most characters one text of a reply carries (MFB-1916 proposal v3, decision 6).
-# Three billed segments in plain ASCII, up to seven with accented letters or curly
-# punctuation; the cap is about readable texts, not the bill.
+# Three billed segments in plain ASCII, up to seven with accented letters (every send asks
+# Twilio to swap curly punctuation for plain, MFB-3028); the cap is about readable texts,
+# not the bill.
 REPLY_CAP = 450
 # ai-service's answer to a message for a conversation that is no longer active.
 CONVERSATION_CLOSED = "conversation_closed"
