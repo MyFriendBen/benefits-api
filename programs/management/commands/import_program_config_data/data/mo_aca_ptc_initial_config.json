@@ -15,9 +15,7 @@
     "legal_status_required": [
       "citizen",
       "gc_5plus",
-      "gc_5less",
-      "refugee",
-      "otherWithWorkPermission"
+      "gc_5less"
     ],
     "name": "ACA Premium Tax Credit",
     "description": "Premium Tax Credit (PTC) can help pay for a health plan through the federal Marketplace. It can lower your monthly insurance bill. The amount depends on your household and expected income for the year.\n\nYou can use all, some, or none of the credit each month. MyFriendBen shows the estimated maximum you may receive. Your actual savings may be lower based on the plan you choose. You must enroll in a plan and pay any amount left on the monthly bill.\n\nHealth insurance offered through your job or a family member's job may affect whether you qualify. The Marketplace application will ask about any current coverage or job-based plans available to your household.\n\nSelect \"Apply Now\" to create an account and apply for coverage through HealthCare.gov.",
