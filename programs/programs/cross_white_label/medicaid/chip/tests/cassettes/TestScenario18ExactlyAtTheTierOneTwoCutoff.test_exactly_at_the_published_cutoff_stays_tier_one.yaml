@@ -7,14 +7,15 @@ interactions:
       {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation": {"2026":
       0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions": {"2026":
       0}, "ssi": {"2026": null}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
-      {"2026": false}, "receives_medicaid": {"2026": false}, "chip_gross": {"2026":
-      null}}, "1802": {"age": {"2026": 10}, "is_pregnant": {"2026": false}, "ssi_countable_resources":
-      {"2026": 0}, "is_disabled": {"2026": null}, "employment_income": {"2026": 0},
-      "self_employment_income": {"2026": 0}, "rental_income": {"2026": 0}, "taxable_pension_income":
-      {"2026": 0}, "veterans_benefits": {"2026": 0}, "social_security": {"2026": 0},
-      "unemployment_compensation": {"2026": 0}, "long_term_capital_gains": {"2026":
-      0}, "taxable_ira_distributions": {"2026": 0}, "ssi": {"2026": null}, "receives_ssi":
-      {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false}, "receives_medicaid":
+      {"2026": false}, "medicaid_work_requirement_eligible": {"2026": true}, "receives_medicaid":
+      {"2026": false}, "chip_gross": {"2026": null}}, "1802": {"age": {"2026": 10},
+      "is_pregnant": {"2026": false}, "ssi_countable_resources": {"2026": 0}, "is_disabled":
+      {"2026": null}, "employment_income": {"2026": 0}, "self_employment_income":
+      {"2026": 0}, "rental_income": {"2026": 0}, "taxable_pension_income": {"2026":
+      0}, "veterans_benefits": {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation":
+      {"2026": 0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions":
+      {"2026": 0}, "ssi": {"2026": null}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
+      {"2026": false}, "medicaid_work_requirement_eligible": {"2026": true}, "receives_medicaid":
       {"2026": false}, "chip_gross": {"2026": null}}}, "tax_units": {"main_tax_unit":
       {"members": ["1801", "1802"], "mo_chip_premium": {"2026-07": null}}}, "families":
       {"family": {"members": ["1801", "1802"]}}, "households": {"household": {"members":
@@ -31,7 +32,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '1832'
+      - '1940'
       Content-Type:
       - application/json
       User-Agent:
@@ -47,15 +48,16 @@ interactions:
         {"2026": 0}, "veterans_benefits": {"2026": 0}, "social_security": {"2026":
         0}, "unemployment_compensation": {"2026": 0}, "long_term_capital_gains": {"2026":
         0}, "taxable_ira_distributions": {"2026": 0}, "ssi": {"2026": 0.0}, "receives_ssi":
-        {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false}, "receives_medicaid":
-        {"2026": false}, "chip_gross": {"2026": 0.0}}, "1802": {"age": {"2026": 10},
-        "is_pregnant": {"2026": false}, "ssi_countable_resources": {"2026": 0}, "is_disabled":
-        {"2026": false}, "employment_income": {"2026": 0}, "self_employment_income":
-        {"2026": 0}, "rental_income": {"2026": 0}, "taxable_pension_income": {"2026":
-        0}, "veterans_benefits": {"2026": 0}, "social_security": {"2026": 0}, "unemployment_compensation":
-        {"2026": 0}, "long_term_capital_gains": {"2026": 0}, "taxable_ira_distributions":
-        {"2026": 0}, "ssi": {"2026": 0.0}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
-        {"2026": false}, "receives_medicaid": {"2026": false}, "chip_gross": {"2026":
+        {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false}, "medicaid_work_requirement_eligible":
+        {"2026": true}, "receives_medicaid": {"2026": false}, "chip_gross": {"2026":
+        0.0}}, "1802": {"age": {"2026": 10}, "is_pregnant": {"2026": false}, "ssi_countable_resources":
+        {"2026": 0}, "is_disabled": {"2026": false}, "employment_income": {"2026":
+        0}, "self_employment_income": {"2026": 0}, "rental_income": {"2026": 0}, "taxable_pension_income":
+        {"2026": 0}, "veterans_benefits": {"2026": 0}, "social_security": {"2026":
+        0}, "unemployment_compensation": {"2026": 0}, "long_term_capital_gains": {"2026":
+        0}, "taxable_ira_distributions": {"2026": 0}, "ssi": {"2026": 0.0}, "receives_ssi":
+        {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false}, "medicaid_work_requirement_eligible":
+        {"2026": true}, "receives_medicaid": {"2026": false}, "chip_gross": {"2026":
         2911.851}}}, "tax_units": {"main_tax_unit": {"members": ["1801", "1802"],
         "mo_chip_premium": {"2026-07": 25.0}}}, "families": {"family": {"members":
         ["1801", "1802"]}}, "households": {"household": {"members": ["1801", "1802"],
@@ -68,21 +70,21 @@ interactions:
       Alt-Svc:
       - h3=":443"; ma=2592000
       Content-Length:
-      - '1934'
+      - '2042'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Thu, 17 Dec 2026 19:54:52 GMT
+      - Thu, 17 Dec 2026 23:44:51 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-803542ec90c9361647a6e4781cab84cb-6d081622877a1862-00
+      - 00-a5359f1b1fa8110c687400fb04191df9-0083886c15260d4b-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 803542ec90c9361647a6e4781cab84cb
+      - a5359f1b1fa8110c687400fb04191df9
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -90,15 +92,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - a91addc8-fe6e-47ed-b624-2ce5e4beb26b
+      - 1c3a3d79-f6d7-4a11-9201-48a81eb0bf7d
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '55'
+      - '58'
       x-ratelimit-reset:
-      - '1797537305'
+      - '1797551140'
     status:
       code: 200
       message: OK

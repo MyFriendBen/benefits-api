@@ -1,0 +1,90 @@
+interactions:
+- request:
+    body: '{"household": {"people": {"1": {"age": {"2027": 34}, "is_pregnant": {"2027":
+      false}, "ssi_countable_resources": {"2027": 0}, "employment_income": {"2027":
+      0}, "self_employment_income": {"2027": 0}, "rental_income": {"2027": 0}, "taxable_pension_income":
+      {"2027": 0}, "social_security": {"2027": 0}, "unemployment_compensation": {"2027":
+      0}, "long_term_capital_gains": {"2027": 0}, "taxable_ira_distributions": {"2027":
+      0}, "taxable_alimony_income": {"2027": 0}, "is_medicare_eligible": {"2027":
+      null}, "meets_ssi_disability_criteria": {"2027": false}, "ssi_engaged_in_sga":
+      {"2027": null}, "ssi": {"2027": null}, "receives_ssi": {"2027": false}, "takes_up_ssi_if_eligible":
+      {"2027": false}, "medicaid": {"2027": null}, "medicaid_category": {"2027": null}}},
+      "tax_units": {"main_tax_unit": {"members": ["1"]}}, "families": {"family": {"members":
+      ["1"]}}, "households": {"household": {"members": ["1"], "state_code": {"2027":
+      "NJ"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2027": null},
+      "receives_tanf": {"2027": false}, "takes_up_tanf_if_eligible": {"2027": false},
+      "receives_snap": {"2027": false}, "takes_up_snap_if_eligible": {"2027": false}}},
+      "marital_units": {}}, "version": "2.230.2"}'
+    headers:
+      Accept:
+      - '*/*'
+      Accept-Encoding:
+      - gzip, deflate
+      Connection:
+      - keep-alive
+      Content-Length:
+      - '1207'
+      Content-Type:
+      - application/json
+      User-Agent:
+      - python-requests/2.33.0
+    method: POST
+    uri: https://household.api.policyengine.org/us/calculate
+  response:
+    body:
+      string: '{"status": "ok", "message": null, "result": {"people": {"1": {"age":
+        {"2027": 34}, "is_pregnant": {"2027": false}, "ssi_countable_resources": {"2027":
+        0}, "employment_income": {"2027": 0}, "self_employment_income": {"2027": 0},
+        "rental_income": {"2027": 0}, "taxable_pension_income": {"2027": 0}, "social_security":
+        {"2027": 0}, "unemployment_compensation": {"2027": 0}, "long_term_capital_gains":
+        {"2027": 0}, "taxable_ira_distributions": {"2027": 0}, "taxable_alimony_income":
+        {"2027": 0}, "is_medicare_eligible": {"2027": false}, "meets_ssi_disability_criteria":
+        {"2027": false}, "ssi_engaged_in_sga": {"2027": false}, "ssi": {"2027": 0.0},
+        "receives_ssi": {"2027": false}, "takes_up_ssi_if_eligible": {"2027": false},
+        "medicaid": {"2027": 0.0}, "medicaid_category": {"2027": "ADULT"}}}, "tax_units":
+        {"main_tax_unit": {"members": ["1"]}}, "families": {"family": {"members":
+        ["1"]}}, "households": {"household": {"members": ["1"], "state_code": {"2027":
+        "NJ"}}}, "spm_units": {"spm_unit": {"members": ["1"], "tanf": {"2027": 0.0},
+        "receives_tanf": {"2027": false}, "takes_up_tanf_if_eligible": {"2027": false},
+        "receives_snap": {"2027": false}, "takes_up_snap_if_eligible": {"2027": false}}},
+        "marital_units": {}}, "policyengine_bundle": {"model_version": "2.230.2",
+        "data_version": null, "dataset": null}}'
+    headers:
+      Alt-Svc:
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+      Content-Length:
+      - '1309'
+      access-control-allow-origin:
+      - '*'
+      content-type:
+      - application/json
+      date:
+      - Thu, 17 Dec 2026 23:56:58 GMT
+      server:
+      - Google Frontend
+      traceparent:
+      - 00-1fc76e296fb3539402667d43dfdec263-5d7f2d360cbefbf0-00
+      via:
+      - 1.1 google
+      x-cloud-trace-context:
+      - 1fc76e296fb3539402667d43dfdec263
+      x-policyengine-backend:
+      - modal
+      x-policyengine-primary-backend:
+      - modal
+      x-policyengine-primary-state:
+      - healthy
+      x-policyengine-request-id:
+      - 7d9c69c8-99cc-4180-af7e-747f6c7c9c77
+      x-policyengine-route-channel:
+      - frontier
+      x-ratelimit-limit:
+      - '60'
+      x-ratelimit-remaining:
+      - '55'
+      x-ratelimit-reset:
+      - '1797551819'
+    status:
+      code: 200
+      message: OK
+version: 1

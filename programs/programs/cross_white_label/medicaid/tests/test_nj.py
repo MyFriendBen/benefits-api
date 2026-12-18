@@ -4,9 +4,9 @@ Scenario in the NJ spec (program-ops ``programs/cross_white_label/medicaid/nj/me
 
 ``NjMedicaid`` takes eligibility from PolicyEngine, so every answer comes from a recorded
 PolicyEngine response. Each test asserts the spec's outcome. Where PolicyEngine's eligibility is
-known to differ, the test is a strict ``xfail`` naming the discrepancy: it fails loudly once
-PolicyEngine's answer changes, so a cassette refresh shows which upstream fix has landed. Nothing
-here works around them.
+known to differ, from its own rules or from an input we send, the test is a strict ``xfail``
+naming the discrepancy: it fails loudly once the answer changes, so a cassette refresh shows which
+fix has landed. Nothing here works around them.
 
 - Eligibility: the members the spec finds eligible, and no others.
 - Value: each eligible member's annual value against the spec's §7 figure × 12, from the member's
@@ -33,9 +33,6 @@ from programs.programs.testing_fixtures.pe_integration import (
     make_screen,
 )
 from django.test import SimpleTestCase
-
-PE_VERSION = "2.94.7"
-PE_VERSION_REASON = "Values change at PolicyEngine 2.116.16. Held here until the change is reconciled with the spec; then remove PE_VERSION and this reason and re-record."
 
 YEAR = "2026"
 
@@ -123,30 +120,19 @@ _CHILD_COVERAGE = (
     "PolicyEngine does not apply the adult group's child-coverage condition (42 CFR 435.119(c)), so a "
     "parent or caretaker whose child has no coverage is admitted as an expansion adult"
 )
-_FILER_WITH_18_YEAR_OLD = (
-    "PolicyEngine counts a tax-filing parent living with an 18-year-old as a household of 3, so the parent "
-    "is admitted below the expansion limit"
+_ASSETS_SPLIT_DROPS_CENTS = (
+    "The household's assets are split evenly between its adults with the cents dropped "
+    "(SsiCountableResourcesDependency), so a couple $1 over the limit reaches PolicyEngine at the limit"
 )
-_OTHER_MEMBERS_PREGNANCY = (
-    "PolicyEngine counts another member's pregnancy as one person, not herself plus her expected child"
-)
-_ASSETS_AT_LIMIT = "PolicyEngine denies aged/disabled assets exactly at the limit, which the rule allows"
 
 KNOWN_ELIGIBILITY_DISCREPANCIES: dict[int, str] = {
     **{n: _CHILD_COVERAGE for n in (5, 8, 34, 35, 54, 58, 61, 62, 63, 64, 65, 67, 72)},
-    22: _FILER_WITH_18_YEAR_OLD,
-    26: _OTHER_MEMBERS_PREGNANCY,
-    47: _ASSETS_AT_LIMIT,
-    49: _ASSETS_AT_LIMIT,
+    50: _ASSETS_SPLIT_DROPS_CENTS,
 }
 
 # Scenarios whose value test fails because PolicyEngine turns away a member the spec values. A
 # discrepancy that only admits an extra member leaves the expected members' values right.
-KNOWN_VALUE_DISCREPANCIES: dict[int, str] = {
-    26: _OTHER_MEMBERS_PREGNANCY,
-    47: _ASSETS_AT_LIMIT,
-    49: _ASSETS_AT_LIMIT,
-}
+KNOWN_VALUE_DISCREPANCIES: dict[int, str] = {}
 
 
 class TestNjMedicaidClass(SimpleTestCase):
@@ -181,7 +167,7 @@ class TestNjMedicaidClass(SimpleTestCase):
 
 
 class TestNjMedicaidScenarios(PeIntegrationTestCase):
-    """The NJ spec's Test Scenarios, at this module's PolicyEngine pin (``PE_VERSION``)."""
+    """The NJ spec's Test Scenarios, at the suite's PolicyEngine pin (``PE_TEST_VERSION``)."""
 
     def member_values(self, number: int) -> dict[int, float]:
         """Each eligible member's annual value for one scenario's household."""
