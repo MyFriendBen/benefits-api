@@ -19,7 +19,7 @@ class IlDcfsTuitionWaiver(ProgramCalculator):
         less than half-time. The law requires full-time (89 Ill. Adm. Code 312.160(b)), but
         `student_full_time` asks "half-time or more", so "yes" can't tell half-time from
         full-time and still passes; only "no" rules full-time out. A blank answer passes too.
-        Job-training students aren't screened out.
+        The half-time answer applies to job-training students too.
 
     Data gaps (spec §5), surfaced in the description, plus a state-of-care warning shown to
     everyone: the care was with Illinois DCFS; how the member left care; the school is an Illinois
