@@ -67,7 +67,9 @@ running (`TooManyDeliveries`), so one that kills its worker every time cannot lo
 later. Any other error fails at once. Each attempt has a 115 s soft limit and a 125 s hard
 limit. That allows one ai-service call of at most 35 s (`AI_SERVICE_WORKER_TIMEOUT`), up
 to three Twilio calls of 10 s each (the read, the disclosure, and the reply's first
-text) and a 12 s wait for another text in the conversation. Each later text of a reply
+text) and a 12 s wait for another text in the conversation; a turn that first sends an
+earlier reply's owed texts (step 5) adds up to about 32 s more, about 109 s in all
+(`screener/tasks.py`). Each later text of a reply
 is a job of its own, with the same limits for one read and one send, so no reply is long
 enough to run a job out of time. The worst case for a turn
 that fails both attempts is therefore about four minutes. The proposal's 60 s was a working figure for a successful
@@ -94,7 +96,9 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    **One run per text at a time.** Twilio can post a text twice, and the webhook queues a
    turn for each post. Each run takes a Postgres advisory lock on its inbound SID; a run
    that finds it taken stops (`outcome=in_progress`) before calling ai-service, so two
-   runs never pay for two replies. The lock is per session, not per transaction, so
+   runs never pay for two replies. A newer text's turn sending this inbound's owed texts
+   (step 5) holds the lock too, and a run that finds it so also stops `in_progress`;
+   that turn sends what is owed. The lock is per session, not per transaction, so
    nothing stays open across the ai-service and Twilio calls.
 2. **Finish a reply already out.** A replayed or redelivered job finds the reply row for
    its inbound SID with an outbound SID. If a later part of a long reply is still owed
@@ -131,7 +135,8 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    A failure a retry can fix is the turn's, as for the reply's own sends: the turn's dead
    letter (`SendOutcomeUnknown`, `TransientTurnError`) can then be for the earlier
    reply's text, and the owed text is on the earlier reply's rows (same conversation, the
-   earlier inbound SID). On a first answer the new inbound has no reply row yet and gets
+   earlier inbound SID). With its own reply not yet marked (a first answer, or a rerun of
+   one claimed but unsent), the new inbound gets
    the apology. The soft time limit and a lost database connection fail the turn too. Any
    other failure is logged (`an earlier reply's owed text failed`, ERROR) and the turn
    answers, so one broken earlier text never fails every later one. Once it has held the

@@ -101,7 +101,8 @@ FAILURE AND REDACTION (MFB-2648; MFB-1916 proposal v3, decision 5).
 
 ONE RUN AT A TIME per inbound SID (`_one_run_per_inbound`): a second post of the same
 text queues a second job, and the one that finds the SID taken stops before calling
-ai-service.
+ai-service. A newer text's turn sending this inbound's owed texts holds it too (EARLIER
+REPLY OWED), and sends what is owed.
 
 RETRIES. Failures worth another attempt raise `TransientTurnError`. On the message call
 that is `AiServiceMayStillBeWorking`, whose retry waits until ai-service must have
