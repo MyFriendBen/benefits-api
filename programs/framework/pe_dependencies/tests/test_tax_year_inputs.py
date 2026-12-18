@@ -184,6 +184,14 @@ class TestStudentAndDisabilityFlags(TaxYearHousehold):
         self.assertTrue(self.send(member.TaxUnitDependentAtEndOfClaimYearDependency, mother))
         self.assertFalse(self.send(member.IsPermanentlyAndTotallyDisabledDependency, mother))
 
+    def test_a_disabled_other_relative_is_not_flagged(self) -> None:
+        """``relatedOther`` mixes nieces and nephews (who can qualify) with aunts, uncles and
+        cousins (who can't), so it isn't flagged."""
+        relative = self.add("relatedOther", datetime.date(2001, 6, 1), disabled=True)
+
+        self.assertTrue(self.send(member.TaxUnitDependentAtEndOfClaimYearDependency, relative))
+        self.assertFalse(self.send(member.IsPermanentlyAndTotallyDisabledDependency, relative))
+
     def test_a_disabled_head_is_not_flagged(self) -> None:
         self.parent.disabled = True
         self.parent.save()

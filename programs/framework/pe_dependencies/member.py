@@ -382,6 +382,11 @@ class IsPermanentlyAndTotallyDisabledDependency(Member):
     § 152(c)(2)). PolicyEngine's test rejects a parent or grandparent only through inputs we
     don't send, so a disabled mother sent as a dependent with this flag would count as a
     qualifying child (probed: $0 → $4,427 federal EITC).
+
+    ``relatedOther`` is left out too. It holds nieces and nephews, who can qualify, but also
+    aunts, uncles and cousins, who can't, and the screener doesn't tell them apart. Leaving it
+    out keeps the behavior from before this input was sent: a disabled adult niece isn't a
+    qualifying child, rather than a disabled uncle becoming one.
     """
 
     field = "is_permanently_and_totally_disabled"
