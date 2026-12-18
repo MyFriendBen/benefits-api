@@ -102,23 +102,27 @@ class Vintage:
     source: str
 
 
-#: The tax credits are recorded as production has them, not as a decision. `year` is the tax
-#: year, but the credits sit on 2024 in co/il/ma, 2025 in the CO tax calculator, and 2026
-#: in ks/wa -- a spread no single rule produces. The rule is now
-#: decided -- the prior tax year, see `_PRIOR_TAX_YEAR` -- but each credit moves only once its
-#: spec and tests are verified at that year, so until then these stay UNVERIFIED and the audit
-#: lists them rather than reading them as settled.
-_TAX_YEAR_UNSETTLED = (
-    "tax year, not calendar year; recorded as production has it until the credit is "
-    "verified against the prior-tax-year rule"
-)
-
 #: The tax year a household is filing: the calendar year just ended, rolling over on January 1
 #: rather than when filing season opens. Nothing rolls it forward automatically, so an entry
 #: on this rule goes stale every January.
 _PRIOR_TAX_YEAR = (
     "prior tax year: the calendar year just ended, which is what a household screening now "
     "files; rolls over on January 1"
+)
+
+#: The prior tax year as of January 1, 2027, set in December 2026. Values due on January 1 may
+#: ship before it, so these credits moved straight to 2026 rather than to 2025 for a few weeks.
+#: The prior-tax-year warning stays hidden on them until January 1, when 2026 becomes last year.
+_PRIOR_TAX_YEAR_FROM_2027 = (
+    "prior tax year from January 1, 2027; set ahead of the rollover, since values due on "
+    "January 1 may ship before it"
+)
+
+#: The PolicyEngine tax credits carry no spec of their own to cite: PolicyEngine computes the
+#: whole credit, and its figures are taken as they are, not independently verified.
+_PE_TAX_CREDIT_SOURCE = (
+    "PolicyEngine computes the credit for the configured tax year; figures are from "
+    "policyengine-us (2.230.2 on 2026-12-17), not independently verified"
 )
 
 
@@ -534,25 +538,25 @@ PROGRAM_VINTAGE: dict[tuple[str, str], Vintage] = {
         source="integrations/services/income_limits.py",
     ),
     ("co", "co_expanded_eitc"): Vintage(
-        edition="2024",
+        edition="2026",
         basis=Basis.COVERAGE_YEAR,
-        status=Status.UNVERIFIED,
-        rule=_TAX_YEAR_UNSETTLED,
-        source="",
+        status=Status.CONFIRMED,
+        rule=_PRIOR_TAX_YEAR_FROM_2027,
+        source=_PE_TAX_CREDIT_SOURCE,
     ),
     ("co", "coctc"): Vintage(
-        edition="2024",
+        edition="2026",
         basis=Basis.COVERAGE_YEAR,
-        status=Status.UNVERIFIED,
-        rule=_TAX_YEAR_UNSETTLED,
-        source="",
+        status=Status.CONFIRMED,
+        rule=_PRIOR_TAX_YEAR_FROM_2027,
+        source=_PE_TAX_CREDIT_SOURCE,
     ),
     ("co", "coeitc"): Vintage(
-        edition="2024",
+        edition="2026",
         basis=Basis.COVERAGE_YEAR,
-        status=Status.UNVERIFIED,
-        rule=_TAX_YEAR_UNSETTLED,
-        source="",
+        status=Status.CONFIRMED,
+        rule=_PRIOR_TAX_YEAR_FROM_2027,
+        source=_PE_TAX_CREDIT_SOURCE,
     ),
     ("co", "dptr"): Vintage(
         edition="2024",
@@ -576,74 +580,81 @@ PROGRAM_VINTAGE: dict[tuple[str, str], Vintage] = {
         source="integrations/services/income_limits.py",
     ),
     ("co", "fatc"): Vintage(
-        edition="2024",
+        edition="2026",
         basis=Basis.COVERAGE_YEAR,
-        status=Status.UNVERIFIED,
-        rule=_TAX_YEAR_UNSETTLED,
-        source="",
+        status=Status.CONFIRMED,
+        rule=_PRIOR_TAX_YEAR_FROM_2027,
+        source=_PE_TAX_CREDIT_SOURCE,
     ),
     ("co_tax_calculator", "co_tax_credit_care_worker"): Vintage(
         edition="2025",
         basis=Basis.COVERAGE_YEAR,
-        status=Status.UNVERIFIED,
-        rule=_TAX_YEAR_UNSETTLED,
-        source="",
+        status=Status.CONFIRMED,
+        rule=_PRIOR_TAX_YEAR,
+        source=_PE_TAX_CREDIT_SOURCE,
     ),
     ("co_tax_calculator", "coctc"): Vintage(
         edition="2025",
         basis=Basis.COVERAGE_YEAR,
-        status=Status.UNVERIFIED,
-        rule=_TAX_YEAR_UNSETTLED,
-        source="",
+        status=Status.CONFIRMED,
+        rule=_PRIOR_TAX_YEAR,
+        source=_PE_TAX_CREDIT_SOURCE,
     ),
     ("co_tax_calculator", "coeitc"): Vintage(
         edition="2025",
         basis=Basis.COVERAGE_YEAR,
-        status=Status.UNVERIFIED,
-        rule=_TAX_YEAR_UNSETTLED,
-        source="",
+        status=Status.CONFIRMED,
+        rule=_PRIOR_TAX_YEAR,
+        source=_PE_TAX_CREDIT_SOURCE,
     ),
     ("co_tax_calculator", "fatc"): Vintage(
         edition="2025",
         basis=Basis.COVERAGE_YEAR,
-        status=Status.UNVERIFIED,
-        rule=_TAX_YEAR_UNSETTLED,
-        source="",
+        status=Status.CONFIRMED,
+        rule=_PRIOR_TAX_YEAR,
+        source=_PE_TAX_CREDIT_SOURCE,
     ),
     ("il", "il_ctc"): Vintage(
-        edition="2024",
+        edition="2026",
         basis=Basis.COVERAGE_YEAR,
-        status=Status.UNVERIFIED,
-        rule=_TAX_YEAR_UNSETTLED,
-        source="",
+        status=Status.CONFIRMED,
+        rule=_PRIOR_TAX_YEAR_FROM_2027,
+        source=_PE_TAX_CREDIT_SOURCE,
     ),
     ("il", "il_eitc"): Vintage(
-        edition="2024",
+        edition="2026",
         basis=Basis.COVERAGE_YEAR,
-        status=Status.UNVERIFIED,
-        rule=_TAX_YEAR_UNSETTLED,
-        source="",
+        status=Status.CONFIRMED,
+        rule=_PRIOR_TAX_YEAR_FROM_2027,
+        source=_PE_TAX_CREDIT_SOURCE,
+    ),
+    ("ks", "ks_cdcc"): Vintage(
+        edition="2026",
+        basis=Basis.COVERAGE_YEAR,
+        status=Status.CONFIRMED,
+        rule=_PRIOR_TAX_YEAR_FROM_2027,
+        source=_PE_TAX_CREDIT_SOURCE,
     ),
     ("ks", "ks_eitc"): Vintage(
         edition="2026",
         basis=Basis.COVERAGE_YEAR,
-        status=Status.UNVERIFIED,
-        rule=_TAX_YEAR_UNSETTLED,
-        source="",
+        status=Status.CONFIRMED,
+        rule=_PRIOR_TAX_YEAR_FROM_2027,
+        source=_PE_TAX_CREDIT_SOURCE,
     ),
     ("ma", "ma_cfc"): Vintage(
-        edition="2024",
+        edition="2026",
         basis=Basis.COVERAGE_YEAR,
-        status=Status.UNVERIFIED,
-        rule=_TAX_YEAR_UNSETTLED,
-        source="",
+        status=Status.CONFIRMED,
+        rule=_PRIOR_TAX_YEAR_FROM_2027,
+        source=_PE_TAX_CREDIT_SOURCE,
     ),
     ("ma", "ma_maeitc"): Vintage(
-        edition="2024",
+        edition="2026",
         basis=Basis.COVERAGE_YEAR,
-        status=Status.UNVERIFIED,
-        rule=_TAX_YEAR_UNSETTLED,
-        source="",
+        status=Status.CONFIRMED,
+        rule=_PRIOR_TAX_YEAR_FROM_2027,
+        source=_PE_TAX_CREDIT_SOURCE,
     ),
     ("mo", "mo_pts"): Vintage(
         edition="2025",
@@ -663,8 +674,8 @@ PROGRAM_VINTAGE: dict[tuple[str, str], Vintage] = {
     ("wa", "wa_wftc"): Vintage(
         edition="2026",
         basis=Basis.COVERAGE_YEAR,
-        status=Status.UNVERIFIED,
-        rule=_TAX_YEAR_UNSETTLED,
-        source="",
+        status=Status.CONFIRMED,
+        rule=_PRIOR_TAX_YEAR_FROM_2027,
+        source=_PE_TAX_CREDIT_SOURCE,
     ),
 }

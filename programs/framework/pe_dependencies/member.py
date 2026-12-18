@@ -49,19 +49,24 @@ class AgeAtEndOfClaimYearDependency(Member):
 
     Falls back to the screening-date age when the member's birth year is unknown, or when
     there is no period to read a year from.
+
+    Floored at 0. Someone born after the claim year had no age in it, and a negative age
+    is meaningless to PolicyEngine. The tax credits keep such a member out of the tax unit
+    through ``TaxUnitDependentAtEndOfClaimYearDependency`` instead, which PolicyEngine treats
+    the same as the member being absent.
     """
 
     field = "age"
     dependencies = ("age",)
 
-    def value(self):
+    def value(self) -> Optional[int]:
         birth_year = self.member.birth_year
         claim_year = self.period_year
 
         if birth_year is None or claim_year is None:
             return self.member.calc_age()
 
-        return claim_year - birth_year
+        return max(0, claim_year - birth_year)
 
 
 class PregnancyDependency(Member):
@@ -170,6 +175,54 @@ class TaxUnitDependentDependency(Member):
                 return True
 
         return False
+
+
+class TaxUnitDependentAtEndOfClaimYearDependency(Member):
+    """
+    Whether the member is a dependent in their tax unit, judged as of December 31 of the claim
+    year rather than on the screening date.
+
+    The tax credits judge who counted, and at what age, over the tax year being claimed.
+    ``HouseholdMember.is_dependent(tax_year)`` does that: age at the end of that year, that
+    year's qualifying-relative income limit, and no one born after it. A child born after the
+    claim year still sits in the head's tax unit (the household skeleton is shared by every
+    program, so it can't drop a member for one), but sending False here makes PolicyEngine
+    compute every tax credit we send exactly as if the child were absent. That was probed for
+    the federal EITC, CTC and CDCC and every state credit that sends this at PolicyEngine
+    2.230.2.
+
+    Both this and ``TaxUnitDependentDependency`` write ``is_tax_unit_dependent``, so a screen
+    carrying both splits into two PolicyEngine requests whenever they disagree (see
+    ``build_pe_input``), as the two age bases do.
+
+    Tax-unit membership itself stays on the screening date, since the skeleton is shared. So a
+    member outside the head's unit today keeps today's judgement here, even if they'd have
+    been the head's dependent for the claim year: a 19-year-old with $8,000 of wages who was
+    18 at the end of it, say, stays in their own unit. Moving them would change the household
+    every other PolicyEngine program sees.
+
+    Falls back to the screening-date judgement when there is no period to read a year from.
+    """
+
+    field = "is_tax_unit_dependent"
+    dependencies = (
+        "relationship",
+        "age",
+        "income_amount",
+        "income_frequency",
+    )
+
+    def value(self) -> bool:
+        claim_year = self.period_year
+
+        if claim_year is not None and self.member.born_after(claim_year):
+            # In either tax unit: no one counts for a year before they were born.
+            return False
+
+        if claim_year is not None and self.member.is_in_tax_unit():
+            return self.member.is_dependent(claim_year)
+
+        return TaxUnitDependentDependency(self.screen, self.member, self.relationship_map, self.period).value()
 
 
 class MedicaidCategory(Member):
@@ -309,6 +362,44 @@ class IsDisabledDependency(Member):
     def value(self):
         # per discussion with PolicyEngine 01/02/2026, should include blindness in is_disabled
         return self.member.disabled or self.member.long_term_disability or self.member.visually_impaired
+
+
+class IsPermanentlyAndTotallyDisabledDependency(Member):
+    """
+    PolicyEngine's ``is_permanently_and_totally_disabled`` person input.
+
+    The EITC's qualifying-child test reads this, not ``is_disabled``: a child of any age who
+    is permanently and totally disabled counts. Without it a disabled adult child never counts
+    for the EITC, or for any state credit built on it (probed at PolicyEngine 2.230.2: $0 →
+    $4,427 federal EITC for a parent with a disabled 25-year-old).
+
+    An approximation. The screener asks whether someone is disabled or has a long-term
+    disability, not whether the disability is expected to last at least a year or end in
+    death and prevents substantial gainful activity, which is the IRS test. Blindness is left
+    out: it doesn't by itself meet that test.
+
+    Sent only for the relationships that can make someone a qualifying child (IRC
+    § 152(c)(2)). PolicyEngine's test rejects a parent or grandparent only through inputs we
+    don't send, so a disabled mother sent as a dependent with this flag would count as a
+    qualifying child (probed: $0 → $4,427 federal EITC).
+
+    ``relatedOther`` is left out too. It holds nieces and nephews, who can qualify, but also
+    aunts, uncles and cousins, who can't, and the screener doesn't tell them apart. Leaving it
+    out keeps the behavior from before this input was sent: a disabled adult niece isn't a
+    qualifying child, rather than a disabled uncle becoming one.
+    """
+
+    field = "is_permanently_and_totally_disabled"
+
+    QUALIFYING_CHILD_RELATIONSHIPS = frozenset(
+        {"child", "fosterChild", "stepChild", "grandChild", "sisterOrBrother", "stepSisterOrBrother"}
+    )
+
+    def value(self) -> bool:
+        if self.member.relationship not in self.QUALIFYING_CHILD_RELATIONSHIPS:
+            return False
+
+        return bool(self.member.disabled or self.member.long_term_disability)
 
 
 class IsIncapableOfSelfCareDependency(Member):
