@@ -36,11 +36,20 @@ class GatedStateHeadStart(StateHeadStart):
     gates_on_any = ("test_snap",)
 
 
-def make_member(age: Optional[int] = 4, birth_year_month: Optional[date] = None, relationship: str = "child") -> Mock:
+def make_member(
+    age: Optional[int] = 4,
+    birth_year_month: Optional[date] = None,
+    relationship: str = "child",
+    income: Optional[dict] = None,
+) -> Mock:
+    """`income` is this member's own yearly income by type, for the public assistance rule."""
     member = Mock()
     member.calc_age.return_value = age
     member.birth_year_month = birth_year_month
     member.relationship = relationship
+    member.calc_gross_income.side_effect = lambda frequency, types, exclude=(): float(
+        sum(amount for income_type, amount in (income or {}).items() if income_type in types)
+    )
     return member
 
 
@@ -203,7 +212,26 @@ class TestPublicAssistance(SimpleTestCase):
     def test_tanf_or_ssi_income_qualifies_over_income(self):
         for income_type in ("cashAssistance", "sSI"):
             with self.subTest(income_type=income_type):
-                calculator = make_calculator(income={**self.over_income, income_type: 100})
+                members = [make_member(income={income_type: 100})]
+                calculator = make_calculator(members=members, income=self.over_income)
+                self.assertTrue(run(calculator).eligible)
+
+    def test_a_roommates_tanf_or_ssi_income_does_not_qualify(self):
+        for income_type in ("cashAssistance", "sSI"):
+            with self.subTest(income_type=income_type):
+                members = [make_member(), make_member(age=50, relationship="roommate", income={income_type: 100})]
+                calculator = make_calculator(members=members, income=self.over_income)
+                self.assertFalse(run(calculator).eligible)
+
+    def test_a_boyfriend_or_girlfriends_tanf_or_ssi_income_qualifies(self):
+        """They may be the child's other parent, so they stay in the family."""
+        for income_type in ("cashAssistance", "sSI"):
+            with self.subTest(income_type=income_type):
+                members = [
+                    make_member(),
+                    make_member(age=50, relationship="boyfriendOrGirlfriend", income={income_type: 100}),
+                ]
+                calculator = make_calculator(members=members, income=self.over_income)
                 self.assertTrue(run(calculator).eligible)
 
     def test_non_tanf_cash_assistance_does_not_qualify(self):

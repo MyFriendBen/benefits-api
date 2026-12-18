@@ -194,10 +194,25 @@ class TestPublicAssistance(NjEarlyHeadStartTestCase):
         self.assertEqual(eligibility.fail_messages, [messages.income(40_000, 21_640)])
 
     def test_scenario_22_roommate_on_ssi_family_income_over_the_line(self):
-        """Asserts the household-level approximation `public_assistance_family_unit`."""
+        """A roommate's SSI is not the family's (`public_assistance_family_unit`)."""
         screen = self.household(3, head_wages=40_000)
         self.add_member(screen, "child", months(10))
         self.add_member(screen, "roommate", 50, yearly_income=10_000, income_type="sSI")
+
+        self.assert_ineligible(self.calculate(screen))
+
+    def test_roommate_on_cash_assistance_is_not_the_familys(self):
+        screen = self.household(3, head_wages=40_000)
+        self.add_member(screen, "child", months(10))
+        self.add_member(screen, "roommate", 50, yearly_income=5_000, income_type="cashAssistance")
+
+        self.assert_ineligible(self.calculate(screen))
+
+    def test_boyfriend_or_girlfriend_on_ssi_stays_in_the_family(self):
+        """They may be the child's other parent, so their SSI counts."""
+        screen = self.household(3, head_wages=40_000)
+        self.add_member(screen, "child", months(10))
+        self.add_member(screen, "boyfriendOrGirlfriend", 50, yearly_income=10_000, income_type="sSI")
 
         self.assert_eligible(self.calculate(screen))
 
