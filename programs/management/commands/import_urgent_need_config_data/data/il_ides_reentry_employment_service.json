@@ -1,0 +1,29 @@
+{
+  "white_label": {
+    "code": "il"
+  },
+  "need": {
+    "external_name": "il_ides_reentry_employment_service",
+    "category_type": {
+      "external_name": "reentry_resources"
+    },
+    "type_short": [
+      "reentry resources"
+    ],
+    "phone_number": "+18002445631",
+    "translations": {
+      "name": "Re-Entry Employment Service Program (IDES)",
+      "description": "State program for Illinoisans with an arrest or conviction record, offering job readiness help at local IDES offices, job search tools, and information on hiring incentives for employers.",
+      "link": "https://ides.illinois.gov/jobs-workforce/programs/re-entry.html",
+      "warning": "",
+      "website_description": "Get help finding work with an arrest or conviction record",
+      "notification_message": ""
+    },
+    "functions": [],
+    "counties": [],
+    "required_expense_types": [],
+    "active": true,
+    "low_confidence": false,
+    "show_on_current_benefits": true
+  }
+}
