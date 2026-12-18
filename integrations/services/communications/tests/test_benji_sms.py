@@ -146,7 +146,7 @@ class SendTest(TestCase):
             sent = self.screen_send(make_white_label(flag=True))
         self.assertEqual(sent, benji_sms.SentText(sid="SM123", segments=None))
         self.create.assert_called_once_with(
-            from_=TWILIO["TWILIO_PHONE_NUMBER"], to=PHONE, body="hello", smart_encoded=True
+            from_=TWILIO["TWILIO_PHONE_NUMBER"], to=PHONE, body="hello", smart_encoded="true"
         )
 
     def test_fixed_reply_sends_on_switch_alone(self) -> None:
@@ -170,7 +170,7 @@ class SendTest(TestCase):
         with switch("true"):
             self.fixed_reply()
             self.screen_send(make_white_label(flag=True))
-        self.assertEqual([c.kwargs["smart_encoded"] for c in self.create.call_args_list], [True, True])
+        self.assertEqual([c.kwargs["smart_encoded"] for c in self.create.call_args_list], ["true", "true"])
 
     def test_white_label_is_required_for_screen_sends(self) -> None:
         with switch("true"), self.assertRaises(TypeError):

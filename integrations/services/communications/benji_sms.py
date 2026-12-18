@@ -312,8 +312,10 @@ def _send(
 
     # smart_encoded: Twilio swaps em dashes, curly quotes and other Unicode punctuation for
     # plain characters, so a text stays in GSM-7 and is not billed as about twice the
-    # segments (MFB-3028). Accented letters are not swapped and still cost UCS-2.
-    kwargs = {"from_": settings.TWILIO_PHONE_NUMBER, "to": to, "body": body, "smart_encoded": True}
+    # segments (MFB-3028). Accented letters outside GSM-7 (á, í, ó, ú) and emoji are not
+    # swapped and still cost UCS-2. The string, not True: this SDK sends the value as
+    # given, and "true" is what Twilio's API documents.
+    kwargs = {"from_": settings.TWILIO_PHONE_NUMBER, "to": to, "body": body, "smart_encoded": "true"}
     if status_callback:
         kwargs["status_callback"] = status_callback
 
