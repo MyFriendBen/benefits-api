@@ -21,12 +21,13 @@ Celery runs eagerly (pytest.ini), so retries and dead letters happen inside the 
 """
 
 import uuid
+from datetime import timedelta
 from contextlib import contextmanager
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import requests
-from celery.exceptions import Retry
+from celery.exceptions import Retry, SoftTimeLimitExceeded
 from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -1634,6 +1635,241 @@ class LongReplyTest(TurnTestBase):
         self.assertIn("outcome=sent", output)
         for secret in (PHONE, SID, LONG_REPLY[:40], LONG_REPLY[-40:]):
             self.assertNotIn(secret, output)
+
+
+NEXT_REPLY = "WIC helps with food for children under five. Your results show it too."
+
+
+class EarlierReplyOwedTest(TurnTestBase):
+    """MFB-3026: before its own reply, a turn sends what the conversation's latest earlier
+    reply still owes, so a late text never lands after the newer answer."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.ai.reply = LONG_REPLY
+        self.parts = turn._parts(LONG_REPLY)
+
+    def leave_part_three_owed(self) -> None:
+        """The first reply's part job fails for good on part 3, with nothing out (a
+        database error before the send): parts 1 and 2 out, part 3 owed."""
+        real_claim = turn._claim_part
+
+        def fail_part_three(delivery: Any, binding: Any, number: int) -> Any:
+            if number == 3:
+                raise RuntimeError("db hiccup")
+            return real_claim(delivery, binding, number)
+
+        with (
+            patch.object(turn, "_claim_part", side_effect=fail_part_three),
+            self.assertLogs(TASKS_LOGGER, level="ERROR"),
+        ):
+            self.assertEqual(self.run_turn().get(), "sent")
+        self.assertEqual(self.bodies_sent(), self.parts[:2])
+        self.ai.reply = NEXT_REPLY
+
+    def test_a_part_still_owed_goes_out_before_the_next_reply_whatever_its_age(self) -> None:
+        self.leave_part_three_owed()
+        # Long past the unsent retry's window.
+        BenjiSmsDelivery.objects.filter(inbound_sid=SID).update(created_at=timezone.now() - timedelta(days=2))
+
+        with (
+            patch.object(turn, "_redact_later", wraps=turn._redact_later) as redact_later,
+            self.assertLogs(turn.logger, level="INFO") as logs,
+        ):
+            self.assertEqual(self.texted(SID_2, "and wic?").get(), "sent")
+
+        self.assertEqual(self.bodies_sent(), self.parts + [NEXT_REPLY])
+        self.assertIn("sent 1 owed text(s) of an earlier reply first", "\n".join(logs.output))
+        # The earlier inbound's own run may have stopped at its held lock, unredacted.
+        redact_later.assert_any_call(SID, str(self.conversation.pk))
+        (part_three,) = BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.REMAINDER, part=3)
+        self.assertEqual(part_three.inbound_sid, SID)
+        self.assertTrue(part_three.outbound_sid)
+
+        # The earlier reply's part job, still queued, finds its part out and sends nothing.
+        self.assertEqual(benji_sms_reply_part.delay(str(self.conversation.pk), SID).get(), "already_sent")
+        self.assertEqual(self.bodies_sent(), self.parts + [NEXT_REPLY])
+
+    def test_a_first_text_whose_outcome_is_unknown_is_resent_before_the_next_reply(self) -> None:
+        self.ai.reply = REPLY
+        self.create.side_effect = requests.ReadTimeout("slow")
+        with self.assertLogs(TASKS_LOGGER, level="ERROR"):
+            self.run_turn()
+        self.create.side_effect = self._accept
+        self.ai.reply = NEXT_REPLY
+
+        self.assertEqual(self.texted(SID_2, "and wic?").get(), "sent")
+
+        self.assertEqual(self.bodies_sent(), [REPLY] * (MAX_RETRIES + 2) + [NEXT_REPLY])
+        self.assertTrue(BenjiSmsDelivery.objects.get(kind=BenjiSmsDeliveryKind.REPLY, inbound_sid=SID).outbound_sid)
+
+    def test_a_resend_of_the_next_reply_still_sends_the_earlier_owed_text_first(self) -> None:
+        # The next reply's first attempt left the earlier reply alone (its own run held
+        # it then) and timed out at Twilio; the resend sends part 3 first.
+        self.leave_part_three_owed()
+        self.create.side_effect = requests.ReadTimeout("slow")
+        with (
+            patch.object(turn, "_send_earlier_reply_owed"),
+            self.assertLogs(TASKS_LOGGER, level="ERROR"),
+        ):
+            self.texted(SID_2, "and wic?")
+        self.create.side_effect = self._accept
+
+        self.assertEqual(self.run_turn(SID_2).get(), "sent")
+
+        self.assertEqual(self.bodies_sent()[-2:], [self.parts[2], NEXT_REPLY])
+
+    def test_a_rerun_never_sends_a_newer_reply_first(self) -> None:
+        # Text A's reply is claimed and unsent (its send failed, retry pending); text B's
+        # reply, claimed after it, has part 3 owed. A's rerun sends A's reply only: B's
+        # owed part is not "earlier", and must not go before it.
+        self.ai.reply = REPLY
+        self.run_turn()
+        BenjiSmsDelivery.objects.filter(inbound_sid=SID).update(outbound_sid=None, sent_at=None)
+        self.ai.reply = LONG_REPLY
+        real_claim = turn._claim_part
+
+        def fail_part_three(delivery: Any, binding: Any, number: int) -> Any:
+            if number == 3:
+                raise RuntimeError("db hiccup")
+            return real_claim(delivery, binding, number)
+
+        with (
+            patch.object(turn, "_send_earlier_reply_owed"),
+            patch.object(turn, "_claim_part", side_effect=fail_part_three),
+            self.assertLogs(TASKS_LOGGER, level="ERROR"),
+        ):
+            self.texted(SID_2, "and wic?")
+        self.assertEqual(self.bodies_sent(), [REPLY] + self.parts[:2])
+
+        self.assertEqual(self.run_turn(SID).get(), "sent")
+
+        self.assertEqual(self.bodies_sent(), [REPLY] + self.parts[:2] + [REPLY])
+
+    def test_an_earlier_text_that_fails_for_good_does_not_fail_the_next_reply(self) -> None:
+        self.leave_part_three_owed()
+        real_claim = turn._claim_part
+
+        def fail_part_three(delivery: Any, binding: Any, number: int) -> Any:
+            if number == 3:
+                raise RuntimeError("broken row")
+            return real_claim(delivery, binding, number)
+
+        with (
+            patch.object(turn, "_claim_part", side_effect=fail_part_three),
+            patch.object(turn, "_redact_later", wraps=turn._redact_later) as redact_later,
+            self.assertLogs(turn.logger, level="ERROR") as logs,
+        ):
+            self.assertEqual(self.texted(SID_2, "and wic?").get(), "sent")
+
+        self.assertEqual(self.bodies_sent(), self.parts[:2] + [NEXT_REPLY])
+        # Redacted all the same: its own run may have stopped at the held lock.
+        redact_later.assert_any_call(SID, str(self.conversation.pk))
+        self.assertIn("an earlier reply's owed text failed (RuntimeError)", "\n".join(logs.output))
+        self.assertFalse(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.FIXED).exists())
+
+    def test_the_soft_time_limit_in_an_earlier_text_fails_the_turn(self) -> None:
+        # Swallowed, the turn would run on to the hard kill, with no dead letter.
+        self.leave_part_three_owed()
+        real_claim = turn._claim_part
+
+        def run_out_of_time(delivery: Any, binding: Any, number: int) -> Any:
+            if number == 3:
+                raise SoftTimeLimitExceeded()
+            return real_claim(delivery, binding, number)
+
+        with (
+            patch.object(turn, "_claim_part", side_effect=run_out_of_time),
+            self.assertLogs(TASKS_LOGGER, level="ERROR"),
+        ):
+            self.texted(SID_2, "and wic?")
+
+        self.assertNotIn(NEXT_REPLY, self.bodies_sent())
+        self.assertTrue(
+            BenjiSmsDeadLetter.objects.filter(task_name="screener.benji_sms_turn", inbound_sid=SID_2).exists()
+        )
+
+    def test_a_reply_never_sent_goes_out_before_the_next_reply(self) -> None:
+        # A gate refused it, or its job was lost before it sent anything.
+        self.ai.reply = REPLY
+        self.run_turn()
+        BenjiSmsDelivery.objects.filter(inbound_sid=SID).update(outbound_sid=None, sent_at=None)
+        self.ai.reply = NEXT_REPLY
+
+        self.assertEqual(self.texted(SID_2, "and wic?").get(), "sent")
+
+        self.assertEqual(self.bodies_sent(), [REPLY, REPLY, NEXT_REPLY])
+
+    def test_a_reply_that_got_the_apology_is_not_sent(self) -> None:
+        self.ai.reply = REPLY
+        self.run_turn()
+        BenjiSmsDelivery.objects.filter(inbound_sid=SID).update(outbound_sid=None, sent_at=None)
+        BenjiSmsDelivery.objects.create(
+            kind=BenjiSmsDeliveryKind.FIXED, binding=self.binding, inbound_sid=SID, outbound_sid="SM" + "f1" * 16
+        )
+        self.ai.reply = NEXT_REPLY
+
+        self.assertEqual(self.texted(SID_2, "and wic?").get(), "sent")
+
+        self.assertEqual(self.bodies_sent(), [REPLY, NEXT_REPLY])
+
+    def test_a_reply_a_stop_ended_is_not_finished_after_a_start(self) -> None:
+        self.leave_part_three_owed()
+        self.phone.revoke(inbound_sid="SM" + "5a" * 16)
+        self.phone.clear_revocation(inbound_sid="SM" + "5b" * 16)
+
+        self.assertEqual(self.texted(SID_2, "and wic?").get(), "sent")
+
+        self.assertEqual(self.bodies_sent(), self.parts[:2] + [NEXT_REPLY])
+
+    def test_a_revocation_in_words_sends_no_earlier_owed_text(self) -> None:
+        self.leave_part_three_owed()
+        self.ai.intents = {"revocation": True}
+
+        self.assertEqual(self.texted(SID_2, "stop texting me").get(), "revocation")
+
+        sent = self.bodies_sent()
+        self.assertEqual(sent[:2], self.parts[:2])
+        self.assertNotIn(self.parts[2], sent)
+        self.assertNotIn(NEXT_REPLY, sent)
+
+    def test_an_earlier_reply_its_own_run_holds_is_left_to_it(self) -> None:
+        self.leave_part_three_owed()
+        from django.db import connection
+
+        other = connection.get_new_connection(connection.get_connection_params())
+        self.addCleanup(other.close)
+        with other.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_lock(%s)", [_lock_key(SID)])
+
+        with (
+            patch.object(turn, "EARLIER_REPLY_WAIT_SECONDS", 0),
+            self.assertLogs(turn.logger, level="INFO") as logs,
+        ):
+            self.assertEqual(self.texted(SID_2, "and wic?").get(), "sent")
+
+        self.assertEqual(self.bodies_sent(), self.parts[:2] + [NEXT_REPLY])
+        self.assertIn("an earlier reply's own run is sending it", "\n".join(logs.output))
+
+    def test_out_of_time_the_rest_goes_in_the_earlier_replys_part_job(self) -> None:
+        self.leave_part_three_owed()
+
+        with patch.object(turn, "EARLIER_REPLY_SEND_SECONDS", 0):
+            self.assertEqual(self.texted(SID_2, "and wic?").get(), "sent")
+
+        # Queued once the locks were let go, and run at once here (Celery is eager).
+        self.assertEqual(self.bodies_sent(), self.parts + [NEXT_REPLY])
+
+    def test_a_finished_earlier_reply_takes_no_lock(self) -> None:
+        self.ai.reply = REPLY
+        self.run_turn()
+        self.ai.reply = NEXT_REPLY
+
+        with patch.object(turn, "_send_owed_texts") as send_owed:
+            self.assertEqual(self.texted(SID_2, "and wic?").get(), "sent")
+
+        send_owed.assert_not_called()
+        self.assertEqual(self.bodies_sent(), [REPLY, NEXT_REPLY])
 
 
 class ApologyTest(TurnTestBase):

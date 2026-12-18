@@ -101,7 +101,11 @@ REDACTION_NOT_FOUND_RETRY_SECONDS = 45
 # Twilio read and one send. So no reply is long enough to run a job out of time
 # (benji_sms_turn.py, LONG REPLIES). Plus up to 12s waiting for another text in the same
 # conversation to finish sending (ANSWER_LOCK_WAIT_SECONDS), plus the database: about
-# 77s for a turn when each call ends at its timeout. Those timeouts bound connecting and
+# 77s for a turn when each call ends at its timeout. A turn that first sends an earlier
+# reply's owed texts (benji_sms_turn.py, EARLIER REPLY OWED, MFB-3026) adds up to 5s
+# waiting for that reply's own run (EARLIER_REPLY_WAIT_SECONDS), a second answer-lock
+# wait of up to 12s, and sends started in the first 5s (EARLIER_REPLY_SEND_SECONDS), the
+# last up to 10s: about 109s, inside the soft limit. Those timeouts bound connecting and
 # reading separately, so a call that is slow at both could take twice as long; a Twilio
 # send usually takes well under a second. The soft limit raises SoftTimeLimitExceeded
 # inside the job, which fails it through on_failure and so dead-letters it. One that lands
