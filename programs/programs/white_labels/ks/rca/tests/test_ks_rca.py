@@ -17,7 +17,7 @@ from django.test import TestCase
 
 from programs.framework.base import Eligibility
 from programs.programs.cross_white_label.tanf.ks import KsTanf
-from programs.programs.white_labels.ks.rca.calculator import KsRca
+from programs.programs.white_labels.ks.rca.calculator import ELIGIBILITY_PERIOD_MONTHS, KsRca
 from programs.util import DependencyError
 
 
@@ -91,34 +91,36 @@ class TestRegistration(TestCase):
 class TestValueTable(TestCase):
     """Scenarios 1-6: the payment standard across tabulated and extrapolated case sizes.
 
-    Written as `monthly * 12` so the scenario's own monthly figure stays readable.
+    Written as `monthly * 8` (the ORR eligibility period) so the scenario's own monthly figure stays readable.
     """
 
     def test_scenario_1_single_adult(self):
-        self.assertEqual(run(members=[make_member()]), (True, 168 * 12))
+        self.assertEqual(run(members=[make_member()]), (True, 168 * 8))
 
     def test_scenario_2_two_adults(self):
-        self.assertEqual(run(members=[make_member() for _ in range(2)]), (True, 263 * 12))
+        self.assertEqual(run(members=[make_member() for _ in range(2)]), (True, 263 * 8))
 
     def test_scenario_3_three_adults_with_earned_income(self):
         """Income neither gates eligibility nor reduces the figure shown: Kansas's income
         standard and its monthly reduction formula are both unpublished (Data Gap 1)."""
         earner = make_member()
         earner.calc_gross_income.side_effect = lambda frequency, types: (24_000 if "sSI" not in types else 0)
-        self.assertEqual(run(members=[earner, make_member(), make_member()]), (True, 349 * 12))
+        self.assertEqual(run(members=[earner, make_member(), make_member()]), (True, 349 * 8))
 
     def test_scenario_4_four_adults_last_tabulated_size(self):
-        self.assertEqual(run(members=[make_member() for _ in range(4)]), (True, 421 * 12))
+        self.assertEqual(run(members=[make_member() for _ in range(4)]), (True, 421 * 8))
 
     def test_scenario_5_five_adults_first_increment(self):
-        self.assertEqual(run(members=[make_member() for _ in range(5)]), (True, 482 * 12))
+        self.assertEqual(run(members=[make_member() for _ in range(5)]), (True, 482 * 8))
 
     def test_scenario_6_nine_adults_repeated_increment(self):
-        self.assertEqual(run(members=[make_member() for _ in range(9)]), (True, 726 * 12))
+        self.assertEqual(run(members=[make_member() for _ in range(9)]), (True, 726 * 8))
 
-    def test_value_is_annual(self):
-        """Returning the monthly standard unmultiplied shows a twelfth of the award."""
-        self.assertEqual(run(members=[make_member()])[1], KsRca.payment_standard[1] * 12)
+    def test_value_is_lump_sum_over_the_eligibility_period(self):
+        """Returning the monthly standard unmultiplied, or times 12, misstates the total a
+        household can receive over RCA's 8-month eligibility period."""
+        self.assertEqual(ELIGIBILITY_PERIOD_MONTHS, 8)
+        self.assertEqual(run(members=[make_member()])[1], KsRca.payment_standard[1] * 8)
 
     def test_every_tabulated_size_matches_the_increment_rule(self):
         """Sizes 5-8 are in the table and also reachable by extrapolation; they must agree,
@@ -169,19 +171,19 @@ class TestSsiExclusion(TestCase):
         """The regression test for member scope: a household-wide exclusion returns
         ineligible here, and a value read off household_size returns $263/month."""
         members = [make_member(), make_member(ssi_amount=700)]
-        self.assertEqual(run(members=members), (True, 168 * 12))
+        self.assertEqual(run(members=members), (True, 168 * 8))
 
     def test_scenario_11_ssi_tile_without_amount_in_a_two_member_household(self):
         """The tile names no recipient and nothing tells the two members apart, so it
         excludes nobody."""
         members = [make_member(), make_member()]
-        self.assertEqual(run(members=members, ssi_tile=True), (True, 263 * 12))
+        self.assertEqual(run(members=members, ssi_tile=True), (True, 263 * 8))
 
     def test_scenario_12_ssi_eligible_but_not_receiving(self):
         """SSI disqualifies on receipt only. A dependency on SSI *eligibility* would deny
         RCA to every applicant awaiting a determination, which 45 CFR 400.51(b)(1)(ii)
         forbids."""
-        self.assertEqual(run(members=[make_member()]), (True, 168 * 12))
+        self.assertEqual(run(members=[make_member()]), (True, 168 * 8))
 
     def test_scenario_13_ssi_tile_without_amount_in_a_one_member_household(self):
         """The other side of the boundary: with one member the tile identifies them."""

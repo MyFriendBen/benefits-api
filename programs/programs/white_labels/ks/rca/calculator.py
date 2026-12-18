@@ -5,6 +5,13 @@ from programs.framework.pe_dependencies.receipt import (
 )
 from screener.models import HouseholdMember
 
+# The ORR eligibility period is 8 months for eligibility dates on or after 2026-01-01.
+# RCA is paid monthly but MFB stores one lump-sum figure, so the stored value is the
+# monthly standard for the full period a household can still receive. The screener
+# collects no ORR eligibility date, so this assumes the full period remains — see
+# spec.md's eligibility-period data gap and Benefit Value for the source.
+ELIGIBILITY_PERIOD_MONTHS = 8
+
 
 class KsRca(ProgramCalculator):
     """
@@ -78,14 +85,16 @@ class KsRca(ProgramCalculator):
         e.condition(not can_get_tanf)
 
     def household_value(self) -> int:
-        """The annual award: `payment_standard` is monthly."""
+        """The lump-sum award: `payment_standard` is monthly, times the months of RCA a
+        household can still receive (assumes the full period remains — see
+        `ELIGIBILITY_PERIOD_MONTHS`)."""
         monthly = self.payment_standard.get(
             self._case_size(),
             self.payment_standard[self.largest_tabulated_size]
             + self.additional_person_amount * (self._case_size() - self.largest_tabulated_size),
         )
 
-        return monthly * 12
+        return monthly * ELIGIBILITY_PERIOD_MONTHS
 
     def _case_size(self) -> int:
         """The RCA case: the household's members minus anyone excluded for SSI receipt.
