@@ -134,9 +134,9 @@ log lines (`argsrepr`), retries included, so the worker's Heroku logs show
    earlier inbound SID). On a first answer the new inbound has no reply row yet and gets
    the apology. The soft time limit and a lost database connection fail the turn too. Any
    other failure is logged (`an earlier reply's owed text failed`, ERROR) and the turn
-   answers, so one broken earlier text never fails every later one. Once it has sent any,
-   the turn queues the earlier inbound's redaction too (that inbound's own retry may have
-   found its lock held and stopped). A part job of
+   answers, so one broken earlier text never fails every later one. Once it has held the
+   earlier inbound's lock, the turn queues that inbound's redaction too, however its sends
+   ended (that inbound's own retry may have found the lock held and stopped). A part job of
    the earlier reply still queued then finds its part out and sends nothing. Logs
    `Benji SMS turn: sent <n> owed text(s) of an earlier reply first` at INFO. Only the
    latest earlier reply is looked at; an older one still owed is the unsent retry's.

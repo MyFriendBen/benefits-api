@@ -52,8 +52,8 @@ than EARLIER_REPLY_WAIT_SECONDS is sending it now, and the turn answers without 
 EARLIER_REPLY_SEND_SECONDS of sends, the turn queues that reply's part job for the rest
 (a first text still owed waits for its own retries or the next text) and answers. A
 failure a retry can fix fails the turn, as its own sends do; any other is logged and the
-turn answers (not the soft time limit, nor a lost database connection). Once it has sent
-any, the turn queues that inbound's redaction too. Only the latest earlier reply is looked at: an older one still owed is the
+turn answers (not the soft time limit, nor a lost database connection). Once it has held
+that inbound's lock, the turn queues its redaction too. Only the latest earlier reply is looked at: an older one still owed is the
 unsent retry's, inside its window.
 
 Twilio does not promise that separate texts arrive in the order sent; each part is sent
@@ -516,32 +516,35 @@ def _send_earlier_reply_owed(binding: BenjiSmsBinding, message_sid: str, inbound
                 binding.conversation_id,
             )
             return
-        with _one_answer_at_a_time(binding):
-            try:
-                sent, more = _send_owed_texts(earlier.pk, binding, inbound)
-            except (TransientTurnError, SoftTimeLimitExceeded, OperationalError, InterfaceError):
-                # A retry can fix it; the job's time is up (swallowing it would run the
-                # turn on to the hard kill, with no dead letter); or the database session
-                # may be gone, and with it this run's own inbound lock.
-                raise
-            except Exception as exc:
-                # Class only: the text can quote ids. The earlier text stays owed.
-                logger.error(
-                    "Benji SMS turn: an earlier reply's owed text failed (%s); answering (conversation %s).",
-                    type(exc).__name__,
-                    binding.conversation_id,
-                )
-                return
+        try:
+            with _one_answer_at_a_time(binding):
+                try:
+                    sent, more = _send_owed_texts(earlier.pk, binding, inbound)
+                except (TransientTurnError, SoftTimeLimitExceeded, OperationalError, InterfaceError):
+                    # A retry can fix it; the job's time is up (swallowing it would run the
+                    # turn on to the hard kill, with no dead letter); or the database session
+                    # may be gone, and with it this run's own inbound lock.
+                    raise
+                except Exception as exc:
+                    # Class only: the text can quote ids. The earlier text stays owed.
+                    logger.error(
+                        "Benji SMS turn: an earlier reply's owed text failed (%s); answering (conversation %s).",
+                        type(exc).__name__,
+                        binding.conversation_id,
+                    )
+                    return
+        finally:
+            # That inbound's own run may have found its lock held by this one and stopped
+            # (`in_progress`, which does not redact), with nothing left to run it again.
+            # Its reply is stored, so its body is never needed again; redaction is
+            # idempotent, so one more is harmless. Queued however the sends ended.
+            _redact_later(earlier.inbound_sid, str(binding.conversation_id))
     if sent:
         logger.info(
             "Benji SMS turn: sent %d owed text(s) of an earlier reply first (conversation %s).",
             sent,
             binding.conversation_id,
         )
-        # That inbound's own run may have found its lock held by this one and stopped
-        # (`in_progress`, which does not redact), with nothing left owed to run it again.
-        # Redaction is idempotent, so one more is harmless.
-        _redact_later(earlier.inbound_sid, str(binding.conversation_id))
     if more:
         # Out of time for them here: the earlier reply's own part job sends the rest,
         # queued now the locks are let go. If it cannot be queued, the unsent retry does.

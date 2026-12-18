@@ -1757,11 +1757,14 @@ class EarlierReplyOwedTest(TurnTestBase):
 
         with (
             patch.object(turn, "_claim_part", side_effect=fail_part_three),
+            patch.object(turn, "_redact_later", wraps=turn._redact_later) as redact_later,
             self.assertLogs(turn.logger, level="ERROR") as logs,
         ):
             self.assertEqual(self.texted(SID_2, "and wic?").get(), "sent")
 
         self.assertEqual(self.bodies_sent(), self.parts[:2] + [NEXT_REPLY])
+        # Redacted all the same: its own run may have stopped at the held lock.
+        redact_later.assert_any_call(SID, str(self.conversation.pk))
         self.assertIn("an earlier reply's owed text failed (RuntimeError)", "\n".join(logs.output))
         self.assertFalse(BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.FIXED).exists())
 
