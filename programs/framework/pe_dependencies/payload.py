@@ -27,9 +27,11 @@ from integrations.clients.policyengine import versions as pe_versions
 #: start dropping programs. Each bucket is a separate HTTP round trip, and the gunicorn
 #: worker timeout (120s) against PolicyEngine's read timeout (30s) leaves room for a handful.
 #: Only screens that actually carry a disagreement split at all. The known ones are listed in
-#: EXPECTED_CONFLICTING_DEPENDENCIES (age bases, school-meals vs CSFP income, NC Work First's
-#: self-employment); a screen carrying two of them needs all 3. No white label offers all
-#: three today: the self-employment split is NC-only, the age split MO-only.
+#: EXPECTED_CONFLICTING_DEPENDENCIES (tax-year vs screening-date age and dependents, school-meals
+#: vs CSFP income, NC Work First's self-employment); a screen carrying two of them needs all 3.
+#: The tax-year split comes from the PolicyEngine tax credits, which all send the same tax-year
+#: inputs, so it adds one request however many credits a screen has. No white label offers all
+#: three: the self-employment split is NC-only, and NC has no PolicyEngine tax credit.
 #:
 #: This bounds the request *count* only. Three slow-but-not-failing calls would outlast the
 #: worker timeout and cost the whole response, so the dispatcher holds a wall-clock budget
@@ -42,7 +44,8 @@ MAX_PAYLOAD_BUCKETS = 3
 #:
 #: A split between exactly these is structural rather than a mistake: age on the screening
 #: date and age at the end of the claim year are both correct, for different rules, and a
-#: large recurring share of Missouri screens carries both. Likewise school-meals and CSFP
+#: large recurring share of screens in every state with a PolicyEngine tax credit carries both.
+#: The same goes for dependent status judged today and at the end of the claim year. Likewise school-meals and CSFP
 #: countable income, which fill one field under different income definitions and differ
 #: whenever a household has income outside the school-meals list. And self-employment income:
 #: NC Work First counts rental, boarder and roomer income as earned, so it sends them in
@@ -52,6 +55,7 @@ MAX_PAYLOAD_BUCKETS = 3
 #: combination stays a warning.
 EXPECTED_CONFLICTING_DEPENDENCIES: Tuple[frozenset, ...] = (
     frozenset({"AgeDependency", "AgeAtEndOfClaimYearDependency"}),
+    frozenset({"TaxUnitDependentDependency", "TaxUnitDependentAtEndOfClaimYearDependency"}),
     frozenset({"SchoolMealCountableIncomeDependency", "CsfpCountableIncomeDependency"}),
     frozenset({"SelfEmploymentIncomeDependency", "SelfEmploymentWithRentalAndBoarderIncomeDependency"}),
 )

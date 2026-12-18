@@ -26,6 +26,7 @@
 4. **Must be between ages 25 and 64 (inclusive) OR have at least one qualifying child (under 19, or under 24 if a full-time student).**
 - Screener: `HouseholdMember.age`,`HouseholdMember.relationship` 
 - Note: Qualifying child definition per EITC rules is that the relationship must be; son, daughter, adopted child, foster child, sibling, or descendant of any of these. The child must also be under the age of 19 at the end of the year; OR under 24 and a full-time student; OR permanently and totally disabled (any age)
+- Age basis: every age is measured on December 31 of the tax year (the program's configured year), not on the screening date. A member born after the tax year isn't in the household for it (sent as not a dependent). "Permanently and totally disabled" is approximated by the screener's `disabled` or `long_term_disability`; the IRS test (expected to last a year or more and prevent substantial gainful activity) isn't asked.
 - Source: RCW 82.08.0206; workingfamiliescredit.wa.gov/eligibility — Who is eligible?; IRS: Qualifying Child Rules 
 
 5. **Filed (or be eligible to file) a federal tax return for the applicable tax year.⚠️ data gap**
@@ -50,6 +51,7 @@ None. WFTC is a non-competitive entitlement program.
 
 ## Benefit Value
 
+- The credit is calculated by PolicyEngine for the program's configured tax year (2026, the prior tax year from January 1, 2027). The figures in this spec are tax year 2025's, kept as reference; PolicyEngine's figures for the configured year are used as they are, not independently verified.
 - **2025 maximum credit amounts:** $335 for 0 qualifying children; $660 for 1 child; $995 for 2 children; $1,330 for 3 or more children. 
 - **Minimum credit:** $50 for any eligible filer, regardless of income or children. 
 - Citable source: RCW 82.08.0206; workingfamiliescredit.wa.gov/eligibility
@@ -128,7 +130,7 @@ Current Benefits: Select that the household already receives the Working Familie
 ---
 
 **Scenario 5: Married couple, three qualifying children, income $1 above limit — Ineligible (Income Ceiling)**
-- What we're checking: Validates that a married filing jointly household with 3 qualifying children is correctly denied when earned income exceeds the EITC threshold of $68,675 for tax year 2026 (3+ children, MFJ)
+- What we're checking: Validates that a married filing jointly household with 3 qualifying children is correctly denied when earned income exceeds the EITC threshold of $68,675 for tax year 2025 (3+ children, MFJ)
 - Expected: Not eligible, value: 0
 
 **Steps**:

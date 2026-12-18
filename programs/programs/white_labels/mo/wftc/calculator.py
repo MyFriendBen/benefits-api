@@ -18,15 +18,7 @@ class MoWftc(PolicyEngineTaxUnitCalulator):
 
     pe_name = "mo_wftc"
     pe_inputs = [
-        # `eitc_inputs`, but with age on December 31 of the tax year rather than on the
-        # screening date. A household files the year just ended, so a child who turned 19
-        # since is still a qualifying child for it.
-        *[dep for dep in dependency.eitc_inputs if dep is not dependency.member.AgeDependency],
-        dependency.member.AgeAtEndOfClaimYearDependency,
-        # Full-time students under 24 are qualifying children. The SNAP, TANF and Medicaid
-        # inputs that also send it run on the current year, so it never reaches this
-        # program's tax-year period unless declared here.
-        dependency.member.FullTimeCollegeStudentDependency,
+        *dependency.eitc_inputs,
         # Not in `eitc_inputs`, and the liability cap is computed after the
         # property tax credit, which PolicyEngine derives from real_estate_taxes and rent.
         dependency.member.PropertyTaxExpenseDependency,

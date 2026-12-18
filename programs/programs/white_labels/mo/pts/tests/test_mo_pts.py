@@ -18,6 +18,7 @@ ineligible rather than "eligible, $0" — see ``spec.md`` Scenario 19.
 """
 
 import datetime
+from unittest.mock import patch
 
 from programs.programs.testing_fixtures.pe_integration import (
     PeIntegrationTestCase,
@@ -168,13 +169,19 @@ class TestScenario05AtTheMinimumBase(MoPtsScenarioTestCase):
 class TestScenario06TurnsSixtyFiveLaterInTheYear(MoPtsScenarioTestCase):
     """Born September 1960 — age is measured on Dec 31, not the screening date.
 
-    The case that requires ``AgeAtEndOfClaimYearDependency``: the screening-date age reads 64
-    for most of the year and fails the age-65 pathway.
+    The case that requires ``AgeAtEndOfClaimYearDependency``: screened in June of the claim
+    year, the screening-date age reads 64 and fails the age-65 pathway. The date is pinned
+    there because on any date after the claim year both ages read 65, and the scenario would
+    pass whichever age the calculator sent.
     """
 
     screen_id = 8206
 
-    def test_end_of_year_age_qualifies(self):
+    def test_end_of_year_age_qualifies(self) -> None:
+        clock = patch("screener.clock.today", return_value=datetime.date(CLAIM_YEAR, 6, 15))
+        clock.start()
+        self.addCleanup(clock.stop)
+
         screen = self.build(1, "homeowner")
         hoh = self.add_person(screen, 1, "headOfHousehold", 1960, 9)
         add_income(hoh, 12_000, "pension", "yearly")
