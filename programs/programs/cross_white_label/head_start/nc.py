@@ -172,7 +172,7 @@ class NCHeadStart(ProgramCalculator):
         becomes $3,479.9999999... a month. Rounding to cents could round up across a dollar.
         """
         monthly_income = self.screen.calc_gross_income("monthly", NCHeadStart.parent_fee_income_types)
-        return math.floor(round(monthly_income, 6) / 10)
+        return max(0, math.floor(round(monthly_income, 6) / 10))
 
     def member_value(self, member):
         """
