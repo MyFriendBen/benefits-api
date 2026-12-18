@@ -85,7 +85,8 @@ on the next run.
   deadline is an alarm (the disclosure never is: it is not a reply row). A
   reply held because the channel was off (the retry queues nothing then) is one: the
   person got no answer. Such a reply still goes out, whatever its age, just before the
-  answer to the person's next text (MFB-3026), so a follow-up by hand should expect it.
+  answer to the person's next text (MFB-3026) if it is still the conversation's latest
+  reply, so a follow-up by hand should expect it.
   The conversation ids lead to the transcript in the admin.
 - **App cache unreachable**: the cache swallows its own errors, so an outage reads as a
   miss and the Save My Results throttles (MFB-2437) let every request through. Check the
