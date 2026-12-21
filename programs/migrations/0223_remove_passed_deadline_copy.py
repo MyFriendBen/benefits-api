@@ -8,7 +8,7 @@ Remove screener text that names a deadline that has already passed.
   cycle".
 
 Neither has a source file to edit, so the text is changed in the database. Rows are found by
-function name and external name, never by id, since ids differ between environments. Every
+function name (any white label) and external name, never by id, since ids differ between environments. Every
 translated field of the urgent needs is checked, because which one carries the sentence isn't
 recorded anywhere in the repo.
 
@@ -19,13 +19,17 @@ running it where the text is already gone, changes nothing.
 """
 
 import re
+from typing import TYPE_CHECKING
 
 from django.conf import settings
-from django.db import migrations
+from django.db import migrations, transaction
 from django.db.backends.base.schema import BaseDatabaseSchemaEditor
 from django.db.migrations.state import StateApps
 
 from integrations.clients.google_translate import Translate, is_auto_translatable
+
+if TYPE_CHECKING:
+    from translations.models import Translation
 
 FIRST_STEP_FUNCTIONS = ("first_step", "first_step_notifiable")
 FIRST_STEP_SENTENCE = "Parents or legal guardians who apply by December 31, 2025 may also qualify for matching funds"
@@ -34,17 +38,33 @@ URGENT_NEED_TEXT_FIELDS = ("name", "description", "link", "warning", "website_de
 MYSPARK_WARNING = "myspark_date"
 MYSPARK_SENTENCE = "Apply before September 30, 2026 for the fall cycle"
 
+# What must be gone from every language afterwards, whatever the stored wording was.
+FIRST_STEP_MARKER = "December 31, 2025"
+MYSPARK_MARKER = "September 30, 2026"
+
+
+def _sentence_pattern(sentence: str) -> str:
+    # The sentence must end a sentence: a stop, a line end or the end of the text.
+    return re.escape(sentence) + r"(?:[.!?]|(?=[ \t]*(?:\n|$)))"
+
+
+def contains_sentence(text: str, sentence: str) -> bool:
+    return re.search(_sentence_pattern(sentence), text) is not None
+
 
 def remove_sentence(text: str, sentence: str) -> str:
-    """`text` without `sentence` (and the full stop that ends it), with the gap closed up."""
-    cleaned = re.sub(re.escape(sentence) + r"\.?", "", text)
+    """`text` without `sentence` (and the stop that ends it), with the gap closed up."""
+    pattern = _sentence_pattern(sentence)
+    # a sentence that is a line of its own takes the line with it
+    cleaned = re.sub(rf"(?m)^[ \t]*{pattern}[ \t]*(?:\n|$)", "", text)
+    cleaned = re.sub(pattern, "", cleaned)
     cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
     cleaned = re.sub(r" *\n *", "\n", cleaned)
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
     return cleaned.strip()
 
 
-def _english_text(translation) -> str:
+def _english_text(translation: "Translation") -> str:
     translation.set_current_language(settings.LANGUAGE_CODE)
     return translation.text or ""
 
@@ -57,6 +77,11 @@ def _strip_from_translation(translation_id: int, sentence: str) -> bool:
     english = _english_text(translation)
     if sentence not in english:
         return False
+    if not contains_sentence(english, sentence):
+        raise RuntimeError(
+            f"Translation '{translation.label}' has the passed deadline inside a longer sentence. "
+            f"Edit it in the admin instead."
+        )
 
     remaining = remove_sentence(english, sentence)
 
@@ -80,17 +105,40 @@ def _strip_from_translation(translation_id: int, sentence: str) -> bool:
     return True
 
 
+def _assert_gone(translation_ids: list[int], marker: str) -> None:
+    """Stop if `marker` is still in any language, so a missed or skipped row isn't reported as done."""
+    from translations.models import Translation, _invalidate_translation_cache
+
+    still_there = []
+    for translation in Translation.objects.filter(pk__in=translation_ids).prefetch_related("translations"):
+        for row in translation.translations.all():
+            if marker in (row.text or ""):
+                still_there.append(f"{translation.label} ({row.language_code})")
+    if still_there:
+        raise RuntimeError(f"'{marker}' is still in: {', '.join(sorted(still_there))}. Edit it in the admin instead.")
+    # Each edit cleared the cache before this transaction committed; clear it again once it has
+    transaction.on_commit(_invalidate_translation_cache)
+
+
 def remove_passed_deadlines(apps: StateApps, schema_editor: BaseDatabaseSchemaEditor) -> None:
     UrgentNeed = apps.get_model("programs", "UrgentNeed")
     WarningMessage = apps.get_model("programs", "WarningMessage")
 
-    urgent_needs = UrgentNeed.objects.filter(white_label__code="co", functions__name__in=FIRST_STEP_FUNCTIONS)
+    first_step_ids: list[int] = []
+    urgent_needs = UrgentNeed.objects.filter(functions__name__in=FIRST_STEP_FUNCTIONS)
     for urgent_need in urgent_needs.distinct():
         for field in URGENT_NEED_TEXT_FIELDS:
-            _strip_from_translation(getattr(urgent_need, f"{field}_id"), FIRST_STEP_SENTENCE)
+            translation_id = getattr(urgent_need, f"{field}_id")
+            first_step_ids.append(translation_id)
+            _strip_from_translation(translation_id, FIRST_STEP_SENTENCE)
 
+    myspark_ids: list[int] = []
     for warning in WarningMessage.objects.filter(external_name=MYSPARK_WARNING):
+        myspark_ids.append(warning.message_id)
         _strip_from_translation(warning.message_id, MYSPARK_SENTENCE)
+
+    _assert_gone(first_step_ids, FIRST_STEP_MARKER)
+    _assert_gone(myspark_ids, MYSPARK_MARKER)
 
 
 class Migration(migrations.Migration):
