@@ -223,10 +223,38 @@ class HappyPathTests(OnrampTestCase):
 
         self.assertEqual(response.json(), {"outcome": "resent", "invited": True})
         self.assertEqual(BenjiSmsBinding.objects.get(), binding)
-        self.assertEqual(self.ai.payloads, [])
-        self.build_context.assert_not_called()
         self.assertIn(INVITATION, self.bodies()[0])
         self.assertEqual(BenjiSmsDelivery.objects.get().binding, binding)
+        # The context goes again, so Benji answers from today's results.
+        self.assertEqual(len(self.ai.payloads), 1)
+        self.build_context.assert_called_once()
+        self.assertEqual(AssistantConversation.objects.filter(screen_uuid=self.screen.uuid).count(), 1)
+
+    def test_resend_still_texts_when_ai_service_is_down(self) -> None:
+        binding = self.bind()
+        self.ai.fail = requests.ConnectionError()
+
+        response = self.post()
+
+        self.assertEqual(response.json(), {"outcome": "resent", "invited": True})
+        binding.refresh_from_db()
+        self.assertEqual(binding.status, AssistantConversationStatus.ACTIVE)
+        self.create.assert_called_once()
+
+    def test_a_quiet_binding_here_is_expired_and_replaced(self) -> None:
+        """No reply in 90 days: re-sending on it would invite a reply that gets "This
+        conversation has ended"."""
+        quiet = self.bind()
+        BenjiSmsBinding.objects.filter(pk=quiet.pk).update(created_at=timezone.now() - timedelta(days=95))
+
+        response = self.post()
+
+        self.assertEqual(response.json(), {"outcome": "invited", "invited": True})
+        quiet.refresh_from_db()
+        self.assertEqual(quiet.status, AssistantConversationStatus.EXPIRED)
+        fresh = BenjiSmsBinding.objects.get(status=AssistantConversationStatus.ACTIVE)
+        self.assertNotEqual(fresh.conversation_id, quiet.conversation_id)
+        self.assertTrue(fresh.record_inbound())
 
     def test_bound_to_another_screen_closes_that_binding_unseeded(self) -> None:
         other_screen = self.make_screen()
@@ -526,7 +554,29 @@ class FailureTests(OnrampTestCase):
         with patch.object(BenjiSmsPhone, "is_revoked_now", return_value=True):
             self.assert_refused(self.post(), view.REVOKED, status.HTTP_409_CONFLICT)
         self.create.assert_not_called()
-        binding.refresh_from_db()
+        self.assertEqual(BenjiSmsBinding.objects.get(pk=binding.pk).status, AssistantConversationStatus.ACTIVE)
+
+    def test_undo_keeps_a_phone_row_that_stopped_meanwhile(self) -> None:
+        """A STOP during a first on-ramp that then fails: the row holds the opt-out."""
+        phone = BenjiSmsPhone.objects.create(phone_hash=phone_hash(PHONE))
+        phone.revoke()
+
+        service._undo(None, phone, [])
+
+        self.assertTrue(BenjiSmsPhone.objects.filter(pk=phone.pk, revoked_at__isnull=False).exists())
+
+    def test_unknown_outcome_on_the_shared_path_keeps_the_mark(self) -> None:
+        closed = self.bind(screen=self.make_screen(), status=AssistantConversationStatus.CLOSED)
+        closed.conversation.status = AssistantConversationStatus.CLOSED
+        closed.conversation.save()
+        active = self.bind(screen=self.make_screen())
+        self.create.side_effect = requests.ReadTimeout()
+
+        self.assert_refused(self.post(), service.SEND_UNKNOWN, status.HTTP_502_BAD_GATEWAY)
+
+        self.assertIsNotNone(BenjiSmsPhone.objects.get().shared_until)
+        active.refresh_from_db()
+        self.assertEqual(active.status, AssistantConversationStatus.CLOSED)
 
     def test_a_failed_record_after_twilio_accepted_keeps_the_binding(self) -> None:
         real_update = BenjiSmsDelivery.objects.filter

@@ -57,15 +57,21 @@ language, and `visible_programs` narrows the context the conversation opens with
 Decided under a lock on the phone row, in this order:
 
 1. **Revoked** (STOP): refused. START clears it. Revocation is read again right before
-   the send, so a STOP that lands while the request runs gets no text, and a binding made
-   meanwhile is taken back.
+   the send, so a STOP that lands while the request runs, up to that moment, gets no
+   text, and a binding made meanwhile is taken back.
+
+   Before the rest, an active binding with no inbound text for 90 days is ended as
+   expired, as its next inbound text would end it; the request then goes on as if it
+   had none.
 2. **Shared**: the results link without the invitation. No binding is opened, and any
    active binding is closed.
 3. **Third distinct screen within 30 days** (bindings in any status count, this screen
    included): `mark_shared` for 30 days, then as shared. These are the design's working
    figures; MFB-2442 settles them.
 4. **Bound to this screen**: the invitation again, on the same binding. Consent is not
-   re-recorded.
+   re-recorded. The screen's context goes to ai-service again first, so Benji answers
+   from the results as they are now (best effort: if ai-service is down, the text still
+   goes and the conversation keeps its context).
 5. **Anything else**: the phone's active binding on another screen closes, unseeded,
    and so does another phone's active binding on this screen (the newer phone wins). The
    screen's SMS conversation opens in ai-service (`channel=sms`), the binding is created
@@ -79,7 +85,7 @@ conversation. A send whose outcome is unknown keeps everything, because the pers
 have the text and their reply has to route. Between the close and the reopen (the
 ai-service and Twilio calls, up to about 35 seconds) a text from the closed binding's
 phone gets the re-entry reply. A binding whose phone sent STOP meanwhile stays closed.
-On the shared path nothing is closed or marked until the results text is out.
+On the shared path the mark and the close are taken back the same way.
 
 `consent_version` is `CONSENT_VERSION` in the service module, the frontend's label for
 the consent sentence plus a revision. Bump it whenever the wording changes (MFB-2431).

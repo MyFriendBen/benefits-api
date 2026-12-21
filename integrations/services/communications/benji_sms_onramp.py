@@ -127,6 +127,7 @@ def onramp(
     created_phone, phone = _phone_for(number, now)
 
     closed: list[BenjiSmsBinding] = []
+    marked_from: Optional[tuple[Optional[datetime], Optional[datetime]]] = None
     try:
         with transaction.atomic():
             locked = BenjiSmsPhone.objects.select_for_update().filter(pk=phone.pk).first()
@@ -138,13 +139,29 @@ def onramp(
                 return Result(Outcome.REVOKED)
 
             current = phone.bindings.select_for_update().filter(status=AssistantConversationStatus.ACTIVE).first()
+            if current is not None and current.is_quiet(now):
+                # Expired already, in all but status (the nightly sweep, MFB-2442, would
+                # end it): the next inbound text would. Re-sending on it would invite a
+                # reply that gets "This conversation has ended", so it ends now and this
+                # on-ramp starts afresh.
+                current.end(AssistantConversationStatus.EXPIRED)
+                current = None
             here = current is not None and current.conversation.screen_uuid == screen.uuid
-            # Decided here, applied only once the text is out (`_apply_shared`): a send
-            # that fails must leave no mark and no closed binding behind.
             mark = not here and not phone.is_shared(now) and _screens_within(phone, screen, now) >= SHARED_SCREENS
             shared = mark or phone.is_shared(now)
 
-            if not shared:
+            if shared:
+                # Applied now, and taken back if nothing goes out (`_take_back_shared`):
+                # once the text is out there is nothing left to write that could fail.
+                if mark:
+                    marked_from = (phone.shared_until, phone.shared_at)
+                    phone.mark_shared(now + SHARED_WINDOW, now)
+                # The phone moved to another screen, so the one it was on is done with; a
+                # binding left active would route its texts there when the mark lapses.
+                if current is not None:
+                    current.end(AssistantConversationStatus.CLOSED)
+                    closed.append(current)
+            else:
                 if current is not None and not here:
                     current.end(AssistantConversationStatus.CLOSED)
                     closed.append(current)
@@ -162,16 +179,20 @@ def onramp(
     # must not be answered with a text (proposal v3, decision 4).
     if shared:
         if phone.is_revoked_now():
+            _take_back_shared(phone, marked_from, closed)
             return Result(Outcome.REVOKED)
         try:
             _send(screen, number, locale, binding=None, invitation=False)
         except OnrampError as error:
-            if error.code == SEND_UNKNOWN:
-                _apply_shared(phone, mark, current, now)
+            if error.code != SEND_UNKNOWN:
+                _take_back_shared(phone, marked_from, closed)
             raise
-        _apply_shared(phone, mark, current, now)
+        except Exception:
+            _take_back_shared(phone, marked_from, closed)
+            raise
         return Result(Outcome.RESULTS_ONLY)
     if here:
+        _refresh_context(screen, locale, context, current)
         if phone.is_revoked_now():
             return Result(Outcome.REVOKED)
         _send(screen, number, locale, binding=current, invitation=True)
@@ -190,8 +211,8 @@ def onramp(
         _undo(mine, created, closed)
         raise
     if phone.is_revoked_now():
-        # The STOP came after the binding was made, so `revoke` could not close it. The
-        # phone row stays: it holds the revocation.
+        # A STOP that committed before `_bind`: `revoke` found no binding to close, so
+        # this one is taken back here. The phone row stays: it holds the revocation.
         _undo(mine, None, closed, binding=binding)
         return Result(Outcome.REVOKED)
     try:
@@ -207,23 +228,38 @@ def onramp(
     return Result(Outcome.INVITED)
 
 
-def _apply_shared(phone: BenjiSmsPhone, mark: bool, current: Optional[BenjiSmsBinding], now: datetime) -> None:
-    """After a shared phone's results text went out (or may have): set the mark if this
-    on-ramp decided it, and close the phone's active binding. The phone moved to another
-    screen, so the one it was on is done with, and a binding left active would route its
-    texts there once the mark lapses."""
-    with transaction.atomic():
-        BenjiSmsPhone.objects.select_for_update().filter(pk=phone.pk).first()
-        if mark:
-            phone.mark_shared(now + SHARED_WINDOW, now)
-        if current is not None:
-            still = (
-                BenjiSmsBinding.objects.select_for_update()
-                .filter(pk=current.pk, status=AssistantConversationStatus.ACTIVE)
-                .first()
-            )
-            if still is not None:
-                still.end(AssistantConversationStatus.CLOSED)
+def _take_back_shared(
+    phone: BenjiSmsPhone,
+    marked_from: Optional[tuple[Optional[datetime], Optional[datetime]]],
+    closed: list[BenjiSmsBinding],
+) -> None:
+    """Undo a shared-path on-ramp that sent nothing: restore the mark as it was before
+    this request set it, then reopen the binding it closed (`_reopen`)."""
+    if marked_from is not None:
+        shared_until, shared_at = marked_from
+        BenjiSmsPhone.objects.filter(pk=phone.pk).update(shared_until=shared_until, shared_at=shared_at)
+    for previous in closed:
+        _reopen(previous)
+
+
+def _refresh_context(screen: Screen, locale: str, context: Callable[[], dict], current: BenjiSmsBinding) -> None:
+    """Send the screen's context to ai-service again for a re-sent invitation, so Benji
+    answers from the results the person sees now, not the ones from the first on-ramp
+    (the worker leaves this to the on-ramp, `benji_sms_turn`). ai-service's start call
+    returns the active conversation and refreshes its stored context.
+
+    Best effort: the re-sent text is still worth sending when ai-service is down, and the
+    conversation keeps the context it had."""
+    try:
+        conversation, opened = _start_conversation(screen, locale, context)
+    except OnrampError:
+        logger.warning("Benji SMS on-ramp: context not refreshed for binding %s", current.pk)
+        return
+    if conversation.pk != current.conversation_id:
+        # Not the bound conversation: nothing routes to it. One this call opened goes.
+        logger.warning("Benji SMS on-ramp: ai-service answered another conversation for binding %s", current.pk)
+        if opened:
+            _undo(conversation, None, [])
 
 
 def _phone_for(number: str, now: datetime) -> tuple[bool, BenjiSmsPhone]:
@@ -421,7 +457,8 @@ def _undo(
             _reopen(previous)
         if phone is not None:
             stored = BenjiSmsPhone.objects.select_for_update().filter(pk=phone.pk).first()
-            if stored is not None and not stored.bindings.exists():
+            # A revoked row stays: it holds a STOP that came in while this request ran.
+            if stored is not None and stored.revoked_at is None and not stored.bindings.exists():
                 stored.delete()
 
 
