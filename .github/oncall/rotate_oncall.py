@@ -156,6 +156,10 @@ def already_announced_this_week(token: str, channel: str, ref: date) -> bool:
 def main() -> int:
     config = load_config()
     ref = today()
+    if ref < config["anchor"]:
+        # The rotation hasn't started yet: leave Slack untouched (no post, topic or group change).
+        print(f"Rotation starts the week of {config['anchor']}; no Slack changes before then.")
+        return 0
     on_call = current_oncall(config, ref)
     previous = previous_oncall(config, ref)
 

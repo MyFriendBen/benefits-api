@@ -116,7 +116,9 @@ oncall-rotation.yml --ref main`.
 - **Skip a week / cover for someone:** easiest is a temporary manual edit to the
   user group membership in Slack; the next Monday run resets it to the schedule.
 - **Reset the cycle:** change `anchor_monday` to a Monday and put whoever should
-  go first at `members[0]`.
+  go first at `members[0]`. Before that Monday the script makes no Slack
+  changes, so a future anchor also pauses the rotation until then (e.g. over a
+  company week off).
 
 ## Cost
 

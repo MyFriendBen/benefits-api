@@ -1,0 +1,24 @@
+{
+  "white_label": { "code": "wa" },
+  "need": {
+    "external_name": "wa_eceap",
+    "category_type": {
+      "external_name": "child_development"
+    },
+    "type_short": ["child dev"],
+    "functions": ["wa_eceap"],
+    "counties": [],
+    "required_expense_types": [],
+    "translations": {
+      "name": "Early Childhood Education and Assistance Program (ECEAP)",
+      "description": "Washington's free preschool program for children who are 3 or 4. Your child may qualify even if your income is above the limit, for example if your family is experiencing homelessness or your child has had early intervention services. A local ECEAP provider decides whether your child qualifies, and spaces are limited.",
+      "link": "https://dcyf.wa.gov/services/earlylearning-childcare/find-child-care/eceap",
+      "warning": "",
+      "website_description": "Free preschool for young children. Ask a local provider if your child qualifies.",
+      "notification_message": ""
+    },
+    "active": true,
+    "low_confidence": false,
+    "show_on_current_benefits": true
+  }
+}
