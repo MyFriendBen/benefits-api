@@ -45,7 +45,7 @@ language, and `visible_programs` narrows the context the conversation opens with
 | 403 | `{"code": "test_screen"}` | `is_test_data` screen, and test screens not allowed here |
 | 404 | `{"detail": "Not found."}` | Unknown or malformed screen |
 | 409 | `{"code": "onramp_conflict"}` | A concurrent on-ramp took the phone or conversation; retry |
-| 422 | `{"code": "untextable_number"}` | Twilio refused the number itself (landline, invalid, carrier opt-out), or the number texted STOP to Benji and has not texted START. The two answer alike on purpose: a distinct answer would tell anyone with a results link which numbers opted out |
+| 422 | `{"code": "untextable_number"}` | Twilio refused the number itself (landline, invalid, carrier opt-out), or the number texted STOP to Benji and has not texted START. The two answer alike on purpose, and a revoked number's answer waits a random 0.8–2 s to take about as long: a distinct answer would tell anyone with a results link which numbers opted out |
 | 429 | `{"code": "onramp_throttled"}` + `Retry-After` | A per-IP or per-number throttle |
 | 429 | `{"code": "onramp_daily_cap"}` | The daily cap: "try again tomorrow" |
 | 502 | `{"code": "ai_upstream_error"}` | ai-service did not open the conversation; nothing sent |
@@ -69,7 +69,9 @@ Decided under a lock on the phone row, in this order:
    included): `mark_shared` for 30 days, then as shared. These are the design's working
    figures; MFB-2442 settles them.
 4. **Bound to this screen**: the invitation again, on the same binding. Consent is not
-   re-recorded. The screen's context goes to ai-service again first, so Benji answers
+   re-recorded. Once it is out, the binding's 90-day quiet clock restarts and its
+   conversation takes the language of this request. The screen's context goes to
+   ai-service again first, so Benji answers
    from the results as they are now (best effort: if ai-service is down, the text still
    goes and the conversation keeps its context).
 5. **Anything else**: the phone's active binding on another screen closes, unseeded,
@@ -117,7 +119,7 @@ the consent sentence plus a revision. Bump it whenever the wording changes (MFB-
 | --- | --- | --- |
 | `BENJI_SMS_OUTBOUND_ENABLED`, `benji_sms` flag | as for every Benji text | Off refuses with `onramp_disabled` |
 | `BENJI_SMS_HASH_KEY` | every environment | The phone hash key (required) |
-| `BENJI_SMS_ONRAMP_ALLOW_TEST_SCREENS` | **staging only** | `true` lets test screens on-ramp, for QA with staff numbers. Unset (or anything else) refuses them. Never set it in production. |
+| `BENJI_SMS_ONRAMP_ALLOW_TEST_SCREENS` | **staging only** | `true` (or `1`, `yes`, `on`) lets test screens on-ramp, for QA with staff numbers. Unset, or any other value, refuses them. Never set it in production. |
 | `BENJI_SMS_ONRAMP_DAILY_CAP` | optional | See Limits |
 
 ## Privacy

@@ -2041,7 +2041,8 @@ class BenjiSmsBinding(models.Model):
 
     def is_quiet(self, now: Optional[datetime] = None) -> bool:
         """Whether the last inbound text (or the on-ramp, if none) is older than the
-        quiet interval, so the conversation should expire."""
+        quiet interval, so the conversation should expire. A re-sent on-ramp invitation
+        also sets `last_inbound_at`, since it asks for a reply (benji_sms_onramp._renew)."""
         last = self.last_inbound_at or self.created_at
         return (now or timezone.now()) - last > BENJI_SMS_QUIET_INTERVAL
 

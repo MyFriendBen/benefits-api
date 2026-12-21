@@ -118,6 +118,9 @@ class OnrampTestCase(APITestCase):
         context_patch = patch.object(view, "_build_context", return_value={"household": {"size": 1}})
         self.build_context = context_patch.start()
         self.addCleanup(context_patch.stop)
+        wait_patch = patch.object(view, "_wait_like_a_send")
+        self.wait = wait_patch.start()
+        self.addCleanup(wait_patch.stop)
 
         self.white_label = WhiteLabel.objects.create(
             name="Test", code="test_sms", state_code="TS", feature_flags={benji_sms.FLAG: True}
@@ -228,6 +231,8 @@ class HappyPathTests(OnrampTestCase):
         # The context goes again, so Benji answers from today's results.
         self.assertEqual(len(self.ai.payloads), 1)
         self.build_context.assert_called_once()
+        self.assertEqual(self.ai.payloads[0]["context"], self.build_context.return_value)
+        self.assertEqual(self.ai.payloads[0]["screen_uuid"], str(self.screen.uuid))
         self.assertEqual(AssistantConversation.objects.filter(screen_uuid=self.screen.uuid).count(), 1)
 
     def test_resend_still_texts_when_the_context_cannot_be_built(self) -> None:
@@ -241,6 +246,34 @@ class HappyPathTests(OnrampTestCase):
         with patch("screener.assistant.ai_service_request", side_effect=self.ai) as start:
             self.post()
         self.assertLessEqual(start.call_args.kwargs["timeout"] + 10, 25)
+
+    def test_a_resend_restarts_the_quiet_clock(self) -> None:
+        """Re-sent at day 89 and answered at day 91: Benji answers, not "ended"."""
+        binding = self.bind()
+        BenjiSmsBinding.objects.filter(pk=binding.pk).update(created_at=timezone.now() - timedelta(days=89))
+
+        self.assertEqual(self.post().json(), {"outcome": "resent", "invited": True})
+
+        binding.refresh_from_db()
+        self.assertTrue(binding.record_inbound(timezone.now() + timedelta(days=2)))
+        self.assertEqual(binding.status, AssistantConversationStatus.ACTIVE)
+
+    def test_a_resend_in_another_language_moves_the_conversation(self) -> None:
+        binding = self.bind()
+
+        self.post(language="es")
+
+        binding.conversation.refresh_from_db()
+        self.assertEqual(binding.conversation.locale, "es")
+
+    def test_a_failed_resend_leaves_the_clock_alone(self) -> None:
+        binding = self.bind()
+        self.create.side_effect = TwilioRestException(500, "uri", "Twilio is down", code=20500)
+
+        self.post()
+
+        binding.refresh_from_db()
+        self.assertIsNone(binding.last_inbound_at)
 
     def test_resend_still_texts_when_ai_service_is_down(self) -> None:
         binding = self.bind()
@@ -374,6 +407,7 @@ class RefusalTests(OnrampTestCase):
         self.create.side_effect = TwilioRestException(400, "uri", "Not a mobile number", code=21614)
         untextable = self.post(OTHER_PHONE)
 
+        self.assertEqual(self.wait.call_count, 1)  # the revoked answer only
         self.assertEqual(revoked.status_code, untextable.status_code)
         self.assertEqual(revoked.json(), untextable.json())
         self.assertEqual(dict(revoked.headers).keys(), dict(untextable.headers).keys())
@@ -601,6 +635,23 @@ class FailureTests(OnrampTestCase):
         active.refresh_from_db()
         self.assertEqual(active.status, AssistantConversationStatus.CLOSED)
 
+    def test_a_failed_record_of_an_unknown_outcome_stays_unknown(self) -> None:
+        self.create.side_effect = requests.ReadTimeout()
+        real_filter = BenjiSmsDelivery.objects.filter
+
+        def failing_filter(*args: Any, **kwargs: Any) -> Any:
+            qs = real_filter(*args, **kwargs)
+            if "pk" in kwargs:
+                broken = MagicMock(wraps=qs)
+                broken.update.side_effect = RuntimeError("connection lost")
+                return broken
+            return qs
+
+        with patch.object(BenjiSmsDelivery.objects, "filter", side_effect=failing_filter):
+            self.assert_refused(self.post(), service.SEND_UNKNOWN, status.HTTP_502_BAD_GATEWAY)
+
+        self.assertEqual(BenjiSmsBinding.objects.get().status, AssistantConversationStatus.ACTIVE)
+
     def test_a_failed_record_after_twilio_accepted_keeps_the_binding(self) -> None:
         real_update = BenjiSmsDelivery.objects.filter
 
@@ -705,6 +756,23 @@ class FailureTests(OnrampTestCase):
         conversation.refresh_from_db()
         self.assertEqual(conversation.status, AssistantConversationStatus.CLOSED)
         self.assertEqual(conversation.sms_binding.status, AssistantConversationStatus.CLOSED)
+
+    def test_a_surviving_binding_keeps_the_phones_older_one_closed(self) -> None:
+        """The ended binding is the phone's newest; reopening an older one would leave an
+        active binding that inbound routing never finds."""
+        own = self.bind(screen=self.make_screen())
+        leftover = make_conversation(
+            screen_uuid=self.screen.uuid, white_label=self.white_label.code, channel=AssistantChannel.SMS
+        )
+        make_message(leftover, 1)
+        self.create.side_effect = TwilioRestException(500, "uri", "Twilio is down", code=20500)
+
+        self.post()
+
+        own.refresh_from_db()
+        self.assertEqual(own.status, AssistantConversationStatus.CLOSED)
+        newest = BenjiSmsPhone.objects.get(phone_hash=phone_hash(PHONE)).newest_binding()
+        self.assertEqual(newest.conversation_id, leftover.pk)
 
 
 class ThrottleTests(OnrampTestCase):

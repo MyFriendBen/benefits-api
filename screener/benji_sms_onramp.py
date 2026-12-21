@@ -24,6 +24,8 @@ body and stack locals (benefits/sentry_scrub.py, SMS_WEBHOOK_ENDPOINT_RE).
 
 import logging
 import math
+import random
+import time
 import uuid
 from collections.abc import Mapping
 from typing import Optional
@@ -62,6 +64,17 @@ _ERROR_STATUS = {
     service.UPSTREAM: status.HTTP_502_BAD_GATEWAY,
     service.CONFLICT: status.HTTP_409_CONFLICT,
 }
+
+
+# How long an untextable number's refusal takes, roughly: context, the ai-service start
+# call, the Twilio round trip and the undo. A revoked number's refusal waits about as
+# long, at random, so its timing does not tell it apart. Approximate on purpose: the
+# point is that a fast 422 no longer means "opted out".
+_SEND_LIKE_SECONDS = (0.8, 2.0)
+
+
+def _wait_like_a_send() -> None:
+    time.sleep(random.uniform(*_SEND_LIKE_SECONDS))
 
 
 def _refuse(code: str, http_status: int, headers: Optional[dict] = None) -> Response:
@@ -159,6 +172,9 @@ class BenjiSmsOnrampView(views.APIView):
             # anyone with a results link learn which numbers opted out of Benji, without
             # a text ever reaching them. Nothing was sent, so the slot goes back, as it
             # does for an untextable number.
+            # The body alone would still leave the timing: an untextable number goes
+            # through ai-service and Twilio first, so a fast refusal would give it away.
+            _wait_like_a_send()
             return _refuse(service.UNTEXTABLE, _ERROR_STATUS[service.UNTEXTABLE]), False
         # INFO: the outcome only. This logger has its own handler (settings.LOGGING).
         logger.info("Benji SMS on-ramp: outcome=%s white_label=%s", result.outcome.value, screen.white_label.code)

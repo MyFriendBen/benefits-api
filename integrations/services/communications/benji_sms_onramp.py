@@ -40,6 +40,7 @@ from typing import Callable, Optional
 import requests
 from django.conf import settings
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from screener.models import (
@@ -200,7 +201,13 @@ def onramp(
         _refresh_context(screen, locale, context, current)
         if phone.is_revoked_now():
             return Result(Outcome.REVOKED)
-        _send(screen, number, locale, binding=current, invitation=True)
+        try:
+            _send(screen, number, locale, binding=current, invitation=True)
+        except OnrampError as error:
+            if error.code == SEND_UNKNOWN:
+                _renew(current, locale, now)
+            raise
+        _renew(current, locale, now)
         return Result(Outcome.RESENT)
 
     created = phone if created_phone else None
@@ -245,6 +252,24 @@ def _take_back_shared(
         BenjiSmsPhone.objects.filter(pk=phone.pk).update(shared_until=shared_until, shared_at=shared_at)
     for previous in closed:
         _reopen(previous)
+
+
+def _renew(binding: BenjiSmsBinding, locale: str, now: datetime) -> None:
+    """After a re-sent invitation went out (or may have), restart the binding's quiet
+    clock and move its conversation to the language the person used this time.
+
+    The clock: `is_quiet` measures from `last_inbound_at`, else the first on-ramp. A
+    re-sent invitation asks for a reply, so it counts as activity; otherwise one re-sent
+    at day 89 invites a reply that, at day 91, gets "This conversation has ended".
+
+    The language: ai-service's start call refreshes only the context of a conversation it
+    already has, and the worker's disclosure and fixed replies follow the conversation's
+    locale (`benji_sms_turn`), so the texts and Benji agree with the page that sent them.
+    """
+    BenjiSmsBinding.objects.filter(pk=binding.pk).filter(
+        Q(last_inbound_at__isnull=True) | Q(last_inbound_at__lt=now)
+    ).update(last_inbound_at=now)
+    AssistantConversation.objects.filter(pk=binding.conversation_id).exclude(locale=locale).update(locale=locale)
 
 
 def _refresh_context(screen: Screen, locale: str, context: Callable[[], dict], current: BenjiSmsBinding) -> None:
@@ -406,7 +431,11 @@ def _send(
     except benji_sms.BenjiSmsDeliveryUnknown as e:
         # Kept, with `sent_at` and no SID: it may have gone out, and the binding stays
         # so the person's reply routes.
-        BenjiSmsDelivery.objects.filter(pk=delivery.pk).update(sent_at=timezone.now())
+        try:
+            BenjiSmsDelivery.objects.filter(pk=delivery.pk).update(sent_at=timezone.now())
+        except Exception as record_error:
+            # Still unknown: a failed write must not turn it into "nothing went out".
+            logger.error("Benji SMS on-ramp: unknown outcome not recorded (%s)", type(record_error).__name__)
         logger.error("Benji SMS on-ramp: send outcome unknown (%s), delivery %s", e.cause, delivery.pk)
         raise OnrampError(SEND_UNKNOWN) from None
     except Exception:
@@ -459,6 +488,11 @@ def _undo(
                 binding = None
         if binding is not None:
             binding.end(AssistantConversationStatus.CLOSED)
+            # The ended binding stays, and is the phone's newest: reopening an older one
+            # of the same phone would break the rule inbound routing relies on, that only
+            # the newest binding can be active (`newest_binding`). Its texts get the
+            # re-entry reply, and the person taps again.
+            closed = [previous for previous in closed if previous.phone_id != binding.phone_id]
         for previous in closed:
             _reopen(previous)
         if phone is not None:
