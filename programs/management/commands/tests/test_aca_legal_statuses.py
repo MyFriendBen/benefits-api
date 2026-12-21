@@ -104,3 +104,84 @@ class Migration0222LimitsStatusesTest(TestCase):
 
     def test_missing_programs_are_skipped(self) -> None:
         self.migration.limit_statuses(global_apps, None)  # no ma_aca or nc_aca: must not raise
+
+
+class Migration0221LimitsStatusesTest(TestCase):
+    """Covers migration 0221's RunPython, which --nomigrations skips."""
+
+    ROWS = ("il_aca", "ks_aca_ptc", "ma_aca", "mo_aca_ptc", "nc_aca")
+
+    def setUp(self) -> None:
+        self.migration = import_module("programs.migrations.0221_limit_aca_legal_statuses_to_eligible_noncitizens")
+        self.white_label = WhiteLabel.objects.create(name="Test State", code="ts", state_code="TS")
+
+    def _program(self, name: str, statuses: set[str]) -> Program:
+        program = Program.objects.new_program(self.white_label.code, name)
+        program.legal_status_required.set([LegalStatus.for_label(s) for s in statuses])
+        return program
+
+    def _held(self, program: Program) -> set[str]:
+        return set(program.legal_status_required.values_list("status", flat=True))
+
+    def _programs_holding_everything_removed(self) -> dict[str, Program]:
+        return {
+            name: self._program(name, {"citizen", "gc_5plus", *statuses}) for name, statuses in self.migration.CHANGES
+        }
+
+    def test_changes_cover_the_five_rows(self) -> None:
+        self.assertEqual({name for name, _ in self.migration.CHANGES}, set(self.ROWS))
+
+    def test_every_row_drops_refugee_and_all_but_il_drop_work_permission(self) -> None:
+        removed = dict(self.migration.CHANGES)
+        for name in self.ROWS:
+            with self.subTest(program=name):
+                self.assertIn("refugee", removed[name])
+                if name != "il_aca":  # never carried it
+                    self.assertIn("otherWithWorkPermission", removed[name])
+
+    def test_removes_the_listed_statuses_and_keeps_the_rest(self) -> None:
+        programs = self._programs_holding_everything_removed()
+
+        self.migration.limit_statuses(global_apps, None)
+
+        for name, program in programs.items():
+            with self.subTest(program=name):
+                self.assertEqual(self._held(program), {"citizen", "gc_5plus"})
+
+    def test_leaves_statuses_it_does_not_list_alone(self) -> None:
+        # 0221 does not touch the derived health-care labels; 0222 narrows those.
+        program = self._program("ma_aca", {"citizen", "refugee", "otherHealthCareUnder19"})
+
+        self.migration.limit_statuses(global_apps, None)
+
+        self.assertEqual(self._held(program), {"citizen", "otherHealthCareUnder19"})
+
+    def test_second_run_changes_nothing(self) -> None:
+        programs = self._programs_holding_everything_removed()
+        self.migration.limit_statuses(global_apps, None)
+
+        self.migration.limit_statuses(global_apps, None)
+
+        for name, program in programs.items():
+            with self.subTest(program=name):
+                self.assertEqual(self._held(program), {"citizen", "gc_5plus"})
+
+    def test_leaves_other_programs_alone(self) -> None:
+        other = self._program("tx_aca", {"citizen", "refugee"})
+
+        self.migration.limit_statuses(global_apps, None)
+
+        self.assertEqual(self._held(other), {"citizen", "refugee"})
+
+    def test_missing_programs_are_skipped(self) -> None:
+        self.migration.limit_statuses(global_apps, None)  # none of the five rows exist: must not raise
+
+    def test_reverse_restores_what_the_forward_step_removed(self) -> None:
+        programs = self._programs_holding_everything_removed()
+        self.migration.limit_statuses(global_apps, None)
+
+        self.migration.restore_statuses(global_apps, None)
+
+        for (name, statuses), program in zip(self.migration.CHANGES, programs.values()):
+            with self.subTest(program=name):
+                self.assertEqual(self._held(program), {"citizen", "gc_5plus", *statuses})
