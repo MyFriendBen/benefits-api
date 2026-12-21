@@ -127,41 +127,53 @@ def onramp(
     created_phone, phone = _phone_for(number, now)
 
     closed: list[BenjiSmsBinding] = []
-    with transaction.atomic():
-        locked = BenjiSmsPhone.objects.select_for_update().filter(pk=phone.pk).first()
-        if locked is None:
-            # A concurrent on-ramp for this number failed and took back the row it made.
-            raise OnrampError(CONFLICT)
-        phone = locked
-        if phone.revoked_at is not None:
-            return Result(Outcome.REVOKED)
+    try:
+        with transaction.atomic():
+            locked = BenjiSmsPhone.objects.select_for_update().filter(pk=phone.pk).first()
+            if locked is None:
+                # A concurrent on-ramp for this number failed and took back the row it made.
+                raise OnrampError(CONFLICT)
+            phone = locked
+            if phone.revoked_at is not None:
+                return Result(Outcome.REVOKED)
 
-        current = phone.bindings.select_for_update().filter(status=AssistantConversationStatus.ACTIVE).first()
-        here = current is not None and current.conversation.screen_uuid == screen.uuid
+            current = phone.bindings.select_for_update().filter(status=AssistantConversationStatus.ACTIVE).first()
+            here = current is not None and current.conversation.screen_uuid == screen.uuid
+            # Decided here, applied only once the text is out (`_apply_shared`): a send
+            # that fails must leave no mark and no closed binding behind.
+            mark = not here and not phone.is_shared(now) and _screens_within(phone, screen, now) >= SHARED_SCREENS
+            shared = mark or phone.is_shared(now)
 
-        if not here and not phone.is_shared(now) and _screens_within(phone, screen, now) >= SHARED_SCREENS:
-            phone.mark_shared(now + SHARED_WINDOW, now)
+            if not shared:
+                if current is not None and not here:
+                    current.end(AssistantConversationStatus.CLOSED)
+                    closed.append(current)
+                if not here:
+                    other = _close_other_phone_here(phone, screen)
+                    if other is not None:
+                        closed.append(other)
+    except Exception as error:
+        # Nothing was sent: a phone row this request made must not outlive it.
+        if created_phone and not (isinstance(error, OnrampError) and error.code == CONFLICT):
+            _undo(None, phone, [])
+        raise
 
-        if phone.is_shared(now):
-            # The phone moved to another screen, so the one it was on is done with; a
-            # binding left active would route its texts there when the mark lapses.
-            if current is not None:
-                current.end(AssistantConversationStatus.CLOSED)
-            shared = True
-        else:
-            shared = False
-            if current is not None and not here:
-                current.end(AssistantConversationStatus.CLOSED)
-                closed.append(current)
-            if not here:
-                other = _close_other_phone_here(phone, screen)
-                if other is not None:
-                    closed.append(other)
-
+    # Each send re-reads the revocation: a STOP that committed after the check above
+    # must not be answered with a text (proposal v3, decision 4).
     if shared:
-        _send(screen, number, locale, binding=None, invitation=False)
+        if phone.is_revoked_now():
+            return Result(Outcome.REVOKED)
+        try:
+            _send(screen, number, locale, binding=None, invitation=False)
+        except OnrampError as error:
+            if error.code == SEND_UNKNOWN:
+                _apply_shared(phone, mark, current, now)
+            raise
+        _apply_shared(phone, mark, current, now)
         return Result(Outcome.RESULTS_ONLY)
     if here:
+        if phone.is_revoked_now():
+            return Result(Outcome.REVOKED)
         _send(screen, number, locale, binding=current, invitation=True)
         return Result(Outcome.RESENT)
 
@@ -177,6 +189,11 @@ def onramp(
     except Exception:
         _undo(mine, created, closed)
         raise
+    if phone.is_revoked_now():
+        # The STOP came after the binding was made, so `revoke` could not close it. The
+        # phone row stays: it holds the revocation.
+        _undo(mine, None, closed, binding=binding)
+        return Result(Outcome.REVOKED)
     try:
         _send(screen, number, locale, binding=binding, invitation=True)
     except OnrampError as error:
@@ -188,6 +205,25 @@ def onramp(
         _undo(mine, created, closed, binding=binding)
         raise
     return Result(Outcome.INVITED)
+
+
+def _apply_shared(phone: BenjiSmsPhone, mark: bool, current: Optional[BenjiSmsBinding], now: datetime) -> None:
+    """After a shared phone's results text went out (or may have): set the mark if this
+    on-ramp decided it, and close the phone's active binding. The phone moved to another
+    screen, so the one it was on is done with, and a binding left active would route its
+    texts there once the mark lapses."""
+    with transaction.atomic():
+        BenjiSmsPhone.objects.select_for_update().filter(pk=phone.pk).first()
+        if mark:
+            phone.mark_shared(now + SHARED_WINDOW, now)
+        if current is not None:
+            still = (
+                BenjiSmsBinding.objects.select_for_update()
+                .filter(pk=current.pk, status=AssistantConversationStatus.ACTIVE)
+                .first()
+            )
+            if still is not None:
+                still.end(AssistantConversationStatus.CLOSED)
 
 
 def _phone_for(number: str, now: datetime) -> tuple[bool, BenjiSmsPhone]:
@@ -338,9 +374,15 @@ def _send(
         # A gate refused after the view's check: the switch or the flag changed.
         delivery.delete()
         raise OnrampError(DISABLED)
-    BenjiSmsDelivery.objects.filter(pk=delivery.pk).update(
-        outbound_sid=sent.sid, segments=sent.segments, sent_at=timezone.now()
-    )
+    try:
+        BenjiSmsDelivery.objects.filter(pk=delivery.pk).update(
+            outbound_sid=sent.sid, segments=sent.segments, sent_at=timezone.now()
+        )
+    except Exception as e:
+        # Twilio accepted the text, so nothing may be taken back: report it as an
+        # unknown outcome, which keeps the binding so the reply routes.
+        logger.error("Benji SMS on-ramp: text sent but not recorded (%s), delivery %s", type(e).__name__, delivery.pk)
+        raise OnrampError(SEND_UNKNOWN) from None
 
 
 def _undo(
@@ -386,12 +428,18 @@ def _undo(
 def _reopen(binding: BenjiSmsBinding) -> None:
     """Reopen a binding this on-ramp closed, with its conversation, if nothing has
     taken its place since. The database decides: a newer active binding for the phone,
-    or a newer active SMS conversation on the screen, refuses it, and it stays closed.
+    or a newer active SMS conversation on the screen, refuses it, and it stays closed. So
+    does one whose phone sent STOP in the meantime.
     """
     active = AssistantConversationStatus.ACTIVE
     closed = AssistantConversationStatus.CLOSED
     try:
         with transaction.atomic():
+            # A phone that sent STOP while this request ran stays closed: a revoked phone
+            # with an active binding is a state `revoke` exists to prevent.
+            phone = BenjiSmsPhone.objects.select_for_update().filter(pk=binding.phone_id).first()
+            if phone is None or phone.revoked_at is not None:
+                return
             if BenjiSmsBinding.objects.filter(pk=binding.pk, status=closed).update(status=active):
                 AssistantConversation.objects.filter(pk=binding.conversation_id, status=closed).update(status=active)
     except IntegrityError:
@@ -417,7 +465,9 @@ def daily_cap() -> int:
 
 
 def sent_today(now: Optional[datetime] = None) -> int:
-    """On-ramp texts Twilio accepted since midnight UTC.
+    """On-ramp texts started since midnight UTC: sent, with an unknown outcome, or in
+    flight. A row is written before the Twilio call and deleted if nothing went out, so
+    counting by `created_at` sees a text that another request is sending right now.
 
     Counted from the delivery rows, in Postgres, not a cache counter: the cache is
     configured to swallow outages, and a cap that vanishes when Redis is unhealthy is
@@ -425,9 +475,7 @@ def sent_today(now: Optional[datetime] = None) -> int:
     """
     now = now or timezone.now()
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    return BenjiSmsDelivery.objects.filter(
-        kind=BenjiSmsDeliveryKind.ONRAMP, outbound_sid__isnull=False, sent_at__gte=midnight
-    ).count()
+    return BenjiSmsDelivery.objects.filter(kind=BenjiSmsDeliveryKind.ONRAMP, created_at__gte=midnight).count()
 
 
 def allows_test_screens() -> bool:

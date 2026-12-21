@@ -40,7 +40,7 @@ language, and `visible_programs` narrows the context the conversation opens with
 | 201 | `{"outcome": "results_only", "invited": false}` | Shared phone: the results link only, no binding |
 | 400 | `{"code": "consent_required"}` | `consent` is not `true` |
 | 400 | `{"code": "invalid_phone"}` | Not a phone number, or not +1 |
-| 403 | `{"code": "onramp_disabled"}` | Kill switch off, `benji_sms` flag off, DEBUG, or Twilio not configured |
+| 403 | `{"code": "onramp_disabled"}` | Kill switch off, `benji_sms` flag off, DEBUG, Twilio not configured, or `BENJI_SMS_HASH_KEY` missing (logged at ERROR) |
 | 403 | `{"code": "test_screen"}` | `is_test_data` screen, and test screens not allowed here |
 | 404 | `{"detail": "Not found."}` | Unknown or malformed screen |
 | 409 | `{"code": "revoked"}` | The number texted STOP; refused until it texts START |
@@ -56,7 +56,9 @@ language, and `visible_programs` narrows the context the conversation opens with
 
 Decided under a lock on the phone row, in this order:
 
-1. **Revoked** (STOP): refused. START clears it.
+1. **Revoked** (STOP): refused. START clears it. Revocation is read again right before
+   the send, so a STOP that lands while the request runs gets no text, and a binding made
+   meanwhile is taken back.
 2. **Shared**: the results link without the invitation. No binding is opened, and any
    active binding is closed.
 3. **Third distinct screen within 30 days** (bindings in any status count, this screen
@@ -74,8 +76,10 @@ If nothing went out, what the request did is taken back: the conversation it ope
 that it created, and the bindings it closed along the way, which reopen unless something
 has replaced them since. A mistyped number therefore never ends someone else's
 conversation. A send whose outcome is unknown keeps everything, because the person may
-have the text and their reply has to route. Between the close and the reopen, a few
-seconds at most, a text from the closed binding's phone gets the re-entry reply.
+have the text and their reply has to route. Between the close and the reopen (the
+ai-service and Twilio calls, up to about 35 seconds) a text from the closed binding's
+phone gets the re-entry reply. A binding whose phone sent STOP meanwhile stays closed.
+On the shared path nothing is closed or marked until the results text is out.
 
 `consent_version` is `CONSENT_VERSION` in the service module, the frontend's label for
 the consent sentence plus a revision. Bump it whenever the wording changes (MFB-2431).
@@ -91,7 +95,8 @@ the consent sentence plus a revision. Bump it whenever the wording changes (MFB-
 - The throttles follow Save My Results' rules (`SaveResultsRateThrottle`): a rejected
   request costs nothing, and a number's budget counts texts sent, not refusals. Like
   every cache-backed throttle here, they fail open when Redis is down.
-- The daily cap counts today's on-ramp delivery rows that Twilio accepted, in Postgres,
+- The daily cap counts today's on-ramp delivery rows (sent, unknown outcome, or in
+  flight; a row whose send failed is deleted), in Postgres,
   so it holds when the cache is down. Requests that pass the check at the same moment
   can go a few past it.
 - Each request refused by the cap logs `Benji SMS on-ramp alarm (daily cap): N on-ramp

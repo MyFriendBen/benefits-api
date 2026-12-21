@@ -26,6 +26,7 @@ import uuid
 from collections.abc import Mapping
 from typing import Optional
 
+from django.core.exceptions import ImproperlyConfigured
 from django.shortcuts import get_object_or_404
 from rest_framework import exceptions, parsers, status, views
 from rest_framework.request import Request
@@ -143,6 +144,11 @@ class BenjiSmsOnrampView(views.APIView):
         visible = _visible_programs(body)
         try:
             result = service.onramp(screen, number, locale, lambda: _build_context(screen, visible))
+        except ImproperlyConfigured:
+            # BENJI_SMS_HASH_KEY missing or short (benji_sms_hash): the channel cannot
+            # work here, which is "disabled", not a crash per request.
+            logger.error("Benji SMS on-ramp refused: BENJI_SMS_HASH_KEY is not configured.")
+            return _refuse(service.DISABLED, status.HTTP_403_FORBIDDEN), False
         except service.OnrampError as error:
             texted = error.code == service.SEND_UNKNOWN
             return _refuse(error.code, _ERROR_STATUS[error.code]), texted

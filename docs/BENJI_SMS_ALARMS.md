@@ -146,6 +146,8 @@ using the form to text numbers. See [BENJI_SMS_ONRAMP.md](BENJI_SMS_ONRAMP.md#li
    action interval):
    - logger `screener.management.commands.check_benji_sms_delivery`
    - logger `integrations.services.communications.twilio_signature`, level error
+   - logger `screener.benji_sms_onramp`, level error: the on-ramp's daily cap, which
+     refuses every white label until midnight UTC (MFB-3059)
    - optionally logger `screener.benji_sms_status`, level error: a signed callback with no
      SID or status.
 

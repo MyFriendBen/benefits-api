@@ -378,7 +378,7 @@ class DailyCapTests(OnrampTestCase):
         at = at or timezone.now()
         for _ in range(count):
             BenjiSmsDelivery.objects.create(
-                kind=BenjiSmsDeliveryKind.ONRAMP, outbound_sid=f"SM{uuid.uuid4().hex}", sent_at=at
+                kind=BenjiSmsDeliveryKind.ONRAMP, outbound_sid=f"SM{uuid.uuid4().hex}", sent_at=at, created_at=at
             )
 
     @override_settings(BENJI_SMS_ONRAMP_DAILY_CAP="2")
@@ -393,18 +393,25 @@ class DailyCapTests(OnrampTestCase):
         self.assertTrue(call.args[0].startswith(view.ALARM_PREFIX))
         self.assertNotIn(PHONE, str(call))
 
-    @override_settings(BENJI_SMS_ONRAMP_DAILY_CAP="2")
-    def test_cap_counts_only_todays_accepted_onramp_texts(self, alarm: MagicMock) -> None:
+    @override_settings(BENJI_SMS_ONRAMP_DAILY_CAP="3")
+    def test_cap_counts_todays_sent_onramp_texts(self, alarm: MagicMock) -> None:
         yesterday = timezone.now().replace(hour=0, minute=0) - timedelta(minutes=1)
         self.sent(5, at=yesterday)
         self.sent(1)
-        # Not accepted by Twilio, and not on-ramp texts: neither counts.
+        # An unknown outcome may have gone out, and one in flight is about to: both count.
         BenjiSmsDelivery.objects.create(kind=BenjiSmsDeliveryKind.ONRAMP, sent_at=timezone.now())
+        # Not an on-ramp text: does not count.
         BenjiSmsDelivery.objects.create(
             kind=BenjiSmsDeliveryKind.FIXED, outbound_sid=f"SM{9999:032x}", sent_at=timezone.now()
         )
 
         self.assertEqual(self.post().status_code, status.HTTP_201_CREATED)
+        self.assert_refused(self.post(), view.DAILY_CAP, status.HTTP_429_TOO_MANY_REQUESTS)
+
+    @override_settings(BENJI_SMS_ONRAMP_DAILY_CAP="1")
+    def test_a_text_in_flight_counts(self, alarm: MagicMock) -> None:
+        BenjiSmsDelivery.objects.create(kind=BenjiSmsDeliveryKind.ONRAMP)
+
         self.assert_refused(self.post(), view.DAILY_CAP, status.HTTP_429_TOO_MANY_REQUESTS)
         alarm.assert_called_once()
 
@@ -458,13 +465,92 @@ class FailureTests(OnrampTestCase):
         self.assertFalse(BenjiSmsPhone.objects.filter(phone_hash=phone_hash(PHONE)).exists())
 
     def test_ai_service_failure_reopens_what_it_closed(self) -> None:
-        old = self.bind(screen=self.make_screen())
+        own = self.bind(screen=self.make_screen())
+        others = self.bind(OTHER_PHONE)
         self.ai.fail = requests.ConnectionError()
 
-        self.post()
+        self.assert_refused(self.post(), service.UPSTREAM, status.HTTP_502_BAD_GATEWAY)
 
-        old.refresh_from_db()
-        self.assertEqual(old.status, AssistantConversationStatus.ACTIVE)
+        for binding in (own, others):
+            binding.refresh_from_db()
+            self.assertEqual(binding.status, AssistantConversationStatus.ACTIVE)
+
+    def test_a_phone_that_stopped_meanwhile_is_not_reopened(self) -> None:
+        binding = self.bind()
+        binding.end(AssistantConversationStatus.CLOSED)
+        binding.phone.revoke()
+
+        service._reopen(binding)
+
+        binding.refresh_from_db()
+        self.assertEqual(binding.status, AssistantConversationStatus.CLOSED)
+
+    def test_failed_send_on_the_shared_path_leaves_no_mark(self) -> None:
+        """A third screen decides the mark, but nothing went out: no mark, and the binding
+        the phone had stays open."""
+        closed = self.bind(screen=self.make_screen(), status=AssistantConversationStatus.CLOSED)
+        closed.conversation.status = AssistantConversationStatus.CLOSED
+        closed.conversation.save()
+        active = self.bind(screen=self.make_screen())
+        self.create.side_effect = TwilioRestException(500, "uri", "Twilio is down", code=20500)
+
+        self.assert_refused(self.post(), service.SEND_FAILED, status.HTTP_502_BAD_GATEWAY)
+
+        phone = BenjiSmsPhone.objects.get()
+        self.assertIsNone(phone.shared_until)
+        self.assertIsNone(phone.shared_at)
+        active.refresh_from_db()
+        self.assertEqual(active.status, AssistantConversationStatus.ACTIVE)
+
+    def test_a_stop_during_the_request_gets_no_text(self) -> None:
+        """A STOP that commits after the revocation check, while ai-service opens the
+        conversation: no text, and the binding just made is taken back."""
+        phone = BenjiSmsPhone.objects.create(phone_hash=phone_hash(PHONE))
+        real = self.ai.__call__
+
+        def stop_midway(*args: Any, **kwargs: Any) -> MagicMock:
+            response = real(*args, **kwargs)
+            phone.revoke()
+            return response
+
+        with patch("screener.assistant.ai_service_request", side_effect=stop_midway):
+            self.assert_refused(self.post(), view.REVOKED, status.HTTP_409_CONFLICT)
+
+        self.create.assert_not_called()
+        self.assertFalse(BenjiSmsBinding.objects.filter(status=AssistantConversationStatus.ACTIVE).exists())
+        phone.refresh_from_db()
+        self.assertIsNotNone(phone.revoked_at)
+
+    def test_a_stop_before_a_resend_gets_no_text(self) -> None:
+        binding = self.bind()
+        with patch.object(BenjiSmsPhone, "is_revoked_now", return_value=True):
+            self.assert_refused(self.post(), view.REVOKED, status.HTTP_409_CONFLICT)
+        self.create.assert_not_called()
+        binding.refresh_from_db()
+
+    def test_a_failed_record_after_twilio_accepted_keeps_the_binding(self) -> None:
+        real_update = BenjiSmsDelivery.objects.filter
+
+        def failing_filter(*args: Any, **kwargs: Any) -> Any:
+            qs = real_update(*args, **kwargs)
+            if "pk" in kwargs:
+                broken = MagicMock(wraps=qs)
+                broken.update.side_effect = RuntimeError("connection lost")
+                return broken
+            return qs
+
+        with patch.object(BenjiSmsDelivery.objects, "filter", side_effect=failing_filter):
+            self.assert_refused(self.post(), service.SEND_UNKNOWN, status.HTTP_502_BAD_GATEWAY)
+
+        self.create.assert_called_once()
+        self.assertEqual(BenjiSmsBinding.objects.get().status, AssistantConversationStatus.ACTIVE)
+
+    @override_settings(BENJI_SMS_HASH_KEY="")
+    def test_missing_hash_key_is_disabled_not_a_crash(self) -> None:
+        with patch.object(view.logger, "error") as alarm:
+            self.assert_refused(self.post(), service.DISABLED, status.HTTP_403_FORBIDDEN)
+        alarm.assert_called_once()
+        self.create.assert_not_called()
 
     def test_a_closed_binding_stays_closed_once_something_replaced_it(self) -> None:
         old = self.bind(screen=self.make_screen())
