@@ -96,6 +96,19 @@ def _strip_from_translation(translation_id: int, sentence: str) -> bool:
             f"Translation '{translation.label}' has text besides the passed deadline that can't be machine "
             f"translated. Edit it in the admin instead."
         )
+    # A protected row (no_auto and hand-edited) is skipped by the machine write below, and would keep the
+    # old date in its own language. Stop before anything changes rather than report success.
+    if translation.no_auto:
+        protected = [
+            lang
+            for lang in Translate.languages
+            if Translation.objects.language(lang).get(pk=translation_id).edited
+        ]
+        if protected:
+            raise RuntimeError(
+                f"Translation '{translation.label}' is protected from machine translation and hand-edited in "
+                f"{', '.join(protected)}, so the passed deadline would stay there. Edit it in the admin instead."
+            )
     # strict, so a language Google mangles stops the migration instead of keeping the old date
     translated = Translate().bulk_translate(Translate.languages, [remaining]).get(remaining, {})
     Translation.objects.edit_translation_by_id(translation_id, settings.LANGUAGE_CODE, remaining, manual=True)

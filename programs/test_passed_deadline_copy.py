@@ -126,6 +126,32 @@ class RemovePassedDeadlinesTests(TestCase):
 
         self.assertEqual(_text(warning.message_id), text)
 
+    def test_hand_edited_protected_translation_stops_the_migration_before_english_changes(self) -> None:
+        text = f"Open to Denver students. {MYSPARK_SENTENCE}."
+        warning = self._myspark(text)
+        Translation.objects.filter(pk=warning.message_id).update(no_auto=True)
+        Translation.objects.edit_translation_by_id(
+            warning.message_id, OTHER_LANG, "Abierto. Antes del 30 de septiembre de 2026.", manual=True
+        )
+
+        translate = _fake_translate({})
+        with patch.object(migration, "Translate", translate):
+            with self.assertRaises(RuntimeError):
+                self._run()
+
+        translate.return_value.bulk_translate.assert_not_called()
+        self.assertEqual(_text(warning.message_id), text)
+
+    def test_protected_translation_without_hand_edits_is_still_retranslated(self) -> None:
+        warning = self._myspark(f"Open to Denver students. {MYSPARK_SENTENCE}.")
+        Translation.objects.filter(pk=warning.message_id).update(no_auto=True)
+        translated = {lang: f"{lang}: Open to Denver students." for lang in ALL_LANGS}
+
+        with patch.object(migration, "Translate", _fake_translate({"Open to Denver students.": translated})):
+            self._run()
+
+        self.assertEqual(_text(warning.message_id, OTHER_LANG), "es: Open to Denver students.")
+
     def test_text_that_cannot_be_machine_translated_stops_the_migration(self) -> None:
         self._myspark(f"Open to Denver students. {MYSPARK_SENTENCE}.")
 
