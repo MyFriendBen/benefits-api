@@ -124,6 +124,13 @@ REST_FRAMEWORK = {
         "message_ip_day": throttle_rate("MESSAGE_IP_DAY_RATE", "500/day"),
         "message_phone": throttle_rate("MESSAGE_PHONE_RATE", "5/hour"),
         "message_phone_day": throttle_rate("MESSAGE_PHONE_DAY_RATE", "10/day"),
+        # The Benji SMS on-ramp (MFB-3059) texts the number with an invitation and opens
+        # a binding, so it is tighter than Save My Results. Per phone it counts texts
+        # sent, like the message limits; screener.throttles.BenjiOnrampRateThrottle.
+        "benji_onramp_ip": throttle_rate("BENJI_ONRAMP_IP_RATE", "10/hour"),
+        "benji_onramp_ip_day": throttle_rate("BENJI_ONRAMP_IP_DAY_RATE", "30/day"),
+        "benji_onramp_phone": throttle_rate("BENJI_ONRAMP_PHONE_RATE", "3/hour"),
+        "benji_onramp_phone_day": throttle_rate("BENJI_ONRAMP_PHONE_DAY_RATE", "5/day"),
     },
 }
 
@@ -371,6 +378,12 @@ django_heroku.settings(locals())
 LOGGING["loggers"]["screener.benji_sms_inbound"] = {"handlers": ["console"], "level": "INFO"}
 # Likewise the status callback's one line per post (MFB-2441).
 LOGGING["loggers"]["screener.benji_sms_status"] = {"handlers": ["console"], "level": "INFO"}
+# Likewise the on-ramp's one line per request that texted (MFB-3059), and its refusals.
+LOGGING["loggers"]["screener.benji_sms_onramp"] = {"handlers": ["console"], "level": "INFO"}
+LOGGING["loggers"]["integrations.services.communications.benji_sms_onramp"] = {
+    "handlers": ["console"],
+    "level": "INFO",
+}
 # Likewise the worker's one line per turn (MFB-2440), the trace of a turn that ends
 # without a send.
 LOGGING["loggers"]["integrations.services.communications.benji_sms_turn"] = {"handlers": ["console"], "level": "INFO"}
@@ -517,6 +530,14 @@ BENJI_SMS_OUTBOUND_ENABLED = config("BENJI_SMS_OUTBOUND_ENABLED", default="")
 # every binding, which expires every SMS conversation: a deliberate operation, never
 # routine. Generate with: python -c "import secrets; print(secrets.token_hex(32))"
 BENJI_SMS_HASH_KEY = config("BENJI_SMS_HASH_KEY", default="")
+# The Benji SMS on-ramp (MFB-3059, docs/BENJI_SMS_ONRAMP.md). The most on-ramp texts sent
+# per UTC day, across every white label; past it the on-ramp answers "try again
+# tomorrow" and logs an alarm. Parsed where it is used, so a typo falls back to the
+# default with a warning rather than failing at startup (benji_sms_onramp.daily_cap).
+BENJI_SMS_ONRAMP_DAILY_CAP = config("BENJI_SMS_ONRAMP_DAILY_CAP", default="500")
+# Test screens (`Screen.is_test_data`) are refused by the on-ramp unless this is true.
+# Read fail-closed. Staging sets it for QA; production never does.
+BENJI_SMS_ONRAMP_ALLOW_TEST_SCREENS = config("BENJI_SMS_ONRAMP_ALLOW_TEST_SCREENS", default="")
 
 # Celery (MFB-2436), for the Benji SMS worker. Runbook: docs/BENJI_SMS_WORKER.md.
 #

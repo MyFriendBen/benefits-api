@@ -129,6 +129,13 @@ probing the URLs. A steady stream of `mismatch` is a misconfiguration that is dr
 every text: a rotated `TWILIO_TOKEN`, or a `BACKEND_DOMAIN` that does not match the URL on
 the number. `no_token` means `TWILIO_TOKEN` is unset.
 
+### As they happen: on-ramp daily cap
+
+Each request the on-ramp refuses for its daily cap (MFB-3059) logs `Benji SMS on-ramp
+alarm (daily cap): N on-ramp texts sent today (UTC), cap M; refusing.` Real demand that
+outgrows the cap means raising `BENJI_SMS_ONRAMP_DAILY_CAP`. A sudden spike is someone
+using the form to text numbers. See [BENJI_SMS_ONRAMP.md](BENJI_SMS_ONRAMP.md#limits).
+
 ## Setup
 
 1. **Scheduler jobs**, in the Scheduler add-on's dashboard, beside the broker check:
