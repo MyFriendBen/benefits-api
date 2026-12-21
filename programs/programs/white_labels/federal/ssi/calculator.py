@@ -2,15 +2,13 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Iterable, Optional
 
-from sentry_sdk import capture_message
-
 from programs.framework.base import Eligibility, MemberEligibility, ProgramCalculator
 from screener.models import HouseholdMember
 from screener.allowed_values import HEAD_OF_HOUSEHOLD_RELATIONSHIP
 
 
 @dataclass(frozen=True)
-class SsiYear:
+class SsiFigures:
     """One benefit year's figures. The student exclusion's yearly cap is not modelled: earlier
     months' earnings are unknown."""
 
@@ -37,20 +35,20 @@ class SsiYear:
         return self.couple_fbr if people >= 2 else self.individual_fbr
 
 
-# Spec section 7 (rates), 4.8 (income exclusions) and 4.9 (resource limits), by benefit year.
-SSI_YEARS: dict[int, SsiYear] = {
-    2026: SsiYear(
-        individual_fbr=994,
-        couple_fbr=1_491,
-        student_exclusion=2_410,
-        individual_resource_limit=2_000,
-        couple_resource_limit=3_000,
-        general_exclusion=20,
-        earned_exclusion=65,
-        infrequent_earned_margin=30,
-        infrequent_unearned_margin=60,
-    ),
-}
+# Spec section 7 (rates), 4.8 (income exclusions) and 4.9 (resource limits): the 2027 figures. The
+# spec switches from the 2026 figures on 2027-01-01; these ship before then with no date switch,
+# since no release can go out on the day, so a late-December screening sees the 2027 rate.
+SSI_FIGURES = SsiFigures(
+    individual_fbr=1_029,
+    couple_fbr=1_544,
+    student_exclusion=2_500,
+    individual_resource_limit=2_000,
+    couple_resource_limit=3_000,
+    general_exclusion=20,
+    earned_exclusion=65,
+    infrequent_earned_margin=30,
+    infrequent_unearned_margin=60,
+)
 
 SSI_INCOME_TYPE = "sSI"
 TANF_INCOME_TYPE = "cashAssistance"
@@ -135,25 +133,9 @@ class FederalSsi(ProgramCalculator):
 
     # Parameters
 
-    @cached_property
-    def benefit_year(self) -> int:
-        """The program's configured year, or the screening year when none is set."""
-        if self.program.year is not None:
-            return int(self.program.year.period)
-
-        return self.screen.get_reference_date().year
-
-    @cached_property
-    def params(self) -> SsiYear:
-        """The benefit year's figures; a year the table lacks uses the latest and reports to
-        Sentry rather than raising, since an exception here fails every white label's results."""
-        year = self.benefit_year
-        if year in SSI_YEARS:
-            return SSI_YEARS[year]
-
-        latest = max(SSI_YEARS)
-        capture_message(f"No federal SSI parameters for {year}; using {latest}.", level="error")
-        return SSI_YEARS[latest]
+    @property
+    def params(self) -> SsiFigures:
+        return SSI_FIGURES
 
     # Household structure
 
