@@ -1,6 +1,9 @@
+import math
+
 from integrations.services.sheets.cache import GoogleSheetsCache
 from programs.framework.base import MemberEligibility, ProgramCalculator, Eligibility
 import programs.framework.eligibility_messages as messages
+from programs.framework.pe_dependencies.spm import NcSccaCountableIncomeDependency
 from programs.co_county_zips import counties_from_screen
 
 
@@ -45,6 +48,9 @@ class NCHeadStart(ProgramCalculator):
     countable_income_types = ["wages", "selfEmployment", "unemployment", "pension", "veteran"]
     # Automatic eligibility for households receiving these benefits
     presumptive_eligibility = ["snap", "tanf", "ssi"]
+    # Parent fee: 10% of monthly household income, one fee per household.
+    # Income uses NC SCCA rules (child support counts, SSI does not).
+    parent_fee_income_types = NcSccaCountableIncomeDependency.income_types
     dependencies = ["age", "household_size", "income_frequency", "income_type", "income_amount", "zipcode"]
 
     def household_eligible(self, e: Eligibility):
@@ -106,7 +112,8 @@ class NCHeadStart(ProgramCalculator):
     def household_value(self):
         """
         Calculate estimated annual savings based on county market rates and children's ages.
-        Formula: Sum of (monthly market rates * 12) for all eligible children
+        Formula: (sum of the monthly market rates of all eligible members - monthly parent fee) * 12,
+        not less than 0. The fee is taken once for the household, not once per child.
         """
         counties = counties_from_screen(self.screen)
         market_rates_data = NCHeadStart.market_rates.get_data()
@@ -120,7 +127,7 @@ class NCHeadStart(ProgramCalculator):
         if not county_rates:
             return 0
 
-        total_annual_rate = 0
+        total_monthly_rate = 0
 
         # Calculate total market rate for all eligible children
         for member in self.screen.household_members.all():
@@ -152,10 +159,20 @@ class NCHeadStart(ProgramCalculator):
             elif 6 <= age <= 12:
                 monthly_rate = county_rates["school_age"]
 
-            # Annual rate (monthly * 12)
-            total_annual_rate += monthly_rate * 12
+            total_monthly_rate += monthly_rate
 
-        return total_annual_rate
+        monthly_value = max(0, total_monthly_rate - self._monthly_parent_fee())
+
+        return monthly_value * 12
+
+    def _monthly_parent_fee(self) -> int:
+        """
+        10% of the household's monthly income (SCCA income rules), rounded down to whole dollars.
+        Income is rounded to 6 decimals first to remove float errors: weekly income of $800
+        becomes $3,479.9999999... a month. Rounding to cents could round up across a dollar.
+        """
+        monthly_income = self.screen.calc_gross_income("monthly", NCHeadStart.parent_fee_income_types)
+        return max(0, math.floor(round(monthly_income, 6) / 10))
 
     def member_value(self, member):
         """
