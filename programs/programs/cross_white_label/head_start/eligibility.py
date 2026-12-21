@@ -4,10 +4,12 @@ import programs.framework.eligibility_messages as messages
 from programs.framework.base import Eligibility, ProgramCalculator
 from programs.framework.pe_dependencies.receipt import (
     SSI_INCOME_TYPE,
+    TANF_INCOME_TYPE,
     screen_reports_snap,
-    screen_reports_tanf,
 )
 from screener.models import HouseholdMember
+
+ROOMMATE = "roommate"
 
 
 class HeadStartEligibility(ProgramCalculator, abstract=True):
@@ -87,11 +89,28 @@ class HeadStartEligibility(ProgramCalculator, abstract=True):
         return int(self.program.year.get_limit(self.screen.household_size))
 
     def _public_assistance_eligible(self) -> bool:
-        """Receives TANF, SSI or SNAP, or is eligible for one of the state's own."""
+        """
+        Receives TANF, SSI or SNAP, or is eligible for one of the state's own.
+
+        Public assistance counts only for the family (45 CFR 1301.20), so a roommate's cash
+        assistance and SSI income are left out. A ticked benefit and a program's eligibility
+        are still read for the whole household, because the screener records those per
+        household, not per person (spec `public_assistance_family_unit`).
+        """
         return (
             screen_reports_snap(self.screen)
-            or screen_reports_tanf(self.screen)
+            or self.screen.has_base_benefit("tanf")
             or self.screen.has_base_benefit("ssi")
-            or self.screen.calc_gross_income("yearly", [SSI_INCOME_TYPE]) > 0
+            or self._family_reports_cash_assistance_or_ssi()
             or self.any_program_eligible(self.gates_on_any)
+        )
+
+    def _family_reports_cash_assistance_or_ssi(self) -> bool:
+        """A member who is not a roommate reports cash assistance or SSI income. A boyfriend or
+        girlfriend stays in, since the screener records relationships to the head of household,
+        not to the child, and they may be the child's other parent."""
+        return any(
+            member.calc_gross_income("yearly", [TANF_INCOME_TYPE, SSI_INCOME_TYPE]) > 0
+            for member in self.screen.household_members.all()
+            if member.relationship != ROOMMATE
         )
