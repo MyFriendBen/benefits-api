@@ -53,6 +53,16 @@ class FederalWicTestCase(CustomCalculatorTestCase):
         _write_current_benefits(screen, [name])
         screen.invalidate_current_benefits_cache()
 
+    def screener_missing_fields(self, screen: Screen):
+        """The missing set the screener builds for the screen, as `can_calc` sees it.
+
+        `age` is dropped: these fixtures store birth dates (`stores_age = False`), so the
+        screener would report it missing for every household here.
+        """
+        missing = screen.missing_fields()
+        missing.discard("age")
+        return missing
+
     def assert_eligible(self, e: Eligibility, members: int = 1) -> None:
         self.assertTrue(e.eligible)
         self.assertEqual(e.value, members * ANNUAL_VALUE)
@@ -76,9 +86,10 @@ class TestRegistration(FederalWicTestCase):
         rather than dropping the program."""
         self.assertNotIn("pregnant", FederalWic.dependencies)
 
-    def test_income_type_is_a_dependency(self):
-        """TANF reported as income is read by its type."""
-        self.assertIn("income_type", FederalWic.dependencies)
+    def test_income_type_is_not_a_dependency(self):
+        """Only the TANF route reads the income type. Requiring it would let one income stream
+        with no type drop WIC from a household on SNAP."""
+        self.assertNotIn("income_type", FederalWic.dependencies)
 
     def test_insurance_is_not_a_dependency(self):
         """Medicaid is one way in among several; a screen with no insurance answer loses that
@@ -139,6 +150,23 @@ class TestScenarios(FederalWicTestCase):
         self.add_income(self.member(screen, 0), 300, income_type=TANF_INCOME_TYPE)
 
         self.assert_eligible(self.calculate(screen))
+
+    def test_an_income_stream_with_no_type_does_not_remove_snap_eligibility(self):
+        screen = self.household(("headOfHousehold", 30), ("child", 2), wages=60_000)
+        self.receive(screen, "snap")
+        self.add_income(self.member(screen, 0), 300, income_type=None)
+
+        missing = self.screener_missing_fields(screen)
+        self.assertIn("income_type", missing)
+
+        self.assertTrue(self.make_calculator(screen, missing=missing).can_calc())
+        self.assert_eligible(self.calculate(screen, missing=missing))
+
+    def test_an_income_stream_with_no_type_is_not_read_as_tanf(self):
+        screen = self.household(("headOfHousehold", 30), ("child", 2), wages=70_000)
+        self.add_income(self.member(screen, 0), 300, income_type=None)
+
+        self.assert_ineligible(self.calculate(screen, missing=self.screener_missing_fields(screen)))
 
     def test_scenario_18_over_the_limit_with_other_cash_assistance_entered_as_income(self):
         screen = self.household(("headOfHousehold", 30), ("child", 2), wages=70_000)

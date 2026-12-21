@@ -42,7 +42,11 @@ class FederalWic(ProgramCalculator):
 
     # Not `pregnant`: the Get Ahead apps never send it, and a missing answer already reads as
     # not pregnant (`is True`), so requiring it would drop WIC from every one of their screens.
-    dependencies = ["age", "household_size", "income_amount", "income_frequency", "income_type"]
+    #
+    # Not `income_type` either: only the TANF route reads it, and an income stream with no type
+    # would otherwise gate the whole calculator and drop WIC from a household on SNAP. A stream
+    # with no type is simply not read as TANF; it still counts toward income as it always did.
+    dependencies = ["age", "household_size", "income_amount", "income_frequency"]
 
     def member_eligible(self, e: MemberEligibility) -> None:
         member = e.member
