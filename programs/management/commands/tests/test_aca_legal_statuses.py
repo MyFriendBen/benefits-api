@@ -11,14 +11,28 @@ rows are narrowed in live databases by migrations 0221 and 0222.
 the migration tests below assert against those.
 """
 
-import importlib.util
-from pathlib import Path
+from importlib import import_module
 
-from django.test import SimpleTestCase
+from django.apps import apps as global_apps
+from django.test import SimpleTestCase, TestCase
 
 from programs.management.commands.tests.test_five_year_bar_legal_statuses import load_program
+from programs.models import LegalStatus, Program
+from screener.models import WhiteLabel
 
 ACA_PROGRAMS_WITH_CONFIG = ("ks_aca_ptc", "mo_aca_ptc", "tx_aca")
+# Statuses H.R. 1 excludes from 2027: the user-picked ones, and the derived health-care ones the
+# results page links to them.
+EXCLUDED_STATUSES = {
+    "refugee",
+    "otherWithWorkPermission",
+    "non_citizen",
+    "otherHealthCareUnder19",
+    "otherHealthCarePregnant",
+    "lawfulHealthCareUnder19",
+    "lawfulHealthCarePregnant",
+    "otherHealthCareUnder21",
+}
 
 
 class AcaLegalStatusesTest(SimpleTestCase):
@@ -26,7 +40,7 @@ class AcaLegalStatusesTest(SimpleTestCase):
         for name in ACA_PROGRAMS_WITH_CONFIG:
             with self.subTest(program=name):
                 declared = set(load_program(name)["program"]["legal_status_required"])
-                self.assertFalse(declared & {"refugee", "otherWithWorkPermission", "non_citizen"}, declared)
+                self.assertFalse(declared & EXCLUDED_STATUSES, declared)
 
     def test_kansas_and_missouri_declare_the_2027_list(self) -> None:
         for name in ("ks_aca_ptc", "mo_aca_ptc"):
@@ -35,74 +49,58 @@ class AcaLegalStatusesTest(SimpleTestCase):
                 self.assertEqual(declared, {"citizen", "gc_5plus", "gc_5less"})
 
 
-def _migration(number: str, name: str):
-    path = Path(__file__).resolve().parents[3] / "migrations" / f"{number}_{name}.py"
-    spec = importlib.util.spec_from_file_location(f"m{number}", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+class Migration0222LimitsStatusesTest(TestCase):
+    """Covers migration 0222's RunPython, which --nomigrations skips."""
 
+    ALLOWED = {"citizen", "gc_5plus", "gc_5less", "gc_18plus_no5", "gc_under18_no5"}
 
-class AcaMigrationsCoverEveryExcludedStatusTest(SimpleTestCase):
-    """
-    The PolicyEngine ACA rows without a config are narrowed only by migration. The results page
-    shows a program when any label on its list matches the household's picked or derived status,
-    so one leftover label is enough to show the credit to a household H.R. 1 excludes. 0222 exists
-    because `otherHealthCareUnder19` and `otherHealthCarePregnant` were missed by 0221.
-    """
+    def setUp(self) -> None:
+        self.migration = import_module("programs.migrations.0222_remove_health_care_statuses_from_ma_nc_aca")
+        self.ma = WhiteLabel.objects.create(name="Massachusetts", code="ma", state_code="MA")
+        self.nc = WhiteLabel.objects.create(name="North Carolina", code="nc", state_code="NC")
 
-    ROWS = ("il_aca", "ks_aca_ptc", "ma_aca", "mo_aca_ptc", "nc_aca")
-    # Statuses H.R. 1 excludes from 2027: the user-picked ones, and the derived health-care ones the
-    # results page links to them.
-    EXCLUDED = {
-        "refugee",
-        "otherWithWorkPermission",
-        "non_citizen",
-        "otherHealthCareUnder19",
-        "otherHealthCarePregnant",
-    }
+    def _program(self, white_label: WhiteLabel, name: str, statuses: set[str]) -> Program:
+        program = Program.objects.new_program(white_label.code, name)
+        program.legal_status_required.set([LegalStatus.for_label(s) for s in statuses])
+        return program
 
-    @classmethod
-    def setUpClass(cls) -> None:
-        super().setUpClass()
-        cls.m0221 = _migration("0221", "limit_aca_legal_statuses_to_eligible_noncitizens")
-        cls.m0222 = _migration("0222", "remove_health_care_statuses_from_ma_nc_aca")
+    def _held(self, program: Program) -> set[str]:
+        return set(program.legal_status_required.values_list("status", flat=True))
 
-    def _removed(self) -> dict[str, set[str]]:
-        removed: dict[str, set[str]] = {}
-        for migration in (self.m0221, self.m0222):
-            for name, statuses in migration.CHANGES:
-                removed.setdefault(name, set()).update(statuses)
-        return removed
+    def test_the_allowed_list_matches_the_migration(self) -> None:
+        self.assertEqual(set(self.migration.ALLOWED_STATUSES), self.ALLOWED)
+        self.assertFalse(self.ALLOWED & EXCLUDED_STATUSES)
 
-    def test_ma_and_nc_lose_the_derived_health_care_labels(self) -> None:
-        removed = self._removed()
-        for name in ("ma_aca", "nc_aca"):
-            with self.subTest(program=name):
-                self.assertTrue({"otherHealthCareUnder19", "otherHealthCarePregnant"} <= removed[name])
+    def test_narrows_rows_to_the_allowed_list(self) -> None:
+        ma = self._program(self.ma, "ma_aca", self.ALLOWED - {"gc_5less"} | EXCLUDED_STATUSES)
+        nc = self._program(self.nc, "nc_aca", self.ALLOWED | EXCLUDED_STATUSES)
 
-    def test_every_pe_aca_row_drops_refugee(self) -> None:
-        removed = self._removed()
-        for name in self.ROWS:
-            with self.subTest(program=name):
-                self.assertIn("refugee", removed.get(name, set()))
+        self.migration.limit_statuses(global_apps, None)
 
-    def test_every_row_but_il_drops_other_with_work_permission(self) -> None:
-        removed = self._removed()
-        for name in self.ROWS:
-            if name == "il_aca":  # never carried it
-                continue
-            with self.subTest(program=name):
-                self.assertIn("otherWithWorkPermission", removed.get(name, set()))
+        self.assertEqual(self._held(ma), self.ALLOWED - {"gc_5less"})
+        self.assertEqual(self._held(nc), self.ALLOWED)
 
-    def test_migrations_remove_only_excluded_statuses(self) -> None:
-        for number, migration in (("0221", self.m0221), ("0222", self.m0222)):
-            for name, statuses in migration.CHANGES:
-                with self.subTest(migration=number, program=name):
-                    self.assertTrue(set(statuses) <= self.EXCLUDED, statuses)
+    def test_does_not_add_statuses_a_row_lacked(self) -> None:
+        nc = self._program(self.nc, "nc_aca", {"citizen", "refugee"})
 
-    def test_0222_runs_after_0221(self) -> None:
-        self.assertIn(
-            ("programs", "0221_limit_aca_legal_statuses_to_eligible_noncitizens"),
-            self.m0222.Migration.dependencies,
-        )
+        self.migration.limit_statuses(global_apps, None)
+
+        self.assertEqual(self._held(nc), {"citizen"})
+
+    def test_second_run_changes_nothing(self) -> None:
+        nc = self._program(self.nc, "nc_aca", self.ALLOWED | EXCLUDED_STATUSES)
+        self.migration.limit_statuses(global_apps, None)
+
+        self.migration.limit_statuses(global_apps, None)
+
+        self.assertEqual(self._held(nc), self.ALLOWED)
+
+    def test_leaves_other_programs_alone(self) -> None:
+        other = self._program(self.nc, "tx_aca", {"citizen", "refugee"})
+
+        self.migration.limit_statuses(global_apps, None)
+
+        self.assertEqual(self._held(other), {"citizen", "refugee"})
+
+    def test_missing_programs_are_skipped(self) -> None:
+        self.migration.limit_statuses(global_apps, None)  # no ma_aca or nc_aca: must not raise
