@@ -230,6 +230,18 @@ class HappyPathTests(OnrampTestCase):
         self.build_context.assert_called_once()
         self.assertEqual(AssistantConversation.objects.filter(screen_uuid=self.screen.uuid).count(), 1)
 
+    def test_resend_still_texts_when_the_context_cannot_be_built(self) -> None:
+        self.bind()
+        self.build_context.side_effect = RuntimeError("programs stack")
+
+        self.assertEqual(self.post().json(), {"outcome": "resent", "invited": True})
+        self.create.assert_called_once()
+
+    def test_start_call_leaves_room_for_the_send_within_the_router_timeout(self) -> None:
+        with patch("screener.assistant.ai_service_request", side_effect=self.ai) as start:
+            self.post()
+        self.assertLessEqual(start.call_args.kwargs["timeout"] + 10, 25)
+
     def test_resend_still_texts_when_ai_service_is_down(self) -> None:
         binding = self.bind()
         self.ai.fail = requests.ConnectionError()
@@ -348,12 +360,23 @@ class RefusalTests(OnrampTestCase):
         binding = self.bind()
         binding.phone.revoke()
 
-        self.assert_refused(self.post(), view.REVOKED, status.HTTP_409_CONFLICT)
+        self.assert_refused(self.post(), service.UNTEXTABLE, status.HTTP_422_UNPROCESSABLE_ENTITY)
         self.create.assert_not_called()
         self.assertEqual(BenjiSmsBinding.objects.count(), 1)
 
         binding.phone.clear_revocation()
         self.assertEqual(self.post().status_code, status.HTTP_201_CREATED)
+
+    def test_revoked_answers_exactly_as_an_untextable_number(self) -> None:
+        """No probing which numbers opted out: same status and same body."""
+        BenjiSmsPhone.objects.create(phone_hash=phone_hash(PHONE)).revoke()
+        revoked = self.post()
+        self.create.side_effect = TwilioRestException(400, "uri", "Not a mobile number", code=21614)
+        untextable = self.post(OTHER_PHONE)
+
+        self.assertEqual(revoked.status_code, untextable.status_code)
+        self.assertEqual(revoked.json(), untextable.json())
+        self.assertEqual(dict(revoked.headers).keys(), dict(untextable.headers).keys())
 
     def test_shared_number_gets_results_only_and_no_binding(self) -> None:
         phone = BenjiSmsPhone.objects.create(phone_hash=phone_hash(PHONE))
@@ -542,7 +565,7 @@ class FailureTests(OnrampTestCase):
             return response
 
         with patch("screener.assistant.ai_service_request", side_effect=stop_midway):
-            self.assert_refused(self.post(), view.REVOKED, status.HTTP_409_CONFLICT)
+            self.assert_refused(self.post(), service.UNTEXTABLE, status.HTTP_422_UNPROCESSABLE_ENTITY)
 
         self.create.assert_not_called()
         self.assertFalse(BenjiSmsBinding.objects.filter(status=AssistantConversationStatus.ACTIVE).exists())
@@ -552,7 +575,7 @@ class FailureTests(OnrampTestCase):
     def test_a_stop_before_a_resend_gets_no_text(self) -> None:
         binding = self.bind()
         with patch.object(BenjiSmsPhone, "is_revoked_now", return_value=True):
-            self.assert_refused(self.post(), view.REVOKED, status.HTTP_409_CONFLICT)
+            self.assert_refused(self.post(), service.UNTEXTABLE, status.HTTP_422_UNPROCESSABLE_ENTITY)
         self.create.assert_not_called()
         self.assertEqual(BenjiSmsBinding.objects.get(pk=binding.pk).status, AssistantConversationStatus.ACTIVE)
 

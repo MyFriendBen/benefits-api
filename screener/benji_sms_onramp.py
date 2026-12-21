@@ -15,7 +15,9 @@ Gates, in order, each refusing with nothing created:
   4. Test screens, unless `BENJI_SMS_ONRAMP_ALLOW_TEST_SCREENS` (staging only).
   5. The daily cap on on-ramp texts, which also logs an alarm.
 
-Every refusal answers `{"code": ...}`; success answers `{"outcome": ..., "invited": ...}`.
+Refusals answer `{"code": ...}`, except DRF's own 400 for a body that is not a JSON
+object and 404 `{"detail": ...}` for an unknown screen; success answers
+`{"outcome": ..., "invited": ...}`.
 NOTHING HERE LOGS THE NUMBER OR ITS HASH. Sentry events from this URL lose the request
 body and stack locals (benefits/sentry_scrub.py, SMS_WEBHOOK_ENDPOINT_RE).
 """
@@ -51,7 +53,6 @@ INVALID_PHONE = "invalid_phone"
 TEST_SCREEN = "test_screen"
 DAILY_CAP = "onramp_daily_cap"
 THROTTLED = "onramp_throttled"
-REVOKED = "revoked"
 
 _ERROR_STATUS = {
     service.UNTEXTABLE: status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -154,7 +155,11 @@ class BenjiSmsOnrampView(views.APIView):
             return _refuse(error.code, _ERROR_STATUS[error.code]), texted
 
         if result.outcome == service.Outcome.REVOKED:
-            return _refuse(REVOKED, status.HTTP_409_CONFLICT), False
+            # Answered exactly as a number Twilio refuses: a distinct answer would let
+            # anyone with a results link learn which numbers opted out of Benji, without
+            # a text ever reaching them. Nothing was sent, so the slot goes back, as it
+            # does for an untextable number.
+            return _refuse(service.UNTEXTABLE, _ERROR_STATUS[service.UNTEXTABLE]), False
         # INFO: the outcome only. This logger has its own handler (settings.LOGGING).
         logger.info("Benji SMS on-ramp: outcome=%s white_label=%s", result.outcome.value, screen.white_label.code)
         return Response({"outcome": result.outcome.value, "invited": result.invited}, status.HTTP_201_CREATED), True

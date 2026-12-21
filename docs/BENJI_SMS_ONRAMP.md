@@ -40,12 +40,12 @@ language, and `visible_programs` narrows the context the conversation opens with
 | 201 | `{"outcome": "results_only", "invited": false}` | Shared phone: the results link only, no binding |
 | 400 | `{"code": "consent_required"}` | `consent` is not `true` |
 | 400 | `{"code": "invalid_phone"}` | Not a phone number, or not +1 |
+| 400 | `["Expected a JSON object."]` | The body is not a JSON object |
 | 403 | `{"code": "onramp_disabled"}` | Kill switch off, `benji_sms` flag off, DEBUG, Twilio not configured, or `BENJI_SMS_HASH_KEY` missing (logged at ERROR) |
 | 403 | `{"code": "test_screen"}` | `is_test_data` screen, and test screens not allowed here |
 | 404 | `{"detail": "Not found."}` | Unknown or malformed screen |
-| 409 | `{"code": "revoked"}` | The number texted STOP; refused until it texts START |
 | 409 | `{"code": "onramp_conflict"}` | A concurrent on-ramp took the phone or conversation; retry |
-| 422 | `{"code": "untextable_number"}` | Twilio refused the number itself (landline, invalid, carrier opt-out) |
+| 422 | `{"code": "untextable_number"}` | Twilio refused the number itself (landline, invalid, carrier opt-out), or the number texted STOP to Benji and has not texted START. The two answer alike on purpose: a distinct answer would tell anyone with a results link which numbers opted out |
 | 429 | `{"code": "onramp_throttled"}` + `Retry-After` | A per-IP or per-number throttle |
 | 429 | `{"code": "onramp_daily_cap"}` | The daily cap: "try again tomorrow" |
 | 502 | `{"code": "ai_upstream_error"}` | ai-service did not open the conversation; nothing sent |
@@ -56,7 +56,7 @@ language, and `visible_programs` narrows the context the conversation opens with
 
 Decided under a lock on the phone row, in this order:
 
-1. **Revoked** (STOP): refused. START clears it. Revocation is read again right before
+1. **Revoked** (STOP): refused, answered as an untextable number (422). START clears it. Revocation is read again right before
    the send, so a STOP that lands while the request runs, up to that moment, gets no
    text, and a binding made meanwhile is taken back.
 
@@ -83,7 +83,7 @@ that it created, and the bindings it closed along the way, which reopen unless s
 has replaced them since. A mistyped number therefore never ends someone else's
 conversation. A send whose outcome is unknown keeps everything, because the person may
 have the text and their reply has to route. Between the close and the reopen (the
-ai-service and Twilio calls, up to about 35 seconds) a text from the closed binding's
+ai-service and Twilio calls, up to about 25 seconds) a text from the closed binding's
 phone gets the re-entry reply. A binding whose phone sent STOP meanwhile stays closed.
 On the shared path the mark and the close are taken back the same way.
 
@@ -107,8 +107,9 @@ the consent sentence plus a revision. Bump it whenever the wording changes (MFB-
   can go a few past it.
 - Each request refused by the cap logs `Benji SMS on-ramp alarm (daily cap): N on-ramp
   texts sent today (UTC), cap M; refusing.` at ERROR (one Sentry issue). The daily
-  `On-ramp sends` alarm at 300 ([BENJI_SMS_ALARMS.md](BENJI_SMS_ALARMS.md)) is the early
-  warning before it.
+  `On-ramp sends` alarm at 300 ([BENJI_SMS_ALARMS.md](BENJI_SMS_ALARMS.md)) looks back
+  over the previous 24 hours once a day, so it warns of a rising trend, not of today's
+  cap; the cap's own alarm is the one that fires on the day.
 
 ## Configuration
 

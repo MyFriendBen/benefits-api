@@ -8,7 +8,8 @@ used once, to send this text: it is never written to our database, the queue or 
 
 What the number gets depends on the state of its hash, decided in this order:
 
-  revoked            refused until the person texts START (`BenjiSmsPhone.revoke`)
+  revoked            refused until the person texts START (`BenjiSmsPhone.revoke`); the
+                     view answers it as an untextable number, so it cannot be probed
   shared             the results link without the invitation; no binding
   third screen       marked shared for SHARED_WINDOW, then as "shared"
   bound here         the invitation again, on the binding it has
@@ -71,8 +72,12 @@ CONSENT_VERSION = "saveMyResults.benjiConsent:draft-1"
 SHARED_SCREENS = 3
 SHARED_WINDOW = timedelta(days=30)
 
-# ai-service's start call. The web budget: this runs inside a request behind the router.
+# ai-service's start call. It runs inside a request behind Heroku's 30-second router
+# timeout, before a Twilio send of up to 10 seconds (twilio_client.TIMEOUT_SECONDS), so it
+# gets less than the chat's 25: a request the router cuts off can still send its text,
+# and the person who retries gets a second one.
 _START_PATH = "/v1/conversations"
+_START_TIMEOUT = 15
 
 
 class Outcome(str, Enum):
@@ -252,7 +257,7 @@ def _refresh_context(screen: Screen, locale: str, context: Callable[[], dict], c
     conversation keeps the context it had."""
     try:
         conversation, opened = _start_conversation(screen, locale, context)
-    except OnrampError:
+    except Exception:  # noqa: BLE001 - best effort: building the context may fail too
         logger.warning("Benji SMS on-ramp: context not refreshed for binding %s", current.pk)
         return
     if conversation.pk != current.conversation_id:
@@ -327,7 +332,7 @@ def _start_conversation(screen: Screen, locale: str, context: Callable[[], dict]
         "channel": AssistantChannel.SMS.value,
     }
     try:
-        response = ai_service_request("POST", _START_PATH, json_body=payload)
+        response = ai_service_request("POST", _START_PATH, json_body=payload, timeout=_START_TIMEOUT)
         response.raise_for_status()
         conversation_id = response.json().get("conversation_id")
     except (requests.RequestException, ValueError, AttributeError) as e:
@@ -382,7 +387,8 @@ def _send(
 
     The delivery row is written before the send and completed after it, as the fixed
     replies are (benji_sms_inbound._deliver): a row with an `outbound_sid` is a text
-    Twilio accepted, which is what the daily cap and the on-ramp alarm count.
+    Twilio accepted, which the on-ramp alarm counts. The daily cap counts every row
+    (`sent_today`), since one in flight or with an unknown outcome may go out too.
     """
     body = _body(screen, locale, invitation=invitation)
     delivery = BenjiSmsDelivery.objects.create(kind=BenjiSmsDeliveryKind.ONRAMP, binding=binding)
