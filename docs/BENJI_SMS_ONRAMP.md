@@ -41,6 +41,7 @@ language, and `visible_programs` narrows the context the conversation opens with
 | 400 | `{"code": "consent_required"}` | `consent` is not `true` |
 | 400 | `{"code": "invalid_phone"}` | Not a phone number, or not +1 |
 | 400 | `["Expected a JSON object."]` | The body is not a JSON object |
+| 400 / 415 | DRF's `{"detail": ...}` | The body is not valid JSON, or is not sent as JSON |
 | 403 | `{"code": "onramp_disabled"}` | Kill switch off, `benji_sms` flag off, DEBUG, Twilio not configured, or `BENJI_SMS_HASH_KEY` missing (logged at ERROR) |
 | 403 | `{"code": "test_screen"}` | `is_test_data` screen, and test screens not allowed here |
 | 404 | `{"detail": "Not found."}` | Unknown or malformed screen |
@@ -86,7 +87,9 @@ has replaced them since. A mistyped number therefore never ends someone else's
 conversation. A send whose outcome is unknown keeps everything, because the person may
 have the text and their reply has to route. Between the close and the reopen (the
 ai-service and Twilio calls, up to about 25 seconds) a text from the closed binding's
-phone gets the re-entry reply. A binding whose phone sent STOP meanwhile stays closed.
+phone gets the re-entry reply, and a question of theirs already queued for Benji is
+dropped (the worker sees the binding ended); nothing retries it after the reopen. A
+binding whose phone sent STOP meanwhile stays closed.
 On the shared path the mark and the close are taken back the same way.
 
 `consent_version` is `CONSENT_VERSION` in the service module, the frontend's label for

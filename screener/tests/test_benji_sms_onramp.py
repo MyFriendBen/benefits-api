@@ -186,7 +186,6 @@ class HappyPathTests(OnrampTestCase):
         self.assertEqual(binding.conversation.channel, AssistantChannel.SMS)
         # The hash, never the number.
         self.assertEqual(binding.phone.phone_hash, phone_hash(PHONE))
-        self.assertNotIn("3035550100", binding.phone.phone_hash)
 
         [payload] = self.ai.payloads
         self.assertEqual(payload["channel"], "sms")

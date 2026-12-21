@@ -15,8 +15,9 @@ Gates, in order, each refusing with nothing created:
   4. Test screens, unless `BENJI_SMS_ONRAMP_ALLOW_TEST_SCREENS` (staging only).
   5. The daily cap on on-ramp texts, which also logs an alarm.
 
-Refusals answer `{"code": ...}`, except DRF's own 400 for a body that is not a JSON
-object and 404 `{"detail": ...}` for an unknown screen; success answers
+Refusals answer `{"code": ...}`, except DRF's own answers: 400 for a body that is not a
+JSON object or not valid JSON, 415 for another content type, and 404 `{"detail": ...}`
+for an unknown screen; success answers
 `{"outcome": ..., "invited": ...}`.
 NOTHING HERE LOGS THE NUMBER OR ITS HASH. Sentry events from this URL lose the request
 body and stack locals (benefits/sentry_scrub.py, SMS_WEBHOOK_ENDPOINT_RE).

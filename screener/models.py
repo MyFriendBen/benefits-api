@@ -1983,7 +1983,9 @@ class BenjiSmsBinding(models.Model):
     )
     created_at = models.DateTimeField(default=timezone.now)
     # What expiry is measured from, falling back to created_at. NULL until the first
-    # reply after the on-ramp text. A START that resumes the conversation counts.
+    # reply after the on-ramp text. A START that resumes the conversation counts, and so
+    # does a re-sent on-ramp invitation (benji_sms_onramp._renew), so it is not proof
+    # the person ever texted.
     last_inbound_at = models.DateTimeField(blank=True, null=True)
 
     class Meta:

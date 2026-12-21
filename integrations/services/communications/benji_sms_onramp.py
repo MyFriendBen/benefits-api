@@ -266,10 +266,15 @@ def _renew(binding: BenjiSmsBinding, locale: str, now: datetime) -> None:
     already has, and the worker's disclosure and fixed replies follow the conversation's
     locale (`benji_sms_turn`), so the texts and Benji agree with the page that sent them.
     """
-    BenjiSmsBinding.objects.filter(pk=binding.pk).filter(
-        Q(last_inbound_at__isnull=True) | Q(last_inbound_at__lt=now)
-    ).update(last_inbound_at=now)
-    AssistantConversation.objects.filter(pk=binding.conversation_id).exclude(locale=locale).update(locale=locale)
+    try:
+        BenjiSmsBinding.objects.filter(pk=binding.pk).filter(
+            Q(last_inbound_at__isnull=True) | Q(last_inbound_at__lt=now)
+        ).update(last_inbound_at=now)
+        AssistantConversation.objects.filter(pk=binding.conversation_id).exclude(locale=locale).update(locale=locale)
+    except Exception as e:
+        # Best effort: the text is out (or may be), and that outcome is what the view
+        # must report and charge for.
+        logger.warning("Benji SMS on-ramp: binding %s not renewed (%s)", binding.pk, type(e).__name__)
 
 
 def _refresh_context(screen: Screen, locale: str, context: Callable[[], dict], current: BenjiSmsBinding) -> None:

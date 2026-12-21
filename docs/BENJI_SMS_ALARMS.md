@@ -149,6 +149,8 @@ using the form to text numbers. See [BENJI_SMS_ONRAMP.md](BENJI_SMS_ONRAMP.md#li
    - logger `screener.benji_sms_onramp`, level error: the on-ramp's daily cap, which
      refuses every white label until midnight UTC, or a missing `BENJI_SMS_HASH_KEY`,
      which refuses every on-ramp (MFB-3059). The message says which.
+   - logger `integrations.services.communications.benji_sms_onramp`, level error: an
+     on-ramp text whose outcome is unknown, or that Twilio accepted but was not recorded
    - optionally logger `screener.benji_sms_status`, level error: a signed callback with no
      SID or status.
 
