@@ -104,6 +104,7 @@
 
 ## Data Gaps and Known Discrepancies
 
+- **Immigration status (from tax year 2027).** The credit is limited to citizens, green card holders, Cuban/Haitian entrants and COFA migrants (P.L. 119-21 §71301; 26 U.S.C. 36B(e)(2)). The row's `legal_status_required` is `citizen`, `gc_5plus`, `gc_5less`: `refugee` and `otherWithWorkPermission` are removed, so refugees, asylees and other lawfully present immigrants are no longer shown the credit. Cuban/Haitian entrants and COFA migrants still qualify, but the screener has no status for them and the only one they can pick, `otherWithWorkPermission`, is excluded, so they are not shown it either. Closing that needs a new screener status (`cuban_haitian_cofa_status` in the program-ops ACA base spec).
 - **PolicyEngine excludes households at *exactly* 400% FPL.** Both the statute and the regulation make the cap inclusive — 26 U.S.C. § 36B(c)(1)(A) covers a household whose income "equals or exceeds 100 percent but does not exceed 400 percent," and 26 CFR § 1.36B-2(b)(1) reads "at least 100 percent but not more than 400 percent." PolicyEngine's `ptc_income_eligibility` brackets apply each amount at its threshold *and above*, which makes the 100% floor correct and the 400% cap off by one. Verified for a single adult (2025 guideline, $15,650) at PE 1.821.2 and 1.821.10 alike:
 
   | Income | % FPL | `aca_ptc` | Statute |
