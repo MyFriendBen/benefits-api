@@ -374,3 +374,19 @@ class SignUpRateThrottle(SaveResultsRateThrottle):
     METHOD = "PUT"
     PHONE_FIELD = "cell"
     NAME = "Sign-up"
+
+
+class BenjiOnrampRateThrottle(SaveResultsRateThrottle):
+    """The Benji SMS on-ramp (`POST /api/assistant/sms/onramp/`, MFB-3059).
+
+    Same rules as Save My Results: a rejected request costs nothing, and a number's
+    budget counts texts sent (the view calls `release_text` unless Twilio accepted
+    one). Its own counters and tighter rates, because each text here carries an
+    invitation and opens a binding. The per-phone key is the same salted HMAC, not the
+    stored `BenjiSmsPhone.phone_hash`: a counter has no reason to match a stored row.
+    """
+
+    NAME = "Benji on-ramp"
+    IP_SCOPES = ("benji_onramp_ip", "benji_onramp_ip_day")
+    PHONE_SCOPES = ("benji_onramp_phone", "benji_onramp_phone_day")
+    PHONE_SLOTS = "benji_onramp_phone_slots"

@@ -2,7 +2,7 @@ from django.urls import include, path
 from rest_framework import routers
 from . import views
 from . import assistant
-from . import benji_sms_inbound, benji_sms_status
+from . import benji_sms_inbound, benji_sms_onramp, benji_sms_status
 
 router = routers.DefaultRouter()
 router.register(r"screens", views.ScreenViewSet)
@@ -66,6 +66,14 @@ urlpatterns = [
         "assistant/sms/status/",
         benji_sms_status.BenjiSmsStatusView.as_view(),
         name="benji-sms-status",
+    ),
+    # The Benji SMS on-ramp (MFB-3059): the results page links a phone to the screen and
+    # MyFriendBen texts the invitation. Under assistant/sms/ so Sentry drops its body,
+    # which holds the number (benefits/sentry_scrub.py).
+    path(
+        "assistant/sms/onramp/",
+        benji_sms_onramp.BenjiSmsOnrampView.as_view(),
+        name="benji-sms-onramp",
     ),
     path(
         "screener-options/<str:white_label>/has-benefits-programs/",

@@ -126,6 +126,11 @@ class MessageUser:
         return True
 
     def _text_body(self):
+        return self.text_body()
+
+    def text_body(self) -> str:
+        """The results text: the white label's words, then the results link. The Benji
+        SMS on-ramp sends it too, so both texts start the same way."""
         words = self._get_text("body") or ""
         url = self._generate_link()
 
