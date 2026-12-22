@@ -1,3 +1,5 @@
+from datetime import date
+
 import programs.framework.eligibility_messages as messages
 from programs.framework.base import Eligibility, MemberEligibility, ProgramCalculator
 
@@ -8,8 +10,9 @@ class WaSeniorDisabledPte(ProgramCalculator):
 
     Reduces property taxes for qualifying homeowners who are age 61+, retired from
     regular gainful employment due to disability, or are disabled veterans. Income
-    eligibility is county-specific per the WA DOR 2024-2026 income threshold table
-    (RCW 84.36.381, WAC 458-16A-130).
+    eligibility is county-specific per the WA DOR income threshold tables
+    (RCW 84.36.381, WAC 458-16A-130): 2024-2026 before January 1, 2027 and 2027-2029
+    from then on.
 
     Benefit value is estimated using the household's reported annual property tax
     expense as a proxy — exact savings depend on county levies, assessed value, and
@@ -23,6 +26,10 @@ class WaSeniorDisabledPte(ProgramCalculator):
         VA service-connected disability rating of 40%+ or total disability rating.
       - Surviving spouse/domestic partner continuation: no screener field; omitted.
       - Cotenant income: household gross income used as conservative approximation.
+      - ESSB 6162 income deductions (a $7,500 standard deduction per applicant and
+        spouse/domestic partner, up to $6,000 for rent from space on the residence
+        parcel, combat-related special compensation left out): not modelled; gross
+        income is used, which is conservative.
     """
 
     program_code = "wa_senior_disabled_pte"
@@ -30,7 +37,7 @@ class WaSeniorDisabledPte(ProgramCalculator):
     # 2024-2026 WA DOR county income thresholds: (Threshold 1, Threshold 2, Threshold 3)
     # Eligibility requires income <= Threshold 3; tier affects benefit level.
     # Source: WA DOR Income Thresholds for Tax Years 2024-2026
-    COUNTY_THRESHOLDS: dict[str, tuple[int, int, int]] = {
+    COUNTY_THRESHOLDS_2024_2026: dict[str, tuple[int, int, int]] = {
         "Adams County": (30_000, 35_000, 40_000),
         "Asotin County": (30_000, 35_000, 40_000),
         "Benton County": (35_000, 41_000, 48_000),
@@ -72,8 +79,56 @@ class WaSeniorDisabledPte(ProgramCalculator):
         "Yakima County": (30_000, 35_000, 40_000),
     }
 
+    # 2027-2029 WA DOR county income thresholds, raised by ESSB 6162 (2026). The next
+    # adjustment is tax year 2030. Source: WA DOR Income Thresholds for Tax Years 2027-2029.
+    COUNTY_THRESHOLDS_2027_2029: dict[str, tuple[int, int, int]] = {
+        "Adams County": (42_000, 49_000, 56_000),
+        "Asotin County": (46_000, 53_000, 61_000),
+        "Benton County": (58_000, 67_000, 77_000),
+        "Chelan County": (51_000, 60_000, 68_000),
+        "Clallam County": (47_000, 55_000, 63_000),
+        "Clark County": (64_000, 74_000, 85_000),
+        "Columbia County": (43_000, 50_000, 57_000),
+        "Cowlitz County": (49_000, 57_000, 65_000),
+        "Douglas County": (48_000, 56_000, 64_000),
+        "Ferry County": (38_000, 44_000, 51_000),
+        "Franklin County": (50_000, 58_000, 67_000),
+        "Garfield County": (43_000, 50_000, 57_000),
+        "Grant County": (46_000, 53_000, 61_000),
+        "Grays Harbor County": (40_000, 46_000, 53_000),
+        "Island County": (56_000, 66_000, 75_000),
+        "Jefferson County": (53_000, 62_000, 71_000),
+        "King County": (76_000, 89_000, 101_000),
+        "Kitsap County": (70_000, 81_000, 93_000),
+        "Kittitas County": (51_000, 59_000, 67_000),
+        "Klickitat County": (47_000, 54_000, 62_000),
+        "Lewis County": (50_000, 59_000, 67_000),
+        "Lincoln County": (38_000, 44_000, 51_000),
+        "Mason County": (53_000, 61_000, 70_000),
+        "Okanogan County": (37_000, 43_000, 49_000),
+        "Pacific County": (43_000, 51_000, 58_000),
+        "Pend Oreille County": (43_000, 51_000, 58_000),
+        "Pierce County": (64_000, 74_000, 85_000),
+        "San Juan County": (54_000, 63_000, 72_000),
+        "Skagit County": (58_000, 68_000, 78_000),
+        "Skamania County": (57_000, 67_000, 76_000),
+        "Snohomish County": (68_000, 79_000, 91_000),
+        "Spokane County": (56_000, 65_000, 74_000),
+        "Stevens County": (44_000, 51_000, 58_000),
+        "Thurston County": (62_000, 72_000, 83_000),
+        "Wahkiakum County": (49_000, 58_000, 66_000),
+        "Walla Walla County": (46_000, 54_000, 61_000),
+        "Whatcom County": (54_000, 63_000, 72_000),
+        "Whitman County": (38_000, 44_000, 50_000),
+        "Yakima County": (47_000, 54_000, 62_000),
+    }
+
+    # The 2027-2029 table applies from this date; earlier dates use the 2024-2026 table.
+    thresholds_2027_start_date = date(2027, 1, 1)
+
     # Fallback for counties not in the table (uses the minimum tier-3 threshold)
     default_threshold_3 = 40_000
+    default_threshold_3_2027_2029 = 49_000
 
     min_age = 61  # must be 61 or older by December 31 of the claim year (RCW 84.36.381(3)(a))
 
@@ -85,9 +140,13 @@ class WaSeniorDisabledPte(ProgramCalculator):
     ]
 
     def _income_threshold_3(self) -> int:
-        thresholds = self.COUNTY_THRESHOLDS.get(self.screen.county)
+        if self.screen.get_reference_date() >= self.thresholds_2027_start_date:
+            table, default = self.COUNTY_THRESHOLDS_2027_2029, self.default_threshold_3_2027_2029
+        else:
+            table, default = self.COUNTY_THRESHOLDS_2024_2026, self.default_threshold_3
+        thresholds = table.get(self.screen.county)
         if thresholds is None:
-            return self.default_threshold_3
+            return default
         return thresholds[2]
 
     def member_eligible(self, e: MemberEligibility):
