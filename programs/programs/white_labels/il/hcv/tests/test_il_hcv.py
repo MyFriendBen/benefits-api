@@ -21,7 +21,7 @@ from programs.framework.base import ProgramCalculator
 from programs.programs.testing_fixtures.custom_calculator import hud_ami
 from programs.programs.white_labels.il.hcv.calculator import IlHcv
 
-#: The spec pins its scenarios to this date, so they use the CY2026 deductions.
+#: Any 2026 date works: scenarios use the CY2026 deductions before 2027-01-01.
 REFERENCE_DATE = date(2026, 8, 29)
 
 EARNED_TYPES = frozenset(("wages", "selfEmployment"))

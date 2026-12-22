@@ -5,8 +5,8 @@
 - **White label**: IL
 - **Engine**: MFB Custom — Python
 - **Geographic scope**: statewide
-- **Policy/data year**: FY2026 (Fair Market Rents, income limits) and CY2026 (HUD inflation-adjusted amounts)
-- **Spec last updated**: 2026-08-31
+- **Policy/data year**: FY2026 (Fair Market Rents, income limits) and CY2026 (HUD inflation-adjusted amounts); CY2027 deduction amounts from 2027-01-01
+- **Spec last updated**: 2026-12-21
 - **Sources verified as of**: 2026-08-30
 
 ## Covered Eligibility Criteria

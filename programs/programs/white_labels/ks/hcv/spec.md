@@ -5,9 +5,9 @@
 - **White label**: KS
 - **Engine**: MFB Custom — Python
 - **Geographic scope**: statewide
-- **Policy/data year**: FY2026 (Fair Market Rents, income limits) and CY2026 (HUD inflation-adjusted amounts)
+- **Policy/data year**: FY2026 (Fair Market Rents, income limits) and CY2026 (HUD inflation-adjusted amounts); CY2027 deduction amounts from 2027-01-01
 - **Added to MFB**: not yet implemented — no `programs/programs/white_labels/ks/hcv` at benefits-api `3b87b908`
-- **Spec last updated**: 2026-09-09
+- **Spec last updated**: 2026-12-21
 - **Sources verified as of**: 2026-09-09
 
 ## Covered Eligibility Criteria

@@ -127,7 +127,7 @@ class WaSeniorDisabledPte(ProgramCalculator):
     thresholds_2027_start_date = date(2027, 1, 1)
 
     # Fallback for counties not in the table (uses the minimum tier-3 threshold)
-    default_threshold_3 = 40_000
+    default_threshold_3_2024_2026 = 40_000
     default_threshold_3_2027_2029 = 49_000
 
     min_age = 61  # must be 61 or older by December 31 of the claim year (RCW 84.36.381(3)(a))
@@ -143,7 +143,7 @@ class WaSeniorDisabledPte(ProgramCalculator):
         if self.screen.get_reference_date() >= self.thresholds_2027_start_date:
             table, default = self.COUNTY_THRESHOLDS_2027_2029, self.default_threshold_3_2027_2029
         else:
-            table, default = self.COUNTY_THRESHOLDS_2024_2026, self.default_threshold_3
+            table, default = self.COUNTY_THRESHOLDS_2024_2026, self.default_threshold_3_2024_2026
         thresholds = table.get(self.screen.county)
         if thresholds is None:
             return default
