@@ -116,7 +116,8 @@ None identified as of 2026-09-04.
 ## Benefit Value
 
 - Value: **the lowest Kansas TANF payment standard for the size of the RCA case**, monthly — $168 (1), $263 (2), $349 (3), $421 (4), $482 (5), $543 (6), $604 (7), $665 (8), plus $61 for each additional person beyond 8. The case is the household's members minus any member excluded under criterion 3.
-- Returned annually: the monthly standard × 12. `value_format`: `null`, so the card shows the monthly amount.
+- Returned as a lump sum: the monthly standard × 8, the allowable months of RCA eligibility (91 FR 43108 sets 8 months for eligibility dates on or after 2026-01-01 — criterion 2). The screener collects no ORR eligibility date, so the full 8 months is assumed to remain; a household already part-way through its period has fewer months left and may receive less than the figure shown.
+- `value_format`: `lump_sum` — the total a household can receive over its eligibility period, not a recurring monthly or annual figure. `lump_sum` renders the stored value with no divisor and no period suffix.
 - Variation axes: RCA case size
 - Source: 45 CFR 400.60(b) — "States and local resettlement agencies may not make payments to refugees that are lower than the State's TANF payment for the same sized family unit." — [snapshot `2026-09-02--45-cfr-400-60`](../../../sources/ks/ks_rca/2026-09-02--45-cfr-400-60/content.md), accessed 2026-09-02
 - Source (corroborative — plan content, not the operative rule): 45 CFR 400.58(a)(3) — "Assurance that the payment levels established are not lower than the comparable State TANF amounts;" — [snapshot `2026-09-02--45-cfr-400-58`](../../../sources/ks/ks_rca/2026-09-02--45-cfr-400-58/content.md), accessed 2026-09-02
@@ -131,7 +132,7 @@ None identified as of 2026-09-04.
 
 ## Test Scenarios
 
-Scenario dollar figures are monthly, as the card shows them; the calculator returns × 12.
+Scenario dollar figures are the monthly standard, for readability; the calculator returns × 8 and the card shows that total as a lump sum.
 
 **Coverage map**
 
