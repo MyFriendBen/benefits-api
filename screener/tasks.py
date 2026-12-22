@@ -1,10 +1,12 @@
 """Benji SMS background jobs (MFB-2436; MFB-1916 proposal v3, decision 5).
 
-ONE QUEUE, FOUR JOBS. Every job runs on the `benji_sms` queue, consumed by the
+ONE QUEUE, FIVE JOBS. Every job runs on the `benji_sms` queue, consumed by the
 `worker` process type (Procfile) through the dedicated broker (benefits/celery_config.py).
-`benji_sms_turn` generates and sends the reply to one inbound text. The inbound webhook
-(MFB-2439) enqueues it through `enqueue_turn`; the turn itself is
-integrations/services/communications/benji_sms_turn.py (MFB-2440).
+`benji_sms_turn` generates the reply to one inbound text and sends its first text. The
+inbound webhook (MFB-2439) enqueues it through `enqueue_turn`; the turn itself is
+integrations/services/communications/benji_sms_turn.py (MFB-2440). A reply that needs
+more texts sends each later one in a `benji_sms_reply_part` job, which the turn queues
+and each part job queues for the next (MFB-2747).
 `benji_sms_delete_media` deletes the pictures of one inbound MMS at Twilio (MFB-2439;
 proposal v3, decision 7), enqueued by the webhook through `enqueue_media_deletion`.
 A turn that fails for good queues two more from its dead letter (MFB-2648):
@@ -93,18 +95,24 @@ REDACTION_DELAY_SECONDS = 30
 REDACTION_NOT_FOUND_RETRY_SECONDS = 45
 
 # Per attempt. A turn makes one ai-service call, AI_SERVICE_WORKER_TIMEOUT (35s,
-# screener/assistant.py), and up to six Twilio calls at 10s each: read the inbound's
-# `From`, send the disclosure on a first reply, and send the reply in up to four texts
-# (benji_sms_turn.py, MAX_PARTS). Plus up to 12s waiting for another reply in the same
+# screener/assistant.py), and up to three Twilio calls at 10s each: read the inbound's
+# `From`, send the disclosure on a first reply, and send the reply's first text. Each
+# later text is a `benji_sms_reply_part` job of its own, with these limits of its own: a
+# Twilio read and one send. So no reply is long enough to run a job out of time
+# (benji_sms_turn.py, LONG REPLIES). Plus up to 12s waiting for another text in the same
 # conversation to finish sending (ANSWER_LOCK_WAIT_SECONDS), plus the database: about
-# 107s when each call ends at its timeout. Those timeouts bound connecting and reading
-# separately, so a call that is slow at both could take twice as long; a Twilio send
-# usually takes well under a second. A soft limit in the middle of a long reply leaves
-# its later parts unsent, never sent twice (benji_sms_turn.py, AT MOST ONCE). The soft limit
-# raises SoftTimeLimitExceeded inside the job, which fails it through on_failure and so
-# dead-letters it. MFB-2440: a soft limit that lands during or after a Twilio send is
-# BenjiSmsDeliveryUnknown, not a clean failure; the text may be out, so no resend and no
-# apology. The hard limit kills the worker child, and Celery then skips on_failure: it
+# 77s for a turn when each call ends at its timeout. A turn that first sends an earlier
+# reply's owed texts (benji_sms_turn.py, EARLIER REPLY OWED, MFB-3026) adds up to 5s
+# waiting for that reply's own run (EARLIER_REPLY_WAIT_SECONDS), a second answer-lock
+# wait of up to 12s, and sends started in the first 5s (EARLIER_REPLY_SEND_SECONDS), the
+# last up to 10s: about 109s, inside the soft limit. Those timeouts bound connecting and
+# reading separately, so a call that is slow at both could take twice as long; a Twilio
+# send usually takes well under a second. The soft limit raises SoftTimeLimitExceeded
+# inside the job, which fails it through on_failure and so dead-letters it. One that lands
+# during a Twilio send of a reply's text or the disclosure is SendOutcomeUnknown: the text
+# is owed and the job's retry sends it again (benji_sms_turn.py, AT LEAST ONCE, MFB-3025).
+# If that fails too, a reply text that may be out gets no apology; an unknown disclosure
+# does, as none of the reply went out. The hard limit kills the worker child, and Celery then skips on_failure: it
 # logs "Hard time limit (125s) exceeded for ..." at ERROR (Sentry sees it) but writes no
 # dead-letter row. Only a job that swallows the soft limit, or hangs where Python cannot
 # interrupt it, gets that far. The broker's visibility_timeout (settings, 300s) must
@@ -413,6 +421,21 @@ def benji_sms_turn(self: BenjiSmsTurnTask, conversation_id: str, message_sid: st
         raise self.retry(exc=exc, countdown=exc.countdown)
 
 
+@shared_task(base=TurnIdsTask, name="screener.benji_sms_reply_part", queue=BENJI_SMS_QUEUE)
+def benji_sms_reply_part(conversation_id: str, message_sid: str) -> str:
+    """Send the next later text of one inbound's reply, and queue the job for the one after
+    (MFB-2747). Returns how it ended.
+
+    The turn queues it once the reply's first text is out. A failure for good is
+    dead-lettered, with no apology: the reply is partly out, and the unsent retry
+    (`benji_sms_unsent`) queues the rest again.
+    """
+    from integrations.services.communications.benji_sms_turn import send_reply_part
+
+    conversation, sid = _turn_payload(conversation_id, message_sid)
+    return send_reply_part(conversation, sid).value
+
+
 @shared_task(base=TurnIdsTask, name="screener.benji_sms_apology", queue=BENJI_SMS_QUEUE)
 def benji_sms_apology(conversation_id: str, message_sid: str) -> str:
     """Send the fixed apology for a turn that failed every attempt, if none of its reply
@@ -534,6 +557,13 @@ def enqueue_turn(conversation_id: Any, message_sid: Any) -> AsyncResult:
     conversation, sid = _turn_payload(conversation_id, message_sid)
     require_broker()
     return benji_sms_turn.apply_async(args=(conversation, sid), queue=BENJI_SMS_QUEUE)
+
+
+def enqueue_reply_part(conversation_id: Any, message_sid: Any) -> AsyncResult:
+    """Queue the next later text of one inbound's reply. Same checks as `enqueue_turn`."""
+    conversation, sid = _turn_payload(conversation_id, message_sid)
+    require_broker()
+    return benji_sms_reply_part.apply_async(args=(conversation, sid), queue=BENJI_SMS_QUEUE)
 
 
 def enqueue_media_deletion(message_sid: Any, conversation_id: Any = None) -> AsyncResult:

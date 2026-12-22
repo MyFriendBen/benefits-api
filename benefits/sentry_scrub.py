@@ -34,7 +34,8 @@ Benji SMS webhooks: Twilio posts each inbound text as a form whose fields are th
 sender's phone number and the message text, and the view's locals hold both. A request
 that fails the signature check becomes a Sentry event like any other error response, and
 it may be a real text posted while our token is wrong. Events from those URLs get the
-same treatment as Save My Results.
+same treatment as Save My Results. The Benji SMS on-ramp (MFB-3059) sits under the same path
+on purpose: its body is the number to text.
 
 Celery jobs: Sentry's Celery integration switches itself on once Celery is installed, and
 every event raised inside a job carries the job's arguments (`extra["celery-job"]`) and the

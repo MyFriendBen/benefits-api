@@ -24,7 +24,7 @@ interactions:
       "state_code": {"2026": "MO"}}}, "spm_units": {"spm_unit": {"members": ["101",
       "102", "103"], "tanf": {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
       {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
-      {"2026": false}}}, "marital_units": {}}, "version": "2.162.1"}'
+      {"2026": false}}}, "marital_units": {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -68,7 +68,7 @@ interactions:
         "102", "103"], "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
         {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
         {"2026": false}}}, "marital_units": {}}, "policyengine_bundle": {"model_version":
-        "2.162.1", "data_version": null, "dataset": null}}'
+        "2.230.2", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000
@@ -79,15 +79,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 09 Dec 2026 20:21:39 GMT
+      - Thu, 17 Dec 2026 19:53:40 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-e692a3feb697ced935790f9a4b675105-5a3a0f13b29bb4f1-00
+      - 00-58e2d02d88782bae0f5dc93d7c98882f-87d0bb576f0bc2e0-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - e692a3feb697ced935790f9a4b675105
+      - 58e2d02d88782bae0f5dc93d7c98882f
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -95,15 +95,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 2da541da-97da-471a-b327-0ef2b6a0a244
+      - 18f4aa46-f0fe-4da1-9e14-735578ff2fd5
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '50'
+      - '54'
       x-ratelimit-reset:
-      - '1796847742'
+      - '1797537265'
     status:
       code: 200
       message: OK

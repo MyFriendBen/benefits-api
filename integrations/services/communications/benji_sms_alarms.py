@@ -150,9 +150,12 @@ def unsent_replies(now: datetime) -> list[UnsentReply]:
 
     The retry (benji_sms_unsent.py) keeps queueing such a reply for an hour, and the
     last turn it queues can take up to RETRY_AFTER to finish; a reply still owed after
-    that never reaches the person. Same rules as the retry, so a reply the retry leaves
-    alone on purpose (a closed binding, one that got the apology, one that may have gone
-    out) is not an alarm either.
+    that reaches the person only ahead of the answer to their next text, if it is still
+    the conversation's latest reply (MFB-3026). Same rules as the retry, so a reply the retry leaves
+    alone on purpose (a closed binding, one that got the apology, one a STOP ended) is
+    not an alarm either. A text whose outcome stayed unknown is owed (MFB-3025), so it
+    is one. A reply the retry held because the channel was off is
+    one: the person got no answer.
     """
     rows = owed_replies(
         created_at__gte=now - UNSENT_DEADLINE - ALARM_LOOKBACK,

@@ -38,8 +38,9 @@ class WaMedicareSavings(MspFederalBase):
       student 21 or younger, and child support an adult receives where their child lives in the
       home.
 
-    The Part B premium and the benefit rate are the 2027 figures. The spec gives the 2026 ones
-    through December 31, 2026; this program goes live after that, so only 2027's would ever apply.
+    The Part B premium (the base's) and the benefit rate are the 2027 figures. The spec gives the
+    2026 ones through December 31, 2026; this program goes live after that, so only 2027's would
+    ever apply.
 
     Data gaps (spec §5): Medicare part and Extra Help, the COLA months, in-kind income, irregular
     income, work expenses, PASS, which VA payment a benefit is, rental and self-employment
@@ -70,8 +71,7 @@ class WaMedicareSavings(MspFederalBase):
         Decimal("2.00"): 948,
     }
 
-    # 2027 figures: the CMS 2027 Medicare premium fact sheet, and SSA's 2027 federal benefit rate.
-    part_b_premium = Decimal("209.40")
+    # SSA's 2027 federal benefit rate.
     half_federal_benefit_rate: ClassVar[Decimal] = Decimal(1_029) / 2
 
     excluded_unearned_types: ClassVar[tuple[str, ...]] = (

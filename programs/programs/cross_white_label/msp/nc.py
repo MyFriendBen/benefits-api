@@ -10,9 +10,6 @@ class MedicareSavingsNC(MedicareSavings):
     # Update the MQB reserve limits for 2026 on 8/19/2026
     asset_limit: ClassVar[dict[str, int]] = {"single": 9_950, "married": 14_910}
     medicaid_asset_limit: ClassVar[dict[str, int]] = {"single": 2_000, "married": 3_000}  # NC ABD Medicaid
-    # NC-specific: 2026 Medicare Part B premium ($202.90/month → rounded to $203/month per eligible member)
-    # Source: https://www.cms.gov/newsroom/fact-sheets/2026-medicare-parts-b-premiums-deductibles
-    member_amount: ClassVar[int] = 203 * 12
     # Living Allowance for SSI deeming (MA-2260 §IV.D-E). Update annually.
     living_allowance: ClassVar[int] = 498 * 12
     # Monthly income increment per person beyond family size 8 at 135% FPL. Update annually.

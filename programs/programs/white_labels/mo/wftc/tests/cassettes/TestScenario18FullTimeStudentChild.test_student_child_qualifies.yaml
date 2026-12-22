@@ -1,23 +1,24 @@
 interactions:
 - request:
-    body: '{"household": {"people": {"91181": {"is_tax_unit_spouse": {"2025": false},
-      "is_tax_unit_dependent": {"2025": false}, "employment_income": {"2025": 35000},
-      "self_employment_income": {"2025": 0}, "rental_income": {"2025": 0}, "taxable_pension_income":
-      {"2025": 0}, "veterans_benefits": {"2025": 0}, "social_security": {"2025": 0},
-      "unemployment_compensation": {"2025": 0}, "long_term_capital_gains": {"2025":
-      0}, "taxable_ira_distributions": {"2025": 0}, "age": {"2025": 35}, "is_full_time_college_student":
-      {"2025": false}, "real_estate_taxes": {"2025": 0}, "rent": {"2025": 0}}, "91182":
-      {"is_tax_unit_spouse": {"2025": false}, "is_tax_unit_dependent": {"2025": true},
-      "employment_income": {"2025": 0}, "self_employment_income": {"2025": 0}, "rental_income":
-      {"2025": 0}, "taxable_pension_income": {"2025": 0}, "veterans_benefits": {"2025":
-      0}, "social_security": {"2025": 0}, "unemployment_compensation": {"2025": 0},
-      "long_term_capital_gains": {"2025": 0}, "taxable_ira_distributions": {"2025":
-      0}, "age": {"2025": 20}, "is_full_time_college_student": {"2025": true}, "real_estate_taxes":
+    body: '{"household": {"people": {"91181": {"age": {"2025": 35}, "is_tax_unit_dependent":
+      {"2025": false}, "is_full_time_college_student": {"2025": false}, "is_permanently_and_totally_disabled":
+      {"2025": false}, "is_tax_unit_spouse": {"2025": false}, "employment_income":
+      {"2025": 35000}, "self_employment_income": {"2025": 0}, "rental_income": {"2025":
+      0}, "taxable_pension_income": {"2025": 0}, "veterans_benefits": {"2025": 0},
+      "social_security": {"2025": 0}, "unemployment_compensation": {"2025": 0}, "long_term_capital_gains":
+      {"2025": 0}, "taxable_ira_distributions": {"2025": 0}, "real_estate_taxes":
+      {"2025": 0}, "rent": {"2025": 0}}, "91182": {"age": {"2025": 20}, "is_tax_unit_dependent":
+      {"2025": true}, "is_full_time_college_student": {"2025": true}, "is_permanently_and_totally_disabled":
+      {"2025": false}, "is_tax_unit_spouse": {"2025": false}, "employment_income":
+      {"2025": 0}, "self_employment_income": {"2025": 0}, "rental_income": {"2025":
+      0}, "taxable_pension_income": {"2025": 0}, "veterans_benefits": {"2025": 0},
+      "social_security": {"2025": 0}, "unemployment_compensation": {"2025": 0}, "long_term_capital_gains":
+      {"2025": 0}, "taxable_ira_distributions": {"2025": 0}, "real_estate_taxes":
       {"2025": 0}, "rent": {"2025": 0}}}, "tax_units": {"main_tax_unit": {"members":
       ["91181", "91182"], "mo_wftc": {"2025": null}}}, "families": {"family": {"members":
       ["91181", "91182"]}}, "households": {"household": {"members": ["91181", "91182"],
       "state_code": {"2025": "MO"}}}, "spm_units": {"spm_unit": {"members": ["91181",
-      "91182"]}}, "marital_units": {}}, "version": "2.162.1"}'
+      "91182"]}}, "marital_units": {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -26,7 +27,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '1471'
+      - '1583'
       Content-Type:
       - application/json
       User-Agent:
@@ -35,45 +36,45 @@ interactions:
     uri: https://household.api.policyengine.org/us/calculate
   response:
     body:
-      string: '{"status": "ok", "message": null, "result": {"people": {"91181": {"is_tax_unit_spouse":
-        {"2025": false}, "is_tax_unit_dependent": {"2025": false}, "employment_income":
-        {"2025": 35000}, "self_employment_income": {"2025": 0}, "rental_income": {"2025":
-        0}, "taxable_pension_income": {"2025": 0}, "veterans_benefits": {"2025": 0},
-        "social_security": {"2025": 0}, "unemployment_compensation": {"2025": 0},
-        "long_term_capital_gains": {"2025": 0}, "taxable_ira_distributions": {"2025":
-        0}, "age": {"2025": 35}, "is_full_time_college_student": {"2025": false},
-        "real_estate_taxes": {"2025": 0}, "rent": {"2025": 0}}, "91182": {"is_tax_unit_spouse":
-        {"2025": false}, "is_tax_unit_dependent": {"2025": true}, "employment_income":
-        {"2025": 0}, "self_employment_income": {"2025": 0}, "rental_income": {"2025":
-        0}, "taxable_pension_income": {"2025": 0}, "veterans_benefits": {"2025": 0},
-        "social_security": {"2025": 0}, "unemployment_compensation": {"2025": 0},
-        "long_term_capital_gains": {"2025": 0}, "taxable_ira_distributions": {"2025":
-        0}, "age": {"2025": 20}, "is_full_time_college_student": {"2025": true}, "real_estate_taxes":
-        {"2025": 0}, "rent": {"2025": 0}}}, "tax_units": {"main_tax_unit": {"members":
-        ["91181", "91182"], "mo_wftc": {"2025": 292.883}}}, "families": {"family":
-        {"members": ["91181", "91182"]}}, "households": {"household": {"members":
-        ["91181", "91182"], "state_code": {"2025": "MO"}}}, "spm_units": {"spm_unit":
-        {"members": ["91181", "91182"]}}, "marital_units": {}}, "policyengine_bundle":
-        {"model_version": "2.162.1", "data_version": null, "dataset": null}}'
+      string: '{"status": "ok", "message": null, "result": {"people": {"91181": {"age":
+        {"2025": 35}, "is_tax_unit_dependent": {"2025": false}, "is_full_time_college_student":
+        {"2025": false}, "is_permanently_and_totally_disabled": {"2025": false}, "is_tax_unit_spouse":
+        {"2025": false}, "employment_income": {"2025": 35000}, "self_employment_income":
+        {"2025": 0}, "rental_income": {"2025": 0}, "taxable_pension_income": {"2025":
+        0}, "veterans_benefits": {"2025": 0}, "social_security": {"2025": 0}, "unemployment_compensation":
+        {"2025": 0}, "long_term_capital_gains": {"2025": 0}, "taxable_ira_distributions":
+        {"2025": 0}, "real_estate_taxes": {"2025": 0}, "rent": {"2025": 0}}, "91182":
+        {"age": {"2025": 20}, "is_tax_unit_dependent": {"2025": true}, "is_full_time_college_student":
+        {"2025": true}, "is_permanently_and_totally_disabled": {"2025": false}, "is_tax_unit_spouse":
+        {"2025": false}, "employment_income": {"2025": 0}, "self_employment_income":
+        {"2025": 0}, "rental_income": {"2025": 0}, "taxable_pension_income": {"2025":
+        0}, "veterans_benefits": {"2025": 0}, "social_security": {"2025": 0}, "unemployment_compensation":
+        {"2025": 0}, "long_term_capital_gains": {"2025": 0}, "taxable_ira_distributions":
+        {"2025": 0}, "real_estate_taxes": {"2025": 0}, "rent": {"2025": 0}}}, "tax_units":
+        {"main_tax_unit": {"members": ["91181", "91182"], "mo_wftc": {"2025": 292.883}}},
+        "families": {"family": {"members": ["91181", "91182"]}}, "households": {"household":
+        {"members": ["91181", "91182"], "state_code": {"2025": "MO"}}}, "spm_units":
+        {"spm_unit": {"members": ["91181", "91182"]}}, "marital_units": {}}, "policyengine_bundle":
+        {"model_version": "2.230.2", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
       - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
       Content-Length:
-      - '1574'
+      - '1686'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Wed, 09 Dec 2026 20:32:51 GMT
+      - Fri, 18 Dec 2026 01:09:20 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-3107fabf0c9d16d3af6deb8a3c29dc47-7e3c6b1fb5ca40fc-01
+      - 00-945d189c42e653c460cf64b0727c1e97-ec9f0d066ce72470-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - 3107fabf0c9d16d3af6deb8a3c29dc47;o=1
+      - 945d189c42e653c460cf64b0727c1e97;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -81,15 +82,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - 3f48f298-cbe4-434f-acdf-05239940fa33
+      - 11cafef2-f489-4bb8-90f2-56ad95e734db
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '59'
+      - '58'
       x-ratelimit-reset:
-      - '1796848429'
+      - '1797556213'
     status:
       code: 200
       message: OK

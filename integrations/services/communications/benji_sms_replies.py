@@ -92,6 +92,15 @@ APOLOGY = FixedReply(
     "text your question again any time. Reply STOP to end.",
 )
 
+# The line the on-ramp adds after the results text, when the Benji consent sentence was
+# ticked (MFB-3059; proposal v3, decision 1). Says who the text is from and how to stop,
+# which is how reassigned numbers are handled (decision 4).
+ONRAMP_INVITATION = FixedReply(
+    "benji.sms.onramp_invitation",
+    "Questions about your results? Reply to this text to ask Benji, MyFriendBen's AI assistant. "
+    "Msg & data rates may apply. Reply STOP to end.",
+)
+
 
 def _label_text(label: str, locale: Optional[str]) -> str:
     """The label's text in `locale`, else in English, else "".

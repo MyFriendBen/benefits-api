@@ -8,13 +8,11 @@ class KsCdcc(PolicyEngineTaxUnitCalulator):
     program_code = "ks_cdcc"
     pe_name = "ks_cdcc"
     pe_inputs = [
-        dependency.member.AgeDependency,
+        *dependency.tax_year_members,
         dependency.member.TaxUnitHeadDependency,
         dependency.member.TaxUnitSpouseDependency,
-        dependency.member.TaxUnitDependentDependency,
         dependency.member.IsDisabledDependency,
         dependency.member.IsIncapableOfSelfCareDependency,
-        dependency.member.FullTimeCollegeStudentDependency,
         dependency.spm.ChildCareDependency,
         dependency.member.CareExpensesDependency,
         dependency.household.KsStateCodeDependency,

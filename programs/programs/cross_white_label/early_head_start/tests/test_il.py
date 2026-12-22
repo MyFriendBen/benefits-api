@@ -219,12 +219,12 @@ class TestPublicAssistance(IlEarlyHeadStartTestCase):
         self.assertEqual(eligibility.fail_messages, [messages.income(60_000, 21_640)])
 
     def test_scenario_20_roommate_on_ssi_family_income_over_the_line(self) -> None:
-        """Asserts the household-level approximation `public_assistance_family_unit`."""
+        """A roommate's SSI is not the family's (`public_assistance_family_unit`)."""
         screen = self.household(3, head_wages=50_000)
         self.add_member(screen, "child", months(10))
         self.add_member(screen, "roommate", 50, yearly_income=10_000, income_type="sSI")
 
-        self.assert_eligible(self.calculate(screen))
+        self.assert_ineligible(self.calculate(screen))
 
     def test_scenario_24_tanf_reported_as_a_current_benefit(self) -> None:
         screen = self.over_income_household()

@@ -437,6 +437,86 @@ class TestWhichDisagreementsAreASurprise(PayloadConflictTestBase):
         self.assertTrue(plan.unexpected_conflicts)
 
 
+class TestTaxYearDependentsAreAKnownPairing(PayloadConflictTestBase):
+    """A tax credit judges dependents at the end of its tax year; a non-tax program on the same
+    year judges them today. A child born after the tax year is a dependent to one and not the
+    other, so the screen splits, and that pairing is expected, as the age bases are."""
+
+    TAX_YEAR = "2020"
+
+    def setUp(self) -> None:
+        super().setUp()
+        # Born after a tax year years in the past, whichever date the suite runs on.
+        self.baby = HouseholdMember.objects.create(
+            screen=self.screen, relationship="child", age=0, birth_year_month=datetime.date(2023, 1, 1)
+        )
+
+    def test_the_two_dependent_bases_split_and_are_expected(self) -> None:
+        plan = build_pe_input(
+            self.screen,
+            [
+                fake_program("non_tax", [dependency.member.TaxUnitDependentDependency], period=self.TAX_YEAR),
+                fake_program(
+                    "tax_credit", [dependency.member.TaxUnitDependentAtEndOfClaimYearDependency], period=self.TAX_YEAR
+                ),
+            ],
+        )
+
+        self.assertEqual([bucket.program_indexes for bucket in plan.buckets], [[0], [1]])
+        self.assertEqual(len(plan.conflicts), 1)
+        self.assertEqual(plan.unexpected_conflicts, [])
+
+
+class ThirtySixYearOld(Member):
+    field = "age"
+
+    def value(self) -> int:
+        return 36
+
+
+class ThirtySevenYearOld(Member):
+    field = "age"
+
+    def value(self) -> int:
+        return 37
+
+
+class Dependent(Member):
+    field = "is_tax_unit_dependent"
+
+    def value(self) -> bool:
+        return True
+
+
+class NotDependent(Member):
+    field = "is_tax_unit_dependent"
+
+    def value(self) -> bool:
+        return False
+
+
+class TestOneGroupLosingTwoSlotsTakesOneExtraRequest(PayloadConflictTestBase):
+    """Tax credits disagree with today's-age programs on ``age`` and with the one program also
+    sending today's dependents on ``is_tax_unit_dependent``. Outnumbered on the first, the
+    credits would win the second by majority and push that program into a third request.
+    Losing the wider slot takes them out of the narrower one, so two requests serve all."""
+
+    def test_two_requests(self) -> None:
+        plan = build_pe_input(
+            self.screen,
+            [
+                fake_program("credit_a", [ThirtySixYearOld, NotDependent]),
+                fake_program("credit_b", [ThirtySixYearOld, NotDependent]),
+                fake_program("snap", [ThirtySevenYearOld]),
+                fake_program("wic", [ThirtySevenYearOld]),
+                fake_program("aca", [ThirtySevenYearOld, Dependent]),
+            ],
+        )
+
+        self.assertEqual([bucket.program_indexes for bucket in plan.buckets], [[2, 3, 4], [0, 1]])
+        self.assertEqual(plan.dropped_program_indexes, [])
+
+
 class TestSchoolMealsAndCsfpIncome(PayloadConflictTestBase):
     """NSLP and CSFP both fill ``school_meal_countable_income``, under different income
     definitions. When a household has income only CSFP counts, CSFP is served by its own

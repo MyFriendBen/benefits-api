@@ -15,7 +15,7 @@ class TestNCHeadStart(CustomCalculatorTestCase):
     - Income eligibility (130% FPL)
     - Housing cost adjustment (rent > 30% of income)
     - Age eligibility (0-5, 6-17 with disability, pregnant)
-    - Value calculation (estimated annual savings by county and age)
+    - Value calculation (estimated annual savings by county and age, minus the parent fee)
     """
 
     calculator_class = NCHeadStart
@@ -106,7 +106,8 @@ class TestNCHeadStart(CustomCalculatorTestCase):
         Expected: ELIGIBLE
         - Household receives SSI (presumptive eligibility) so income check is skipped
         - Infant rate (pregnant person): $827/month
-        - Estimated savings: $827/month × 12 = $9,924/year
+        - Parent fee: 10% of $2,220 = $222/month (SSI is not counted with SCCA's income rules)
+        - Estimated savings: ($827 - $222) × 12 = $7,260/year
         """
         mock_fetch.return_value = self.MARKET_RATES_DATA
 
@@ -135,8 +136,8 @@ class TestNCHeadStart(CustomCalculatorTestCase):
 
         # Should be eligible due to SSI (presumptive eligibility)
         self.assertTrue(eligibility.eligible, "Should be eligible due to SSI presumptive eligibility")
-        # Value should be infant rate * 12 months = $827 * 12 = $9,924
-        self.assertEqual(eligibility.value, 827 * 12, "Estimated value should be $9,924 (infant rate × 12)")
+        # Value: (infant rate - parent fee) × 12 = ($827 - $222) × 12 = $7,260
+        self.assertEqual(eligibility.value, (827 - 222) * 12, "Estimated value should be $7,260")
 
     # ============================================================================
     # TEST CASE 2: Over Income Without Presumptive Eligibility
@@ -261,9 +262,10 @@ class TestNCHeadStart(CustomCalculatorTestCase):
         - Person 2 (age 6): NOT eligible (school-age, no disability)
         - Person 3 (age 3): ELIGIBLE (preschool age)
 
-        Value calculation:
+        Value calculation (MFB-1631 ticket test case 1):
         - Only Person 3 is eligible: preschool rate = $1,167/month
-        - Estimated savings: $1,167 × 12 = $14,004/year
+        - Parent fee: 10% of ($3,500 + $1,000) = $450/month (child support counts for the fee)
+        - Estimated savings: ($1,167 - $450) × 12 = $717 × 12 = $8,604/year
         """
         mock_fetch.return_value = self.MARKET_RATES_DATA
 
@@ -274,7 +276,9 @@ class TestNCHeadStart(CustomCalculatorTestCase):
             screen=screen, relationship="headOfHousehold", age=25, has_income=True, birth_year=2000, birth_month=1
         )
         self.add_income(screen, person1, "wages", 3500, "monthly")
-        self.add_income(screen, person1, "childSupport", 1000, "monthly")  # Not counted
+        self.add_income(
+            screen, person1, "childSupport", 1000, "monthly"
+        )  # Not counted for eligibility; counted for the parent fee
         self.add_expense(screen, person1, "rent", 2000, "monthly")
 
         # Person 2: Child born Jan 2019 (age 6) - not eligible (too old, no disability)
@@ -299,9 +303,8 @@ class TestNCHeadStart(CustomCalculatorTestCase):
         eligible_children = [m for m in eligibility.eligible_members if m.member.relationship == "child" and m.eligible]
         self.assertEqual(len(eligible_children), 1, "Should have 1 eligible child (3-year-old)")
 
-        # Value should be preschool rate * 12
-        # Durham County preschool rate: $1,167/month (1167 in MARKET_RATES_DATA)
-        self.assertEqual(eligibility.value, 1167 * 12, "Estimated value should be $14,004 (preschool rate × 12)")
+        # Value: (preschool rate - parent fee) × 12 = ($1,167 - $450) × 12 = $8,604
+        self.assertEqual(eligibility.value, (1167 - 450) * 12, "Estimated value should be $8,604")
 
     # ============================================================================
     # ADDITIONAL TESTS: Age Eligibility
@@ -385,6 +388,7 @@ class TestNCHeadStart(CustomCalculatorTestCase):
         calculator = self.make_calculator(screen)
         eligibility = calculator.calc()
 
+        # Parent has no income, so the parent fee is $0
         # Expected value: (956 + 942 + 844) * 12 = 2742 * 12 = $32,904
         expected_value = (956 + 942 + 844) * 12
 
@@ -464,3 +468,98 @@ class TestNCHeadStart(CustomCalculatorTestCase):
         self.assertEqual(
             calculator.member_value(child), 0, "member_value should return 0 (value calculated at household level)"
         )
+
+    @patch("programs.programs.cross_white_label.head_start.nc.NcHeadStartMarketRatesCache.get_data")
+    def test_fee_larger_than_rates_gives_zero(self, mock_fetch):
+        """
+        Durham County, HH=2. Child support $12,000/month, no wages.
+        Head Start does not count child support, so the household is eligible.
+        Parent fee (SCCA income rules): 10% of $12,000 = $1,200/month, more than the
+        preschool rate ($1,167), so the value is $0 and not negative.
+        """
+        mock_fetch.return_value = self.MARKET_RATES_DATA
+
+        screen = self.make_screen(household_size=2, zipcode="27701", county="Durham County", household_assets=0)
+        parent = self.create_household_member(screen=screen, relationship="headOfHousehold", age=30, has_income=True)
+        self.add_income(screen, parent, "childSupport", 12000, "monthly")
+        self.create_household_member(screen=screen, relationship="child", age=4, birth_year=2021, birth_month=1)
+
+        eligibility = self.make_calculator(screen).calc()
+
+        self.assertTrue(eligibility.eligible)
+        self.assertEqual(eligibility.value, 0)
+
+    @patch("programs.programs.cross_white_label.head_start.nc.NcHeadStartMarketRatesCache.get_data")
+    def test_fee_rounds_down_monthly(self, mock_fetch):
+        """
+        Durham County, HH=2. Wages $26,995/year = $2,249.58/month.
+        Parent fee: 10% = $224.96, rounded down to $224/month.
+        Value: ($1,167 - $224) × 12 = $11,316/year.
+        """
+        mock_fetch.return_value = self.MARKET_RATES_DATA
+
+        screen = self.make_screen(household_size=2, zipcode="27701", county="Durham County", household_assets=0)
+        parent = self.create_household_member(screen=screen, relationship="headOfHousehold", age=30, has_income=True)
+        self.add_income(screen, parent, "wages", 26995, "yearly")
+        self.create_household_member(screen=screen, relationship="child", age=4, birth_year=2021, birth_month=1)
+
+        eligibility = self.make_calculator(screen).calc()
+
+        self.assertTrue(eligibility.eligible)
+        self.assertEqual(eligibility.value, (1167 - 224) * 12)
+
+    @patch("programs.programs.cross_white_label.head_start.nc.NcHeadStartMarketRatesCache.get_data")
+    def test_fee_with_weekly_income(self, mock_fetch):
+        """
+        Durham County, HH=2. Child support $800/week (not counted for eligibility).
+        $800/week becomes $3,479.9999.../month, so the income is rounded to cents ($3,480) first.
+        Parent fee: 10% of $3,480 = $348/month (not $347).
+        Value: ($1,167 - $348) × 12 = $9,828/year.
+        """
+        mock_fetch.return_value = self.MARKET_RATES_DATA
+
+        screen = self.make_screen(household_size=2, zipcode="27701", county="Durham County", household_assets=0)
+        parent = self.create_household_member(screen=screen, relationship="headOfHousehold", age=30, has_income=True)
+        self.add_income(screen, parent, "childSupport", 800, "weekly")
+        self.create_household_member(screen=screen, relationship="child", age=4, birth_year=2021, birth_month=1)
+
+        eligibility = self.make_calculator(screen).calc()
+
+        self.assertTrue(eligibility.eligible)
+        self.assertEqual(eligibility.value, (1167 - 348) * 12)
+
+
+class TestNCHeadStartTicketCase2(CustomCalculatorTestCase):
+    """
+    MFB-1631 ticket test case 2. Uses the 2026 FPL. With the 2025 FPL this household is over the income limit.
+
+    Durham County, HH=4. Parent: wages $3,548/month + child support $577/month. No expenses.
+    Twins born Jan 2025 (infant rate $1,401 each), child born Jan 2018 (age 8, not eligible).
+
+    - Head Start income (wages only): $3,548 × 12 = $42,576 <= 130% FPL 2026 ($33,000 × 1.3 = $42,900)
+    - Parent fee (SCCA income rules): 10% of $4,125 = $412.50, rounded down to $412/month
+    - Value: ($1,401 × 2 - $412) × 12 = $2,390 × 12 = $28,680/year
+    """
+
+    calculator_class = NCHeadStart
+    white_label_code = "nc"
+    state_code = "NC"
+    fpl_year = "2026"
+    reference_date = date(2026, 6, 1)
+
+    @patch("programs.programs.cross_white_label.head_start.nc.NcHeadStartMarketRatesCache.get_data")
+    def test_twins_share_one_fee(self, mock_fetch):
+        mock_fetch.return_value = TestNCHeadStart.MARKET_RATES_DATA
+
+        screen = self.make_screen(household_size=4, zipcode="27701", county="Durham County", household_assets=0)
+        parent = self.add_member(screen, "headOfHousehold", 36, has_income=True, birth_year_month=date(1990, 1, 1))
+        add_income(parent, 3548, income_type="wages", frequency="monthly")
+        add_income(parent, 577, income_type="childSupport", frequency="monthly")
+        self.add_member(screen, "child", 1, birth_year_month=date(2025, 1, 1))
+        self.add_member(screen, "child", 1, birth_year_month=date(2025, 1, 1))
+        self.add_member(screen, "child", 8, birth_year_month=date(2018, 1, 1))
+
+        eligibility = self.make_calculator(screen).calc()
+
+        self.assertTrue(eligibility.eligible)
+        self.assertEqual(eligibility.value, (1401 * 2 - 412) * 12)

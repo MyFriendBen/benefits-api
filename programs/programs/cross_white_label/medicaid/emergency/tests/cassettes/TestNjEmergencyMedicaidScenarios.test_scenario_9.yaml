@@ -8,23 +8,24 @@ interactions:
       {"2026": 0}, "taxable_alimony_income": {"2026": 0}, "is_medicare_eligible":
       {"2026": null}, "meets_ssi_disability_criteria": {"2026": false}, "ssi_engaged_in_sga":
       {"2026": null}, "ssi": {"2026": null}, "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible":
-      {"2026": false}, "medicaid": {"2026": null}, "medicaid_category": {"2026": null}},
-      "2": {"age": {"2026": 29}, "is_pregnant": {"2026": true}, "ssi_countable_resources":
-      {"2026": 0}, "employment_income": {"2026": 0}, "self_employment_income": {"2026":
-      0}, "rental_income": {"2026": 0}, "taxable_pension_income": {"2026": 0}, "social_security":
-      {"2026": 0}, "unemployment_compensation": {"2026": 0}, "long_term_capital_gains":
-      {"2026": 0}, "taxable_ira_distributions": {"2026": 0}, "taxable_alimony_income":
-      {"2026": 0}, "is_medicare_eligible": {"2026": null}, "meets_ssi_disability_criteria":
+      {"2026": false}, "medicaid_work_requirement_eligible": {"2026": true}, "medicaid":
+      {"2026": null}, "medicaid_category": {"2026": null}}, "2": {"age": {"2026":
+      29}, "is_pregnant": {"2026": true}, "ssi_countable_resources": {"2026": 0},
+      "employment_income": {"2026": 0}, "self_employment_income": {"2026": 0}, "rental_income":
+      {"2026": 0}, "taxable_pension_income": {"2026": 0}, "social_security": {"2026":
+      0}, "unemployment_compensation": {"2026": 0}, "long_term_capital_gains": {"2026":
+      0}, "taxable_ira_distributions": {"2026": 0}, "taxable_alimony_income": {"2026":
+      0}, "is_medicare_eligible": {"2026": null}, "meets_ssi_disability_criteria":
       {"2026": false}, "ssi_engaged_in_sga": {"2026": null}, "ssi": {"2026": null},
       "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false},
-      "medicaid": {"2026": null}, "medicaid_category": {"2026": null}}}, "tax_units":
-      {"main_tax_unit": {"members": ["1", "2"]}}, "families": {"family": {"members":
-      ["1", "2"]}}, "households": {"household": {"members": ["1", "2"], "state_code":
-      {"2026": "NJ"}}}, "spm_units": {"spm_unit": {"members": ["1", "2"], "tanf":
-      {"2026": null}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
-      {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
-      {"2026": false}}}, "marital_units": {"1-2": {"members": ["1", "2"]}}}, "version":
-      "2.162.1"}'
+      "medicaid_work_requirement_eligible": {"2026": true}, "medicaid": {"2026": null},
+      "medicaid_category": {"2026": null}}}, "tax_units": {"main_tax_unit": {"members":
+      ["1", "2"]}}, "families": {"family": {"members": ["1", "2"]}}, "households":
+      {"household": {"members": ["1", "2"], "state_code": {"2026": "NJ"}}}, "spm_units":
+      {"spm_unit": {"members": ["1", "2"], "tanf": {"2026": null}, "receives_tanf":
+      {"2026": false}, "takes_up_tanf_if_eligible": {"2026": false}, "receives_snap":
+      {"2026": false}, "takes_up_snap_if_eligible": {"2026": false}}}, "marital_units":
+      {"1-2": {"members": ["1", "2"]}}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -33,7 +34,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '1991'
+      - '2099'
       Content-Type:
       - application/json
       User-Agent:
@@ -51,42 +52,44 @@ interactions:
         {"2026": 0}, "is_medicare_eligible": {"2026": false}, "meets_ssi_disability_criteria":
         {"2026": false}, "ssi_engaged_in_sga": {"2026": true}, "ssi": {"2026": 0.0},
         "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false},
-        "medicaid": {"2026": 0.0}, "medicaid_category": {"2026": "NONE"}}, "2": {"age":
-        {"2026": 29}, "is_pregnant": {"2026": true}, "ssi_countable_resources": {"2026":
-        0}, "employment_income": {"2026": 0}, "self_employment_income": {"2026": 0},
-        "rental_income": {"2026": 0}, "taxable_pension_income": {"2026": 0}, "social_security":
-        {"2026": 0}, "unemployment_compensation": {"2026": 0}, "long_term_capital_gains":
-        {"2026": 0}, "taxable_ira_distributions": {"2026": 0}, "taxable_alimony_income":
-        {"2026": 0}, "is_medicare_eligible": {"2026": false}, "meets_ssi_disability_criteria":
+        "medicaid_work_requirement_eligible": {"2026": true}, "medicaid": {"2026":
+        0.0}, "medicaid_category": {"2026": "NONE"}}, "2": {"age": {"2026": 29}, "is_pregnant":
+        {"2026": true}, "ssi_countable_resources": {"2026": 0}, "employment_income":
+        {"2026": 0}, "self_employment_income": {"2026": 0}, "rental_income": {"2026":
+        0}, "taxable_pension_income": {"2026": 0}, "social_security": {"2026": 0},
+        "unemployment_compensation": {"2026": 0}, "long_term_capital_gains": {"2026":
+        0}, "taxable_ira_distributions": {"2026": 0}, "taxable_alimony_income": {"2026":
+        0}, "is_medicare_eligible": {"2026": false}, "meets_ssi_disability_criteria":
         {"2026": false}, "ssi_engaged_in_sga": {"2026": false}, "ssi": {"2026": 0.0},
         "receives_ssi": {"2026": false}, "takes_up_ssi_if_eligible": {"2026": false},
-        "medicaid": {"2026": 11455.434}, "medicaid_category": {"2026": "PREGNANT"}}},
-        "tax_units": {"main_tax_unit": {"members": ["1", "2"]}}, "families": {"family":
-        {"members": ["1", "2"]}}, "households": {"household": {"members": ["1", "2"],
-        "state_code": {"2026": "NJ"}}}, "spm_units": {"spm_unit": {"members": ["1",
-        "2"], "tanf": {"2026": 0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible":
-        {"2026": false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible":
-        {"2026": false}}}, "marital_units": {"1-2": {"members": ["1", "2"]}}}, "policyengine_bundle":
-        {"model_version": "2.162.1", "data_version": null, "dataset": null}}'
+        "medicaid_work_requirement_eligible": {"2026": true}, "medicaid": {"2026":
+        8739.508}, "medicaid_category": {"2026": "PREGNANT"}}}, "tax_units": {"main_tax_unit":
+        {"members": ["1", "2"]}}, "families": {"family": {"members": ["1", "2"]}},
+        "households": {"household": {"members": ["1", "2"], "state_code": {"2026":
+        "NJ"}}}, "spm_units": {"spm_unit": {"members": ["1", "2"], "tanf": {"2026":
+        0.0}, "receives_tanf": {"2026": false}, "takes_up_tanf_if_eligible": {"2026":
+        false}, "receives_snap": {"2026": false}, "takes_up_snap_if_eligible": {"2026":
+        false}}}, "marital_units": {"1-2": {"members": ["1", "2"]}}}, "policyengine_bundle":
+        {"model_version": "2.230.2", "data_version": null, "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
       Content-Length:
-      - '2103'
+      - '2210'
       access-control-allow-origin:
       - '*'
       content-type:
       - application/json
       date:
-      - Wed, 09 Dec 2026 20:23:13 GMT
+      - Thu, 17 Dec 2026 23:47:59 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-cbdd596fda2de9ac298ad4d438b7cfe7-9190798dda0529f9-00
+      - 00-d99ded8d470b77328fed748f953c2242-29567c56c55572e1-01
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - cbdd596fda2de9ac298ad4d438b7cfe7
+      - d99ded8d470b77328fed748f953c2242;o=1
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -94,15 +97,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - aebf9183-e76a-4bdb-9896-598bb65d336f
+      - 4bc44915-27e6-4478-befb-60e0f11fe3c1
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '49'
+      - '59'
       x-ratelimit-reset:
-      - '1796847805'
+      - '1797551337'
     status:
       code: 200
       message: OK

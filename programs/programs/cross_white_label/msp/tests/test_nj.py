@@ -4,13 +4,18 @@ NJ Medicare Savings Programs (``NjMedicareSavings``): one test per Test Scenario
 real screener rows. The federal rules are tested against stand-in states in
 ``test_federal_base.py``.
 
-The spec states the Part B premium to the cent ($202.90/month); values are annual and rounded
-half-up to whole dollars, so these expect $2,435 a member.
+Values are annual and rounded half-up to whole dollars. The calculator carries only the 2027
+Part B premium ($209.40/month, $2,513 a year): it ships before January 1, 2027, and no release
+can go out on the day. Every scenario but 31 is screened 2026-12-15 and expects $202.90 in the
+spec; their eligibility and group are asserted as written and their value at the 2027 premium.
+Scenario 1 also asserts the 2026 value, which is an expected failure.
 
 Each test also asserts the group the member qualified through, so the SLMB/QI boundary at
 120% of poverty (scenarios 5, 20 and 21) is covered even though SLMB and QI pay the same.
 """
 
+import unittest
+from datetime import date
 from typing import Optional
 
 from programs.framework.base import Eligibility
@@ -19,16 +24,19 @@ from programs.programs.cross_white_label.msp.nj import NjMedicareSavings
 from programs.programs.testing_fixtures.custom_calculator import CustomCalculatorTestCase
 from screener.models import HouseholdMember, Screen
 
-PART_B = 2_435  # $202.90 × 12, rounded
+PART_B = 2_513  # $209.40 × 12, rounded
+PART_B_2026 = 2_435  # $202.90 × 12, rounded
 
 
-class TestNjMedicareSavings(CustomCalculatorTestCase):
+class NjMspTestCase(CustomCalculatorTestCase):
     calculator_class = NjMedicareSavings
     white_label_code = "nj"
     state_code = "NJ"
     fpl_year = "2026"
     default_zipcode = "08608"
     default_county = "Mercer County"
+    # Every scenario but 31 is screened on this date.
+    reference_date = date(2026, 12, 15)
 
     def screen(self, size: int = 1, assets: int = 2_000) -> Screen:
         return self.make_screen(household_size=size, household_assets=assets)
@@ -61,7 +69,11 @@ class TestNjMedicareSavings(CustomCalculatorTestCase):
         return calculator, calculator.calc()
 
     def assert_result(
-        self, screen: Screen, routes: dict[HouseholdMember, Optional[MspRoute]], eligible_members: Optional[int] = None
+        self,
+        screen: Screen,
+        routes: dict[HouseholdMember, Optional[MspRoute]],
+        eligible_members: Optional[int] = None,
+        value: int = PART_B,
     ) -> None:
         calculator, e = self.run_calc(screen)
         for member, route in routes.items():
@@ -69,12 +81,20 @@ class TestNjMedicareSavings(CustomCalculatorTestCase):
 
         count = sum(1 for route in routes.values() if route) if eligible_members is None else eligible_members
         self.assertEqual(e.eligible, count > 0)
-        self.assertEqual(e.value, count * PART_B)
+        self.assertEqual(e.value, count * value)
 
+
+class TestNjMedicareSavings(NjMspTestCase):
     def test_registration(self) -> None:
         self.assertEqual(NjMedicareSavings.program_code, "nj_medicare_savings")
         self.assertEqual(NjMedicareSavings.family_size_method, "individual_or_couple")
         self.assertFalse(NjMedicareSavings.evaluate_qdwi)
+
+    @unittest.expectedFailure
+    def test_scenario_1_qmb_golden_path_at_the_2026_premium(self) -> None:
+        # The spec values this December screening at the 2026 premium; the calculator carries only 2027's.
+        screen = self.screen()
+        self.assert_result(screen, {self.person(screen, social_security=1_000): MspRoute.QMB}, value=PART_B_2026)
 
     def test_scenario_1_qmb_golden_path(self) -> None:
         screen = self.screen()
@@ -198,3 +218,11 @@ class TestNjMedicareSavings(CustomCalculatorTestCase):
     def test_scenario_28_qi_band_applicant_1_over_the_resource_limit(self) -> None:
         screen = self.screen(assets=9_951)
         self.assert_result(screen, {self.person(screen, social_security=1_700): None})
+
+
+class TestNjMedicareSavingsScreenedIn2027(NjMspTestCase):
+    reference_date = date(2027, 1, 15)
+
+    def test_scenario_31_qmb_golden_path_screened_in_january_2027(self) -> None:
+        screen = self.screen()
+        self.assert_result(screen, {self.person(screen, social_security=1_000): MspRoute.QMB})

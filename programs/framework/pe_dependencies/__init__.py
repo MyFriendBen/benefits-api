@@ -15,23 +15,40 @@ irs_gross_income = [
     member.RetirementDistributionsDependency,
 ]
 
-# What a child tax credit is computed from: each member's age, the tax unit's dependent and
-# spouse structure, and every IRS gross income stream. The state credits (`Coctc`, `Ilctc`)
-# send this plus their state code; the federal credit is an MFB calculator and sends nothing.
+# The tax-year inputs every PolicyEngine tax credit sends for its members, at the credit's own
+# period. A tax credit is judged over the tax year it is claimed for, not on the screening date:
+#
+# - age on December 31 of that year, not today's;
+# - dependent status as of that year's end, with no one born after it;
+# - the full-time student and permanent-disability flags the EITC and CTC qualifying-child
+#   tests read. Other programs send the student flag too, but at their own period, so a credit
+#   on a different year never receives it unless it sends it itself.
+#
+# Every credit sends the same four, so tax credits on one year always agree with each other.
+# They disagree with non-tax programs on that year, which send today's age and dependents;
+# those screens split into two PolicyEngine requests (see `payload.EXPECTED_CONFLICTING_DEPENDENCIES`).
+tax_year_members = [
+    member.AgeAtEndOfClaimYearDependency,
+    member.TaxUnitDependentAtEndOfClaimYearDependency,
+    member.FullTimeCollegeStudentDependency,
+    member.IsPermanentlyAndTotallyDisabledDependency,
+]
+
+# What a child tax credit is computed from: the tax-year member inputs, the tax unit's spouse
+# structure, and every IRS gross income stream. The state credits (`Coctc`, `Ilctc`) send this
+# plus their state code; the federal credit is an MFB calculator and sends nothing.
 ctc_inputs = [
-    member.AgeDependency,
-    member.TaxUnitDependentDependency,
+    *tax_year_members,
     member.TaxUnitSpouseDependency,
     *irs_gross_income,
 ]
 
-# What an EITC is computed from: each member's age, the tax unit's spouse and dependent
-# structure, and every IRS gross income stream. The state EITCs and working-family credits
-# send this plus their state code; the federal credit is an MFB calculator and sends nothing.
+# What an EITC is computed from: the tax-year member inputs, the tax unit's spouse structure,
+# and every IRS gross income stream. The state EITCs and working-family credits send this plus
+# their state code; the federal credit is an MFB calculator and sends nothing.
 eitc_inputs = [
-    member.AgeDependency,
+    *tax_year_members,
     member.TaxUnitSpouseDependency,
-    member.TaxUnitDependentDependency,
     *irs_gross_income,
 ]
 

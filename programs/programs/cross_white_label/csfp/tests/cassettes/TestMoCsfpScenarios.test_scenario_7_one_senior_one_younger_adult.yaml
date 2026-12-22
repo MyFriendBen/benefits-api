@@ -7,7 +7,7 @@ interactions:
       "households": {"household": {"members": ["701", "702"], "state_code": {"2026":
       "MO"}}}, "spm_units": {"spm_unit": {"members": ["701", "702"], "school_meal_countable_income":
       {"2026": 14400.0}, "csfp_countable_income": {"2026": 14400.0}}}, "marital_units":
-      {}}, "version": "2.162.1"}'
+      {}}, "version": "2.230.2"}'
     headers:
       Accept:
       - '*/*'
@@ -33,11 +33,11 @@ interactions:
         "households": {"household": {"members": ["701", "702"], "state_code": {"2026":
         "MO"}}}, "spm_units": {"spm_unit": {"members": ["701", "702"], "school_meal_countable_income":
         {"2026": 14400.0}, "csfp_countable_income": {"2026": 14400.0}}}, "marital_units":
-        {}}, "policyengine_bundle": {"model_version": "2.162.1", "data_version": null,
+        {}}, "policyengine_bundle": {"model_version": "2.230.2", "data_version": null,
         "dataset": null}}'
     headers:
       Alt-Svc:
-      - h3=":443"; ma=2592000
+      - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
       Content-Length:
       - '730'
       access-control-allow-origin:
@@ -45,15 +45,15 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 09 Dec 2026 20:21:26 GMT
+      - Thu, 17 Dec 2026 19:53:28 GMT
       server:
       - Google Frontend
       traceparent:
-      - 00-a5378a48be6b56b6ff2ffd6764137c0a-ecbd7c92436d6167-00
+      - 00-9e5f6d8ae732bdc4bd40b4dcfe3b4f2f-532097421bd86f19-00
       via:
       - 1.1 google
       x-cloud-trace-context:
-      - a5378a48be6b56b6ff2ffd6764137c0a
+      - 9e5f6d8ae732bdc4bd40b4dcfe3b4f2f
       x-policyengine-backend:
       - modal
       x-policyengine-primary-backend:
@@ -61,15 +61,15 @@ interactions:
       x-policyengine-primary-state:
       - healthy
       x-policyengine-request-id:
-      - c2884eba-9a24-4bf2-9676-71662c8f31d1
+      - 6fa6fb37-6476-4f78-803b-b5ec5039a38c
       x-policyengine-route-channel:
       - frontier
       x-ratelimit-limit:
       - '60'
       x-ratelimit-remaining:
-      - '57'
+      - '53'
       x-ratelimit-reset:
-      - '1796847742'
+      - '1797537237'
     status:
       code: 200
       message: OK

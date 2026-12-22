@@ -99,9 +99,11 @@ class MspFederalBase(ProgramCalculator, abstract=True):
     sga_monthly: ClassVar[int] = 1_690
     sga_monthly_blind: ClassVar[int] = 2_830
 
-    # 2026 monthly premiums: CMS fact sheet, 2026 Medicare Parts A & B Premiums and Deductibles.
-    part_b_premium: ClassVar[Decimal] = Decimal("202.90")
-    part_a_full_premium: ClassVar[Decimal] = Decimal(565)
+    # 2027 monthly premiums: CMS fact sheet, 2027 Medicare Parts A & B Premiums and Deductibles.
+    # The spec keeps 2026's ($202.90 and $565) through 2026-12-31; these ship before January 1
+    # because no release can go out on the day, so a December screening sees the 2027 figures.
+    part_b_premium: ClassVar[Decimal] = Decimal("209.40")
+    part_a_full_premium: ClassVar[Decimal] = Decimal(597)
 
     dependencies: ClassVar[tuple[str, ...]] = (
         "household_assets",

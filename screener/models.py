@@ -1376,6 +1376,14 @@ class AssistantMessage(models.Model):
         (REASON_OTHER, "Something else"),
     )
     rating_reason = models.CharField(max_length=32, choices=RATING_REASON_CHOICES, blank=True, null=True)
+    # What the model read in the person's text, beyond the reply (MFB-2443). Written by
+    # ai-service on both rows of an SMS exchange: `{"revocation": true}` when the text asked
+    # to stop being texted. ai-service returns it again when the same `client_message_id`
+    # is posted, so the SMS worker's retry still honors a revocation, and it hides a
+    # revocation exchange from the transcript and the model's history, as it does a row
+    # with `error` set (START resumes the conversation, and its reply was never sent).
+    # NULL on web turns and on SMS turns stored before MFB-2443.
+    intents = models.JSONField(blank=True, null=True)
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -1608,6 +1616,18 @@ class BenjiSmsPhone(models.Model):
                 # the model, so any active binding closes whether or not this revokes.
                 for binding in active:
                     binding.end(AssistantConversationStatus.CLOSED)
+                # A reply going out on a binding this closes ends here, for good: a START
+                # is consent to be texted from then on, not to finish (or resend) the reply
+                # the person stopped. Set under the bindings' lock, which marking and
+                # claiming each text also take, so a text marked before it is one this STOP
+                # follows. Replies from before parts (no `part`) too: one whose outcome is
+                # unknown would otherwise be resent after a START.
+                BenjiSmsDelivery.objects.filter(
+                    binding__in=active,
+                    kind=BenjiSmsDeliveryKind.REPLY,
+                    sent_at__isnull=False,
+                    stopped_at__isnull=True,
+                ).update(stopped_at=now)
                 applied = phone.revoked_at is None
                 if applied:
                     BenjiSmsPhone.objects.filter(pk=self.pk).update(
@@ -1963,7 +1983,9 @@ class BenjiSmsBinding(models.Model):
     )
     created_at = models.DateTimeField(default=timezone.now)
     # What expiry is measured from, falling back to created_at. NULL until the first
-    # reply after the on-ramp text. A START that resumes the conversation counts.
+    # reply after the on-ramp text. A START that resumes the conversation counts, and so
+    # does a re-sent on-ramp invitation (benji_sms_onramp._renew), so it is not proof
+    # the person ever texted.
     last_inbound_at = models.DateTimeField(blank=True, null=True)
 
     class Meta:
@@ -2021,7 +2043,8 @@ class BenjiSmsBinding(models.Model):
 
     def is_quiet(self, now: Optional[datetime] = None) -> bool:
         """Whether the last inbound text (or the on-ramp, if none) is older than the
-        quiet interval, so the conversation should expire."""
+        quiet interval, so the conversation should expire. A re-sent on-ramp invitation
+        also sets `last_inbound_at`, since it asks for a reply (benji_sms_onramp._renew)."""
         last = self.last_inbound_at or self.created_at
         return (now or timezone.now()) - last > BENJI_SMS_QUIET_INTERVAL
 
@@ -2094,8 +2117,8 @@ class BenjiSmsDeliveryKind(models.TextChoices):
     """What an outbound text was. Only model replies have an AssistantMessage."""
 
     REPLY = "reply", "Model reply"
-    # A later text of a reply too long for one (MFB-2646), sent straight after it. Same
-    # message and inbound as its reply.
+    # A later text of a reply too long for one (MFB-2646), each sent by its own job once
+    # the text before it is out. Same message and inbound as its reply.
     REMAINDER = "remainder", "Later part of a reply"
     ONRAMP = "onramp", "On-ramp text"
     DISCLOSURE = "disclosure", "AI disclosure"
@@ -2256,7 +2279,8 @@ class BenjiSmsDelivery(models.Model):
     no `delivery_status` after a fixed interval is an alarm. A model reply's `sent_at` is
     written and committed before the request goes to Twilio (MFB-2440), so one with
     `sent_at` and no `outbound_sid` may have gone out (an unknown outcome, a failed SID
-    write, a worker killed mid-send) and is never resent.
+    write, a worker killed mid-send). It is owed and resent (MFB-3025), unless a STOP
+    ended the reply (`stopped_at`).
     """
 
     kind = models.CharField(max_length=16, choices=BenjiSmsDeliveryKind.choices)
@@ -2311,6 +2335,11 @@ class BenjiSmsDelivery(models.Model):
     # and a reply still unsent past the retry.
     no_status_alarmed_at = models.DateTimeField(blank=True, null=True)
     unsent_alarmed_at = models.DateTimeField(blank=True, null=True)
+    # On a reply's row (part 1): when a STOP closed its binding after its first text was
+    # marked. The rest of the reply is never sent, even after a START (`revoke`). Set on
+    # every such reply of the binding, including ones already out in full, where it
+    # changes nothing; cleared if the first text turns out not to have left.
+    stopped_at = models.DateTimeField(blank=True, null=True)
 
     objects = BenjiSmsDeliveryManager()
 
@@ -2338,8 +2367,8 @@ class BenjiSmsDelivery(models.Model):
                 condition=models.Q(kind=BenjiSmsDeliveryKind.REPLY),
                 name="benji_sms_delivery_one_reply_per_inbound",
             ),
-            # Each later part of a reply is sent at most once (MFB-2646), for the same
-            # reason: the job can run twice.
+            # Each later part of a reply has one row (MFB-2646), for the same reason: the
+            # job can run twice. A resend marks the part's row again.
             models.UniqueConstraint(
                 fields=["inbound_sid", "part"],
                 condition=models.Q(kind=BenjiSmsDeliveryKind.REMAINDER),

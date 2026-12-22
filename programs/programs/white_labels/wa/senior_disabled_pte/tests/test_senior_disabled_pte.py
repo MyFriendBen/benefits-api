@@ -19,10 +19,12 @@ def make_member(age=70, long_term_disability=False, disabled=False, veteran=Fals
     return member
 
 
-def make_calculator(county="King County", household_income=14_400, property_tax_expense=1_200):
+def make_calculator(
+    county="King County", household_income=14_400, property_tax_expense=1_200, reference_date=date(2026, 9, 15)
+):
     mock_screen = Mock()
     mock_screen.county = county
-    mock_screen.get_reference_date = Mock(return_value=date(2026, 9, 15))
+    mock_screen.get_reference_date = Mock(return_value=reference_date)
     mock_screen.calc_gross_income = Mock(return_value=household_income)
     mock_screen.calc_expenses = Mock(return_value=property_tax_expense)
 
@@ -41,16 +43,16 @@ class TestClassAttributes(TestCase):
         self.assertEqual(WaSeniorDisabledPte.min_age, 61)
 
     def test_king_county_threshold_3(self):
-        self.assertEqual(WaSeniorDisabledPte.COUNTY_THRESHOLDS["King County"][2], 84_000)
+        self.assertEqual(WaSeniorDisabledPte.COUNTY_THRESHOLDS_2024_2026["King County"][2], 84_000)
 
     def test_spokane_county_threshold_3(self):
-        self.assertEqual(WaSeniorDisabledPte.COUNTY_THRESHOLDS["Spokane County"][2], 50_000)
+        self.assertEqual(WaSeniorDisabledPte.COUNTY_THRESHOLDS_2024_2026["Spokane County"][2], 50_000)
 
     def test_chelan_county_threshold_3(self):
-        self.assertEqual(WaSeniorDisabledPte.COUNTY_THRESHOLDS["Chelan County"][2], 48_000)
+        self.assertEqual(WaSeniorDisabledPte.COUNTY_THRESHOLDS_2024_2026["Chelan County"][2], 48_000)
 
     def test_all_39_counties_present(self):
-        self.assertEqual(len(WaSeniorDisabledPte.COUNTY_THRESHOLDS), 39)
+        self.assertEqual(len(WaSeniorDisabledPte.COUNTY_THRESHOLDS_2024_2026), 39)
 
 
 class TestMemberEligibility(TestCase):
@@ -131,6 +133,60 @@ class TestHouseholdEligibility(TestCase):
     def test_unknown_county_uses_default_threshold(self):
         self.assertTrue(self._run("Unknown County", 40_000))
         self.assertFalse(self._run("Unknown County", 40_001))
+
+
+class TestThresholds2027(TestCase):
+    """The 2027-2029 DOR table applies from 2027-01-01 and not before."""
+
+    LAST_DAY_OF_2026 = date(2026, 12, 31)
+    FIRST_DAY_OF_2027 = date(2027, 1, 1)
+
+    def _run(self, county, household_income, reference_date):
+        calc = make_calculator(county=county, household_income=household_income, reference_date=reference_date)
+        e = Eligibility()
+        me = MemberEligibility(make_member(age=67))
+        me.eligible = True
+        e.add_member_eligibility(me)
+        calc.household_eligible(e)
+        return e.eligible
+
+    def test_all_39_counties_present(self):
+        self.assertEqual(len(WaSeniorDisabledPte.COUNTY_THRESHOLDS_2027_2029), 39)
+        self.assertEqual(
+            set(WaSeniorDisabledPte.COUNTY_THRESHOLDS_2027_2029), set(WaSeniorDisabledPte.COUNTY_THRESHOLDS_2024_2026)
+        )
+
+    def test_thresholds_rise_with_each_tier_and_never_fall_below_2026(self):
+        old = WaSeniorDisabledPte.COUNTY_THRESHOLDS_2024_2026
+        for county, (t1, t2, t3) in WaSeniorDisabledPte.COUNTY_THRESHOLDS_2027_2029.items():
+            self.assertLess(t1, t2, county)
+            self.assertLess(t2, t3, county)
+            self.assertGreaterEqual(t3, old[county][2], county)
+
+    def test_2027_default_is_the_lowest_county_threshold_3(self):
+        lowest = min(t[2] for t in WaSeniorDisabledPte.COUNTY_THRESHOLDS_2027_2029.values())
+        self.assertEqual(WaSeniorDisabledPte.default_threshold_3_2027_2029, lowest)
+
+    def test_king_county_2027_threshold_3(self):
+        self.assertEqual(WaSeniorDisabledPte.COUNTY_THRESHOLDS_2027_2029["King County"], (76_000, 89_000, 101_000))
+
+    def test_king_county_between_old_and_new_cutoff_is_ineligible_through_december_31_2026(self):
+        self.assertFalse(self._run("King County", 95_000, self.LAST_DAY_OF_2026))
+
+    def test_king_county_between_old_and_new_cutoff_is_eligible_from_january_1_2027(self):
+        self.assertTrue(self._run("King County", 95_000, self.FIRST_DAY_OF_2027))
+
+    def test_old_cutoff_still_applies_on_december_31_2026(self):
+        self.assertTrue(self._run("King County", 84_000, self.LAST_DAY_OF_2026))
+        self.assertFalse(self._run("King County", 84_001, self.LAST_DAY_OF_2026))
+
+    def test_2027_cutoff_is_inclusive_and_enforced(self):
+        self.assertTrue(self._run("King County", 101_000, self.FIRST_DAY_OF_2027))
+        self.assertFalse(self._run("King County", 101_001, self.FIRST_DAY_OF_2027))
+
+    def test_unknown_county_uses_2027_default_from_january_1_2027(self):
+        self.assertTrue(self._run("Unknown County", 49_000, self.FIRST_DAY_OF_2027))
+        self.assertFalse(self._run("Unknown County", 49_001, self.FIRST_DAY_OF_2027))
 
 
 class TestBenefitValue(TestCase):

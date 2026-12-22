@@ -40,6 +40,7 @@ class PaidLeaveYear:
 # Each claim year's figures, as the TDI and FLI specs state them.
 PAID_LEAVE_YEARS: dict[int, PaidLeaveYear] = {
     2026: PaidLeaveYear(earnings_test=15_500, max_weekly_rate=1_119, fldu_max_weekly_rate=905),
+    2027: PaidLeaveYear(earnings_test=16_000, max_weekly_rate=1_158, fldu_max_weekly_rate=937),
 }
 
 BENEFIT_RATE = Decimal("0.85")

@@ -1,7 +1,7 @@
 """The edition-correcting migrations agree with the vintage map, and actually move the rows.
 
 `vintage_tests.py` keeps the map coherent without touching the database. These cover the
-other half: that 0179-0181 move each program to the edition the map records, and that no
+other half: that 0179-0181 and 0220 move each program to the edition the map records, and that no
 PolicyEngine CSFP calculator is left without an entry -- CO's `ede` (Everyday Eats) was, for
 no reason but an abbreviation that doesn't say "csfp".
 """
@@ -19,6 +19,7 @@ CORRECTING_MIGRATIONS = (
     "programs.migrations.0179_correct_aca_coverage_year",
     "programs.migrations.0180_ssi_msp_csfp_current_edition",
     "programs.migrations.0181_mo_tax_credits_prior_tax_year",
+    "programs.migrations.0220_co_il_ma_tax_credits_prior_tax_year",
 )
 
 
@@ -136,3 +137,47 @@ class TestMoTaxCreditsMigrationMovesToPriorTaxYear(TestCase):
         self.migration.forwards(django_apps, None)
         wftc.refresh_from_db()
         self.assertEqual(wftc.year.period, "2027")
+
+
+class TestCoIlMaTaxCreditsMigrationMovesToPriorTaxYear(TestCase):
+    """Run 0220's forwards/backwards against real rows."""
+
+    def setUp(self) -> None:
+        self.fpl_2024 = FederalPoveryLimit.objects.create(year="2024", period="2024")
+        self.fpl_2026 = FederalPoveryLimit.objects.create(year="2026", period="2026")
+        for name, code, state in (("Colorado", "co", "CO"), ("Illinois", "il", "IL"), ("Massachusetts", "ma", "MA")):
+            WhiteLabel.objects.create(name=name, code=code, state_code=state)
+        self.migration = _migration("programs.migrations.0220_co_il_ma_tax_credits_prior_tax_year")
+
+    def _program(self, white_label: str, abbr: str, fpl: FederalPoveryLimit) -> Program:
+        program = Program.objects.new_program(white_label=white_label, name_abbreviated=abbr)
+        program.year = fpl
+        program.save()
+        return program
+
+    def test_forwards_moves_every_credit_to_2026_and_backwards_restores_2024(self) -> None:
+        programs = [self._program(wl, abbr, self.fpl_2024) for wl, abbr, _from, _to in self.migration.CORRECTIONS]
+
+        self.migration.forwards(django_apps, None)
+        for program in programs:
+            program.refresh_from_db()
+            self.assertEqual(program.year.period, "2026", program.name_abbreviated)
+
+        self.migration.backwards(django_apps, None)
+        for program in programs:
+            program.refresh_from_db()
+            self.assertEqual(program.year.period, "2024", program.name_abbreviated)
+
+    def test_forwards_leaves_a_credit_on_another_year_alone(self) -> None:
+        # The CO tax calculator's credits share abbreviations but are on 2025 in another white
+        # label; a co credit already moved by hand is reported, not forced.
+        fpl_2025 = FederalPoveryLimit.objects.create(year="2025", period="2025")
+        WhiteLabel.objects.create(name="CO tax calculator", code="co_tax_calculator", state_code="CO")
+        tax_calculator_coctc = self._program("co_tax_calculator", "coctc", fpl_2025)
+        hand_moved = self._program("co", "coeitc", fpl_2025)
+
+        self.migration.forwards(django_apps, None)
+        tax_calculator_coctc.refresh_from_db()
+        hand_moved.refresh_from_db()
+        self.assertEqual(tax_calculator_coctc.year.period, "2025")
+        self.assertEqual(hand_moved.year.period, "2025")

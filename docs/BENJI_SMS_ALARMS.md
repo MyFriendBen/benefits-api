@@ -80,8 +80,14 @@ on the next run.
   path, then Twilio's Monitor log for webhook errors against it.
 - **Generated but not sent** uses the unsent retry's own rules
   (`benji_sms_unsent.owed_replies`), so a reply the retry leaves alone on purpose (its
-  binding ended, it got the apology, it may already have gone out) is not an alarm. The
-  conversation ids lead to the transcript in the admin.
+  binding ended, it got the apology, a STOP ended it) is not an alarm. A reply text whose
+  outcome stayed unknown is owed and resent (MFB-3025), so one still unknown past the
+  deadline is an alarm (the disclosure never is: it is not a reply row). A
+  reply held because the channel was off (the retry queues nothing then) is one: the
+  person got no answer. Such a reply still goes out, whatever its age, just before the
+  answer to the person's next text (MFB-3026) if it is still the conversation's latest
+  reply, so a follow-up by hand should expect it.
+  The conversation ids lead to the transcript in the admin.
 - **App cache unreachable**: the cache swallows its own errors, so an outage reads as a
   miss and the Save My Results throttles (MFB-2437) let every request through. Check the
   `REDIS_URL` add-on.
@@ -123,6 +129,13 @@ probing the URLs. A steady stream of `mismatch` is a misconfiguration that is dr
 every text: a rotated `TWILIO_TOKEN`, or a `BACKEND_DOMAIN` that does not match the URL on
 the number. `no_token` means `TWILIO_TOKEN` is unset.
 
+### As they happen: on-ramp daily cap
+
+Each request the on-ramp refuses for its daily cap (MFB-3059) logs `Benji SMS on-ramp
+alarm (daily cap): N on-ramp texts sent today (UTC), cap M; refusing.` Real demand that
+outgrows the cap means raising `BENJI_SMS_ONRAMP_DAILY_CAP`. A sudden spike is someone
+using the form to text numbers. See [BENJI_SMS_ONRAMP.md](BENJI_SMS_ONRAMP.md#limits).
+
 ## Setup
 
 1. **Scheduler jobs**, in the Scheduler add-on's dashboard, beside the broker check:
@@ -133,6 +146,11 @@ the number. `no_token` means `TWILIO_TOKEN` is unset.
    action interval):
    - logger `screener.management.commands.check_benji_sms_delivery`
    - logger `integrations.services.communications.twilio_signature`, level error
+   - logger `screener.benji_sms_onramp`, level error: the on-ramp's daily cap, which
+     refuses every white label until midnight UTC, or a missing `BENJI_SMS_HASH_KEY`,
+     which refuses every on-ramp (MFB-3059). The message says which.
+   - logger `integrations.services.communications.benji_sms_onramp`, level error: an
+     on-ramp text whose outcome is unknown, or that Twilio accepted but was not recorded
    - optionally logger `screener.benji_sms_status`, level error: a signed callback with no
      SID or status.
 
