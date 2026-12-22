@@ -59,8 +59,10 @@ def make_member(
     age: Optional[int] = None,
     relationship: str = "child",
     pregnant: Optional[bool] = False,
+    income: Optional[dict] = None,
 ) -> Mock:
-    """A member `months` old, or of whole-year `age` with no birth month when `months` is None."""
+    """A member `months` old, or of whole-year `age` with no birth month when `months` is None.
+    `income` is this member's own yearly income by type, for the public assistance rule."""
     member = Mock()
     if months is None:
         member.birth_year_month = None
@@ -70,6 +72,9 @@ def make_member(
         member.calc_age.return_value = months // 12
     member.relationship = relationship
     member.pregnant = pregnant
+    member.calc_gross_income.side_effect = lambda frequency, types, exclude=(): float(
+        sum(amount for income_type, amount in (income or {}).items() if income_type in types)
+    )
     return member
 
 
@@ -230,7 +235,31 @@ class TestPublicAssistance(SimpleTestCase):
     def test_tanf_or_ssi_income_qualifies_over_income(self):
         for income_type in ("cashAssistance", "sSI"):
             with self.subTest(income_type=income_type):
-                eligibility = run(make_calculator(income={**self.over_income, income_type: 3_000}))
+                members = [make_member(income={income_type: 3_000})]
+                eligibility = run(make_calculator(members=members, income=self.over_income))
+
+                self.assertTrue(eligibility.eligible)
+
+    def test_a_roommates_tanf_or_ssi_income_does_not_qualify(self):
+        for income_type in ("cashAssistance", "sSI"):
+            with self.subTest(income_type=income_type):
+                members = [
+                    make_member(),
+                    make_member(months=50 * 12, relationship="roommate", income={income_type: 3_000}),
+                ]
+                eligibility = run(make_calculator(members=members, income=self.over_income))
+
+                self.assertFalse(eligibility.eligible)
+
+    def test_a_boyfriend_or_girlfriends_tanf_or_ssi_income_qualifies(self):
+        """They may be the child's other parent, so they stay in the family."""
+        for income_type in ("cashAssistance", "sSI"):
+            with self.subTest(income_type=income_type):
+                members = [
+                    make_member(),
+                    make_member(months=50 * 12, relationship="boyfriendOrGirlfriend", income={income_type: 3_000}),
+                ]
+                eligibility = run(make_calculator(members=members, income=self.over_income))
 
                 self.assertTrue(eligibility.eligible)
 
