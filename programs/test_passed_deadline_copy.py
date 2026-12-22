@@ -12,10 +12,23 @@ from translations.models import Translation
 
 migration = import_module("programs.migrations.0223_remove_passed_deadline_copy")
 
-FIRST_STEP_SENTENCE = migration.FIRST_STEP_SENTENCE
-MYSPARK_SENTENCE = migration.MYSPARK_SENTENCE
 OTHER_LANG = "es"
 ALL_LANGS = [lang for lang in migration.Translate.languages]
+
+# The text as staging holds it
+FIRST_STEP_SENTENCE = (
+    "Parents or legal guardians who apply by December 31, 2025 may also qualify for matching funds "
+    "up to $500/year for the first 5 years."
+)
+FIRST_STEP_DESCRIPTION = (
+    "You can start saving for your child’s college with $0. CollegeInvest will make a free $118 gift deposit "
+    "when you sign your child up for the First Step Program. To qualify, your child must be born or adopted in "
+    f"Colorado on or after January 1, 2020. {FIRST_STEP_SENTENCE} The account owner and child must each be a "
+    "U.S. citizen or green card holder with a social security number or ITIN. Check the program website for "
+    "rules and details."
+)
+FIRST_STEP_REMAINING = FIRST_STEP_DESCRIPTION.replace(f" {FIRST_STEP_SENTENCE}", "")
+MYSPARK_TEXT = "Applications open August 1, 2026. Apply before September 30, 2026 for the fall cycle."
 
 
 def _text(translation_id: int, lang: str = settings.LANGUAGE_CODE) -> str:
@@ -33,105 +46,133 @@ def _fake_translate(result: Optional[dict] = None, error: Optional[Exception] = 
     return translate
 
 
+def _translated(text: str) -> dict:
+    return {text: {lang: f"{lang}: {text}" for lang in ALL_LANGS}}
+
+
 class RemoveSentenceTests(SimpleTestCase):
-    def test_removes_sentence_and_its_full_stop(self) -> None:
-        text = f"Keep this. {FIRST_STEP_SENTENCE}. And this."
-        self.assertEqual(migration.remove_sentence(text, FIRST_STEP_SENTENCE), "Keep this. And this.")
+    first = migration.FIRST_STEP_SENTENCES[0]
+    opening, deadline = migration.MYSPARK_SENTENCES
+
+    def test_removes_the_whole_first_step_sentence_whatever_follows_the_date(self) -> None:
+        self.assertEqual(migration.remove_sentence(FIRST_STEP_DESCRIPTION, self.first), FIRST_STEP_REMAINING)
+
+    def test_removes_a_sentence_that_has_no_tail(self) -> None:
+        text = f"Keep this. {self.first} may also qualify. And this."
+        self.assertEqual(migration.remove_sentence(text, self.first), "Keep this. And this.")
 
     def test_whole_text_is_the_sentence(self) -> None:
-        self.assertEqual(migration.remove_sentence(f"{MYSPARK_SENTENCE}.", MYSPARK_SENTENCE), "")
+        self.assertEqual(migration.remove_sentence(f"{self.deadline}.", self.deadline), "")
+
+    def test_both_myspark_sentences_leave_nothing(self) -> None:
+        text = migration.remove_sentence(MYSPARK_TEXT, self.opening)
+        self.assertEqual(migration.remove_sentence(text, self.deadline), "")
 
     def test_keeps_paragraph_break(self) -> None:
-        text = f"First.\n\n{MYSPARK_SENTENCE}.\n\nLast."
-        self.assertEqual(migration.remove_sentence(text, MYSPARK_SENTENCE), "First.\n\nLast.")
+        text = f"First.\n\n{self.deadline}.\n\nLast."
+        self.assertEqual(migration.remove_sentence(text, self.deadline), "First.\n\nLast.")
 
     def test_a_sentence_on_its_own_line_takes_the_line(self) -> None:
-        self.assertEqual(migration.remove_sentence(f"A\n{MYSPARK_SENTENCE}.\nB", MYSPARK_SENTENCE), "A\nB")
+        self.assertEqual(migration.remove_sentence(f"A\n{self.deadline}.\nB", self.deadline), "A\nB")
 
-    def test_sentence_inside_a_longer_one_is_not_a_match(self) -> None:
-        self.assertFalse(migration.contains_sentence(f"{FIRST_STEP_SENTENCE}, up to $400.", FIRST_STEP_SENTENCE))
-        self.assertTrue(migration.contains_sentence(f"Hi. {FIRST_STEP_SENTENCE}", FIRST_STEP_SENTENCE))
+    def test_opening_words_in_the_middle_of_a_sentence_are_not_a_match(self) -> None:
+        self.assertFalse(migration.contains_sentence(f"Note that {self.first} may qualify.", self.first))
+        self.assertTrue(migration.contains_sentence(f"Hi. {self.first} may qualify.", self.first))
 
 
 class RemovePassedDeadlinesTests(TestCase):
     def setUp(self) -> None:
         self.co = WhiteLabel.objects.create(name="Colorado", code="co", state_code="CO")
 
-    def _urgent_need(self, function: str, warning_text: str, description: str = "Plain") -> UrgentNeed:
+    def _urgent_need(self, function: str, description: str = FIRST_STEP_DESCRIPTION, **overrides: str) -> UrgentNeed:
+        texts = {field: "Plain" for field in migration.URGENT_NEED_TEXT_FIELDS}
+        texts.update(description=description, **overrides)
         fields = {
-            field: Translation.objects.add_translation(f"test.{function}.{field}", "Plain")
-            for field in migration.URGENT_NEED_TEXT_FIELDS
+            field: Translation.objects.add_translation(f"test.{function}.{field}", text)
+            for field, text in texts.items()
         }
-        fields["warning"] = Translation.objects.add_translation(f"test.{function}.warning", warning_text)
-        fields["description"] = Translation.objects.add_translation(f"test.{function}.description", description)
         need = UrgentNeed.objects.create(white_label=self.co, external_name=function, **fields)
         need.functions.add(UrgentNeedFunction.objects.get_or_create(name=function)[0])
         return need
 
-    def _myspark(self, text: str) -> WarningMessage:
+    def _myspark(self, text: str, link: str = "") -> WarningMessage:
         warning = WarningMessage.objects.new_warning("co", "_show", "myspark_date")
         Translation.objects.add_translation(warning.message.label, text)
+        Translation.objects.add_translation(warning.link_url.label, link)
         return warning
 
     def _run(self) -> None:
         migration.remove_passed_deadlines(django_apps, None)
 
-    def test_blanks_urgent_need_text_in_every_language(self) -> None:
-        need = self._urgent_need("first_step", f"{FIRST_STEP_SENTENCE}.")
-        Translation.objects.edit_translation_by_id(need.warning_id, OTHER_LANG, "Fecha vieja 2025", manual=True)
+    def _run_translating(self, text: str) -> None:
+        with patch.object(migration, "Translate", _fake_translate(_translated(text))):
+            self._run()
 
-        self._run()
+    def test_removes_the_whole_sentence_from_the_description_in_every_language(self) -> None:
+        need = self._urgent_need("first_step")
 
-        self.assertEqual(_text(need.warning_id), "")
-        self.assertEqual(_text(need.warning_id, OTHER_LANG), "")
+        self._run_translating(FIRST_STEP_REMAINING)
+
+        self.assertEqual(_text(need.description_id), FIRST_STEP_REMAINING)
+        self.assertEqual(_text(need.description_id, OTHER_LANG), f"es: {FIRST_STEP_REMAINING}")
         self.assertEqual(_text(need.name_id), "Plain")
 
     def test_covers_the_notifiable_urgent_need(self) -> None:
-        need = self._urgent_need("first_step_notifiable", FIRST_STEP_SENTENCE)
-        self._run()
-        self.assertEqual(_text(need.warning_id), "")
+        need = self._urgent_need("first_step_notifiable")
+        self._run_translating(FIRST_STEP_REMAINING)
+        self.assertEqual(_text(need.description_id), FIRST_STEP_REMAINING)
 
     def test_leaves_other_urgent_needs_alone(self) -> None:
-        other = self._urgent_need("some_other_need", FIRST_STEP_SENTENCE)
+        other = self._urgent_need("some_other_need")
         self._run()
-        self.assertEqual(_text(other.warning_id), FIRST_STEP_SENTENCE)
+        self.assertEqual(_text(other.description_id), FIRST_STEP_DESCRIPTION)
 
-    def test_urgent_need_that_keeps_other_text_is_retranslated(self) -> None:
-        need = self._urgent_need("first_step", "", description=f"Save early. {FIRST_STEP_SENTENCE}.")
-        translated = {lang: f"{lang}: Save early." for lang in ALL_LANGS}
+    def test_a_field_that_is_only_the_sentence_is_blanked_in_every_language(self) -> None:
+        need = self._urgent_need("first_step", warning=FIRST_STEP_SENTENCE)
+        Translation.objects.edit_translation_by_id(need.warning_id, OTHER_LANG, "Fecha vieja 2025", manual=True)
 
-        with patch.object(migration, "Translate", _fake_translate({"Save early.": translated})):
-            self._run()
+        self._run_translating(FIRST_STEP_REMAINING)
 
-        self.assertEqual(_text(need.description_id), "Save early.")
-        self.assertEqual(_text(need.description_id, OTHER_LANG), "es: Save early.")
+        self.assertEqual(_text(need.warning_id), "")
+        self.assertEqual(_text(need.warning_id, OTHER_LANG), "")
 
-    def test_myspark_keeps_the_rest_of_the_warning_in_every_language(self) -> None:
-        warning = self._myspark(f"Open to Denver students. {MYSPARK_SENTENCE}.")
-        translated = {lang: f"{lang}: Open to Denver students." for lang in ALL_LANGS}
+    def test_myspark_warning_with_nothing_left_is_deleted_with_its_translations(self) -> None:
+        warning = self._myspark(MYSPARK_TEXT)
+        labels = [warning.message.label, warning.link_url.label, warning.link_text.label]
 
-        with patch.object(migration, "Translate", _fake_translate({"Open to Denver students.": translated})):
-            self._run()
+        self._run()
+
+        self.assertFalse(WarningMessage.objects.filter(external_name="myspark_date").exists())
+        self.assertFalse(Translation.objects.filter(label__in=labels).exists())
+
+    def test_myspark_warning_with_other_text_keeps_it_in_every_language(self) -> None:
+        warning = self._myspark(f"Open to Denver students. {MYSPARK_TEXT}")
+
+        self._run_translating("Open to Denver students.")
 
         self.assertEqual(_text(warning.message_id), "Open to Denver students.")
         self.assertEqual(_text(warning.message_id, OTHER_LANG), "es: Open to Denver students.")
 
+    def test_myspark_warning_with_a_link_is_not_deleted(self) -> None:
+        self._myspark(MYSPARK_TEXT, link="https://example.com/apply")
+        with self.assertRaises(RuntimeError):
+            self._run()
+        self.assertTrue(WarningMessage.objects.filter(external_name="myspark_date").exists())
+
     def test_translation_failure_stops_the_migration_before_english_changes(self) -> None:
-        text = f"Open to Denver students. {MYSPARK_SENTENCE}."
-        warning = self._myspark(text)
+        need = self._urgent_need("first_step")
 
         with patch.object(migration, "Translate", _fake_translate(error=RuntimeError("outage"))):
             with self.assertRaises(RuntimeError):
                 self._run()
 
-        self.assertEqual(_text(warning.message_id), text)
+        self.assertEqual(_text(need.description_id), FIRST_STEP_DESCRIPTION)
 
     def test_hand_edited_protected_translation_stops_the_migration_before_english_changes(self) -> None:
-        text = f"Open to Denver students. {MYSPARK_SENTENCE}."
-        warning = self._myspark(text)
-        Translation.objects.filter(pk=warning.message_id).update(no_auto=True)
+        need = self._urgent_need("first_step")
+        Translation.objects.filter(pk=need.description_id).update(no_auto=True)
         Translation.objects.edit_translation_by_id(
-            warning.message_id, OTHER_LANG, "Abierto. Antes del 30 de septiembre de 2026.", manual=True
+            need.description_id, OTHER_LANG, "Antes del 31 de diciembre de 2025.", manual=True
         )
 
         translate = _fake_translate({})
@@ -140,47 +181,42 @@ class RemovePassedDeadlinesTests(TestCase):
                 self._run()
 
         translate.return_value.bulk_translate.assert_not_called()
-        self.assertEqual(_text(warning.message_id), text)
+        self.assertEqual(_text(need.description_id), FIRST_STEP_DESCRIPTION)
 
     def test_protected_translation_without_hand_edits_is_still_retranslated(self) -> None:
-        warning = self._myspark(f"Open to Denver students. {MYSPARK_SENTENCE}.")
-        Translation.objects.filter(pk=warning.message_id).update(no_auto=True)
-        translated = {lang: f"{lang}: Open to Denver students." for lang in ALL_LANGS}
+        need = self._urgent_need("first_step")
+        Translation.objects.filter(pk=need.description_id).update(no_auto=True)
 
-        with patch.object(migration, "Translate", _fake_translate({"Open to Denver students.": translated})):
-            self._run()
+        self._run_translating(FIRST_STEP_REMAINING)
 
-        self.assertEqual(_text(warning.message_id, OTHER_LANG), "es: Open to Denver students.")
+        self.assertEqual(_text(need.description_id, OTHER_LANG), f"es: {FIRST_STEP_REMAINING}")
 
     def test_text_that_cannot_be_machine_translated_stops_the_migration(self) -> None:
-        self._myspark(f"Open to Denver students. {MYSPARK_SENTENCE}.")
+        self._urgent_need("first_step")
 
         with patch.object(migration, "is_auto_translatable", return_value=False):
             with patch.object(migration, "Translate", _fake_translate({})):
                 with self.assertRaises(RuntimeError):
                     self._run()
 
-    def test_sentence_inside_a_longer_one_stops_the_migration(self) -> None:
-        self._urgent_need("first_step", f"{FIRST_STEP_SENTENCE}, up to $400.")
+    def test_opening_words_in_the_middle_of_a_sentence_stop_the_migration(self) -> None:
+        self._urgent_need("first_step", description=f"Note that {FIRST_STEP_SENTENCE}")
         with self.assertRaises(RuntimeError):
             self._run()
 
-    def test_old_date_left_in_a_row_the_sentence_match_missed_stops_the_migration(self) -> None:
-        self._urgent_need("first_step", "Apply by December 31, 2025 for matching funds.")
+    def test_old_date_in_a_field_the_sentence_match_missed_stops_the_migration(self) -> None:
+        self._urgent_need("first_step", description="Plain", warning="Apply by December 31, 2025 for matching funds.")
         with self.assertRaises(RuntimeError):
             self._run()
 
     def test_old_date_left_in_another_language_stops_the_migration(self) -> None:
-        need = self._urgent_need("first_step", FIRST_STEP_SENTENCE)
+        self._urgent_need("first_step", description="Plain", warning=FIRST_STEP_SENTENCE)
         with patch.object(Translation.objects, "edit_translation_by_id"):
             with self.assertRaises(RuntimeError):
                 self._run()
-        # the stand-in changed nothing, so English still has the date; the error names it
-        self.assertEqual(_text(need.warning_id), FIRST_STEP_SENTENCE)
 
     def test_is_a_no_op_when_the_text_is_already_gone(self) -> None:
-        need = self._urgent_need("first_step", "")
-        warning = self._myspark("Open to Denver students.")
+        need = self._urgent_need("first_step", description=FIRST_STEP_REMAINING)
 
         translate = _fake_translate({})
         with patch.object(migration, "Translate", translate):
@@ -188,8 +224,7 @@ class RemovePassedDeadlinesTests(TestCase):
             self._run()
 
         translate.return_value.bulk_translate.assert_not_called()
-        self.assertEqual(_text(need.warning_id), "")
-        self.assertEqual(_text(warning.message_id), "Open to Denver students.")
+        self.assertEqual(_text(need.description_id), FIRST_STEP_REMAINING)
 
     def test_is_a_no_op_when_the_rows_do_not_exist(self) -> None:
         self._run()
