@@ -5,9 +5,9 @@
 - **White label**: KS
 - **Engine**: MFB Custom — Python
 - **Geographic scope**: statewide
-- **Policy/data year**: FY2026 (Fair Market Rents, income limits) and CY2026 (HUD inflation-adjusted amounts)
+- **Policy/data year**: FY2026 (Fair Market Rents, income limits) and CY2026 (HUD inflation-adjusted amounts); CY2027 deduction amounts from 2027-01-01
 - **Added to MFB**: not yet implemented — no `programs/programs/white_labels/ks/hcv` at benefits-api `3b87b908`
-- **Spec last updated**: 2026-09-09
+- **Spec last updated**: 2026-12-21
 - **Sources verified as of**: 2026-09-09
 
 ## Covered Eligibility Criteria
@@ -256,6 +256,8 @@ The outcome arises wherever 40 × the payment standard is at or below the applic
   - Source: Wichita Housing Authority HCV Administrative Plan, welfare rent — "Welfare rent does not apply in this locality." — [snapshot `2026-09-09--wichita-hcv-admin-plan-2026`](../program-maintenance/sources/ks/ks_hcv/2026-09-09--wichita-hcv-admin-plan-2026/content.md), accessed 2026-09-09
 
 **Deductions.** Adjusted income = gross income − ($500 × dependents) − $550 if the head, co-head or spouse is 62+ or has a disability. A dependent is any member other than the head or spouse who is under 18, a full-time student, or has a disability; a `fosterChild`-relationship member counts, and a member capped under (b)(14) still counts. The elderly/disabled deduction is a family-level flag, taken once, not a per-member count.
+
+**2027 update.** From 2027-01-01 the calculator uses HUD's CY2027 values: **$525** per dependent, **$575** for an elderly or disabled family, and the same **$525** for the § 5.609(b)(14) dependent-student earned-income cap. It switches on `Screen.get_reference_date()`, so earlier dates keep $500/$550/$500. HUD's CY2027 "Revised Amounts and Passbook Rate" notice was confirmed manually against these figures; no source snapshot is stored for it yet. Every scenario below is pinned to a 2026 reference date and uses the CY2026 figures. The CY2027 asset limit ($109,797) changes nothing, because no asset test is applied.
 
 `domesticPartner` is treated as a co-head: `HEAD_RELATIONSHIPS = ("headOfHousehold", "spouse", "domesticPartner")`, matching IL. `screener/models.py` treats `domesticPartner` as spouse-equivalent in `relationship_map()`/`is_spouse()` and returns False early in `is_dependent()`. Disability is read through `member.has_disability()`, which ORs `disabled`, `visually_impaired` and `long_term_disability` — never the `disabled` field alone.
 

@@ -12,12 +12,17 @@ the mock member rather than derived from a birth year, so the suite cannot drift
 as birthdays pass.
 """
 
+from datetime import date
+
 from django.test import TestCase
 from unittest.mock import Mock, patch
 
 from programs.framework.base import ProgramCalculator
 from programs.programs.testing_fixtures.custom_calculator import hud_ami
 from programs.programs.white_labels.il.hcv.calculator import IlHcv
+
+#: Any 2026 date works: scenarios use the CY2026 deductions before 2027-01-01.
+REFERENCE_DATE = date(2026, 8, 29)
 
 EARNED_TYPES = frozenset(("wages", "selfEmployment"))
 
@@ -75,7 +80,9 @@ def make_member(
 DERIVE = object()
 
 
-def make_calculator(members=None, household_size=DERIVE, county="Cook", zipcode="60623", rent=0):
+def make_calculator(
+    members=None, household_size=DERIVE, county="Cook", zipcode="60623", rent=0, reference_date=REFERENCE_DATE
+):
     if members is None:
         members = [make_member()]
     if household_size is DERIVE:
@@ -88,6 +95,7 @@ def make_calculator(members=None, household_size=DERIVE, county="Cook", zipcode=
     screen.household_members.all = Mock(return_value=members)
     screen.has_benefit = Mock(return_value=False)
     screen.has_base_benefit = Mock(return_value=False)
+    screen.get_reference_date = Mock(return_value=reference_date)
     # Only the `rent` expense type feeds the gross-rent proxy; `mortgage` is excluded.
     screen.calc_expenses = Mock(side_effect=lambda frequency, types: float(rent) if "rent" in types else 0.0)
     head = next((m for m in members if m.relationship == "headOfHousehold"), members[0] if members else None)
@@ -352,6 +360,40 @@ class TestIlHcvElderlyOrDisabledFamily(TestCase):
 
     def test_unknown_head_age_without_disability_does_not_qualify(self):
         self.assertFalse(self._is_elderly_or_disabled([make_member(age=None)]))
+
+
+class TestIlHcvCy2027Deductions(TestCase):
+    """HUD's CY2027 deductions apply from 2027-01-01 and not before."""
+
+    LAST_DAY_OF_2026 = date(2026, 12, 31)
+    FIRST_DAY_OF_2027 = date(2027, 1, 1)
+
+    def _family(self):
+        # Elderly head (62+) with one minor dependent, so both deductions apply.
+        return [make_member(age=70), make_member(age=10, relationship="child")]
+
+    def _adjusted(self, reference_date):
+        calc = make_calculator(members=self._family(), reference_date=reference_date)
+        return calc._adjusted_income(30_000)
+
+    def test_2026_values_apply_through_december_31_2026(self):
+        self.assertEqual(self._adjusted(self.LAST_DAY_OF_2026), 30_000 - 500 - 550)
+
+    def test_2027_values_apply_from_january_1_2027(self):
+        self.assertEqual(self._adjusted(self.FIRST_DAY_OF_2027), 30_000 - 525 - 575)
+
+    def test_2027_values_apply_later_in_2027(self):
+        self.assertEqual(self._adjusted(date(2027, 8, 1)), 30_000 - 525 - 575)
+
+    def test_dependent_student_earned_income_cap_moves_with_the_dependent_deduction(self):
+        members = [
+            make_member(age=40),
+            make_member(age=20, relationship="child", student_full_time=True, income={"wages": 6_000}),
+        ]
+        before = make_calculator(members=members, reference_date=self.LAST_DAY_OF_2026)._annual_income()
+        after = make_calculator(members=members, reference_date=self.FIRST_DAY_OF_2027)._annual_income()
+        self.assertEqual(before, 500)
+        self.assertEqual(after, 525)
 
 
 class TestIlHcvTotalTenantPayment(TestCase):

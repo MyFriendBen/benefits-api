@@ -109,7 +109,15 @@ def make_member(
 DERIVE = object()
 
 
-def make_calculator(members=None, household_size=DERIVE, county="Sedgwick County", zipcode="67202", rent=0, mortgage=0):
+def make_calculator(
+    members=None,
+    household_size=DERIVE,
+    county="Sedgwick County",
+    zipcode="67202",
+    rent=0,
+    mortgage=0,
+    reference_date=REFERENCE_DATE,
+):
     if members is None:
         members = [make_member(born=(1990, 3))]
     if household_size is DERIVE:
@@ -122,7 +130,7 @@ def make_calculator(members=None, household_size=DERIVE, county="Sedgwick County
     screen.household_members.all = Mock(return_value=members)
     screen.has_benefit = Mock(return_value=False)
     screen.has_base_benefit = Mock(return_value=False)
-    screen.get_reference_date = Mock(return_value=REFERENCE_DATE)
+    screen.get_reference_date = Mock(return_value=reference_date)
 
     # Both expense types are present, so a calculator that asks for `mortgage`
     # gets a non-zero answer and Scenario 21 catches it.
@@ -478,6 +486,40 @@ class TestKsHcvElderlyOrDisabledFamily(TestCase):
 
     def test_unknown_head_age_without_disability_does_not_qualify(self):
         self.assertFalse(self._flag([make_member(born=None, raw_age=None)]))
+
+
+class TestKsHcvCy2027Deductions(TestCase):
+    """HUD's CY2027 deductions apply from 2027-01-01 and not before."""
+
+    LAST_DAY_OF_2026 = date(2026, 12, 31)
+    FIRST_DAY_OF_2027 = date(2027, 1, 1)
+
+    def _family(self):
+        # Elderly head (62+) with one minor dependent, so both deductions apply.
+        return [make_member(born=(1960, 3)), make_member(born=(2016, 3), relationship="child")]
+
+    def _adjusted(self, reference_date):
+        calc = make_calculator(members=self._family(), reference_date=reference_date)
+        return calc._adjusted_income(30_000)
+
+    def test_2026_values_apply_through_december_31_2026(self):
+        self.assertEqual(self._adjusted(self.LAST_DAY_OF_2026), 30_000 - 500 - 550)
+
+    def test_2027_values_apply_from_january_1_2027(self):
+        self.assertEqual(self._adjusted(self.FIRST_DAY_OF_2027), 30_000 - 525 - 575)
+
+    def test_2027_values_apply_later_in_2027(self):
+        self.assertEqual(self._adjusted(date(2027, 8, 1)), 30_000 - 525 - 575)
+
+    def test_dependent_student_earned_income_cap_moves_with_the_dependent_deduction(self):
+        members = [
+            make_member(born=(1985, 3)),
+            make_member(born=(2006, 4), relationship="child", student_full_time=True, income={"wages": 6_000}),
+        ]
+        before = make_calculator(members=members, reference_date=self.LAST_DAY_OF_2026)._annual_income()
+        after = make_calculator(members=members, reference_date=self.FIRST_DAY_OF_2027)._annual_income()
+        self.assertEqual(before, 500)
+        self.assertEqual(after, 525)
 
 
 class TestKsHcvTotalTenantPayment(TestCase):

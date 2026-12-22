@@ -1,4 +1,5 @@
 import logging
+from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from types import MappingProxyType
 
@@ -55,6 +56,12 @@ class KsHcv(ProgramCalculator):
     # consistency with IL: one statewide figure cannot track each PHA's transition date.
     dependent_deduction_annual = 500
     elderly_disabled_deduction_annual = 550
+    # HUD's CY2027 values (Revised Amounts and Passbook Rate), effective 2027-01-01. The
+    # calculator switches to them by the screen's reference date, so no deploy is needed
+    # on the day. The § 5.609(b)(14) student cap moves with the dependent deduction.
+    deduction_update_date = date(2027, 1, 1)
+    dependent_deduction_annual_2027 = 525
+    elderly_disabled_deduction_annual_2027 = 575
     min_rent_monthly = 0
     min_elderly_age = 62
 
@@ -121,7 +128,7 @@ class KsHcv(ProgramCalculator):
         # § 5.609(b)(14): a dependent full-time student's earned income counts only
         # up to the dependent-deduction amount; the excess is excluded.
         if member.student_full_time and not self._is_head_or_spouse(member):
-            return min(earned, float(self.dependent_deduction_annual))
+            return min(earned, float(self._dependent_deduction()))
 
         return earned
 
@@ -189,12 +196,27 @@ class KsHcv(ProgramCalculator):
                 return True
         return False
 
+    def _uses_2027_deductions(self) -> bool:
+        return self.screen.get_reference_date() >= self.deduction_update_date
+
+    def _dependent_deduction(self) -> int:
+        """HUD's per-dependent deduction (§ 5.611(a)(1)) for the reference date."""
+        if self._uses_2027_deductions():
+            return self.dependent_deduction_annual_2027
+        return self.dependent_deduction_annual
+
+    def _elderly_disabled_deduction(self) -> int:
+        """HUD's elderly/disabled family deduction (§ 5.611(a)(2)) for the reference date."""
+        if self._uses_2027_deductions():
+            return self.elderly_disabled_deduction_annual_2027
+        return self.elderly_disabled_deduction_annual
+
     def _adjusted_income(self, annual_income: float) -> Decimal:
         """Annual income less the two modelled mandatory deductions, floored at zero
         (24 CFR 5.611(a))."""
-        deductions = self._count_dependents() * self.dependent_deduction_annual
+        deductions = self._count_dependents() * self._dependent_deduction()
         if self._is_elderly_or_disabled_family():
-            deductions += self.elderly_disabled_deduction_annual
+            deductions += self._elderly_disabled_deduction()
 
         return max(Decimal(0), Decimal(str(annual_income)) - Decimal(deductions))
 
