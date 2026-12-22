@@ -6,6 +6,7 @@ from programs.framework.pe_dependencies.receipt import (
     SSI_INCOME_TYPE,
     TANF_INCOME_TYPE,
     screen_reports_snap,
+    screen_reports_ssi_without_amount,
 )
 from screener.models import HouseholdMember
 
@@ -96,11 +97,16 @@ class HeadStartEligibility(ProgramCalculator, abstract=True):
         assistance and SSI income are left out. A ticked benefit and a program's eligibility
         are still read for the whole household, because the screener records those per
         household, not per person (spec `public_assistance_family_unit`).
+
+        SSI is read from the tile only when nobody reports an SSI amount. The screener derives
+        an SSI current benefit from any member's ``sSI`` income, so with an amount on file the
+        benefit can't tell a roommate's SSI from the family's, and the per-member income read
+        decides instead.
         """
         return (
             screen_reports_snap(self.screen)
             or self.screen.has_base_benefit("tanf")
-            or self.screen.has_base_benefit("ssi")
+            or screen_reports_ssi_without_amount(self.screen)
             or self._family_reports_cash_assistance_or_ssi()
             or self.any_program_eligible(self.gates_on_any)
         )
