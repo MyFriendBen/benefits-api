@@ -67,6 +67,13 @@ class NjEarlyHeadStartTestCase(CustomCalculatorTestCase):
 
         return screen
 
+    def derive_current_benefits(self, screen: Screen) -> None:
+        """Write the join table as the screener does on save, so an `sSI` income stream derives the
+        household's SSI current benefit with no tile ticked."""
+        seed_program(self.white_label, "nj_ssi_stand_in", base_program="ssi", active=True)
+        _write_current_benefits(screen, [])
+        screen.invalidate_current_benefits_cache()
+
     def receive(self, screen: Screen, base_program: str) -> None:
         name = f"nj_{base_program}_stand_in"
         seed_program(self.white_label, name, base_program=base_program)
@@ -198,6 +205,7 @@ class TestPublicAssistance(NjEarlyHeadStartTestCase):
         screen = self.household(3, head_wages=40_000)
         self.add_member(screen, "child", months(10))
         self.add_member(screen, "roommate", 50, yearly_income=10_000, income_type="sSI")
+        self.derive_current_benefits(screen)
 
         self.assert_ineligible(self.calculate(screen))
 
@@ -213,6 +221,7 @@ class TestPublicAssistance(NjEarlyHeadStartTestCase):
         screen = self.household(3, head_wages=40_000)
         self.add_member(screen, "child", months(10))
         self.add_member(screen, "boyfriendOrGirlfriend", 50, yearly_income=10_000, income_type="sSI")
+        self.derive_current_benefits(screen)
 
         self.assert_eligible(self.calculate(screen))
 
