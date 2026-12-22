@@ -35,6 +35,7 @@ from django.db.migrations.state import StateApps
 from integrations.clients.google_translate import Translate, is_auto_translatable
 
 if TYPE_CHECKING:
+    from programs.models import WarningMessage
     from translations.models import Translation
 
 # Each sentence is given by its opening words; it runs on to its own full stop.
@@ -46,26 +47,33 @@ MYSPARK_WARNING = "myspark_date"
 MYSPARK_SENTENCES = ("Applications open August 1, 2026", "Apply before September 30, 2026 for the fall cycle")
 
 # What must be gone from every language afterwards, whatever the stored wording was.
-FIRST_STEP_MARKER = "December 31, 2025"
-MYSPARK_MARKER = "September 30, 2026"
+FIRST_STEP_MARKERS = ("December 31, 2025",)
+MYSPARK_MARKERS = ("September 30, 2026", "August 1, 2026")
+
+
+_SPACE = r"[^\S\n]"  # whitespace other than a line break, a non-breaking space included
+# A stop ends a sentence only when whitespace and then something other than a lowercase letter follows,
+# so "$500.00/year" and "U.S. citizen" don't end it. A line end ends one too.
+_END = r"(?:[.!?](?=\s+[^a-z\s]|\s*$)|(?=" + _SPACE + r"*(?:\n|$)))"
+_START = rf"(?:^{_SPACE}*|(?<=[.!?])\s+)"
 
 
 def _sentence_body(opening: str) -> str:
-    # from the opening words to the stop that ends the sentence (or the end of the line or text)
-    return re.escape(opening) + r"[^.!?\n]*(?:[.!?]|(?=[ \t]*(?:\n|$)))"
+    # from the opening words to the stop that ends the sentence
+    return re.escape(opening) + r"(?:(?![.!?](?:\s+[^a-z\s]|\s*$))[^\n])*" + _END
 
 
 def contains_sentence(text: str, opening: str) -> bool:
     """True if a sentence of `text` starts with `opening`."""
-    return re.search(rf"(?m)(?:^|(?<=[.!?])[ \t]+){_sentence_body(opening)}", text) is not None
+    return re.search(rf"(?m){_START}{_sentence_body(opening)}", text) is not None
 
 
 def remove_sentence(text: str, opening: str) -> str:
     """`text` without the sentence that starts with `opening`, with the gap closed up."""
     body = _sentence_body(opening)
     # a sentence that is a line of its own takes the line with it
-    cleaned = re.sub(rf"(?m)^[ \t]*{body}[ \t]*(?:\n|$)", "", text)
-    cleaned = re.sub(rf"(?m)(?:^|(?<=[.!?])[ \t]+){body}", "", cleaned)
+    cleaned = re.sub(rf"(?m)^{_SPACE}*{body}{_SPACE}*(?:\n|$)", "", text)
+    cleaned = re.sub(rf"(?m){_START}{body}", "", cleaned)
     cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
     cleaned = re.sub(r" *\n *", "\n", cleaned)
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
@@ -118,19 +126,16 @@ def _apply_remaining(translation_id: int, remaining: str) -> None:
             f"Translation '{translation.label}' has text besides the passed deadline that can't be machine "
             f"translated. Edit it in the admin instead."
         )
-    # A protected row (no_auto and hand-edited) is skipped by the machine write below, and would keep the
-    # old date in its own language. Stop before anything changes rather than report success.
-    if translation.no_auto:
-        protected = [
-            lang
-            for lang in Translate.languages
-            if Translation.objects.language(lang).get(pk=translation_id).edited
-        ]
-        if protected:
-            raise RuntimeError(
-                f"Translation '{translation.label}' is protected from machine translation and hand-edited in "
-                f"{', '.join(protected)}, so the passed deadline would stay there. Edit it in the admin instead."
-            )
+    # The machine write below replaces every other language, so a hand-edited row would lose its edit, and a
+    # protected one (no_auto) is skipped and would keep the old date. Stop before anything changes.
+    hand_edited = [
+        lang for lang in Translate.languages if Translation.objects.language(lang).get(pk=translation_id).edited
+    ]
+    if hand_edited:
+        raise RuntimeError(
+            f"Translation '{translation.label}' is hand-edited in {', '.join(hand_edited)}, and re-translating "
+            f"it would replace that. Edit it in the admin instead."
+        )
     # strict, so a language Google mangles stops the migration instead of keeping the old date
     translated = Translate().bulk_translate(Translate.languages, [remaining]).get(remaining, {})
     Translation.objects.edit_translation_by_id(translation_id, settings.LANGUAGE_CODE, remaining, manual=True)
@@ -139,17 +144,18 @@ def _apply_remaining(translation_id: int, remaining: str) -> None:
             Translation.objects.edit_translation_by_id(translation_id, lang, translated[lang], manual=False)
 
 
-def _assert_gone(translation_ids: list[int], marker: str) -> None:
-    """Stop if `marker` is still in any language, so a missed or skipped row isn't reported as done."""
+def _assert_gone(translation_ids: list[int], markers: tuple[str, ...]) -> None:
+    """Stop if a marker is still in any language, so a missed or skipped row isn't reported as done."""
     from translations.models import Translation
 
     still_there = []
     for translation in Translation.objects.filter(pk__in=translation_ids).prefetch_related("translations"):
         for row in translation.translations.all():
-            if marker in (row.text or ""):
-                still_there.append(f"{translation.label} ({row.language_code})")
+            for marker in markers:
+                if marker in (row.text or ""):
+                    still_there.append(f"'{marker}' in {translation.label} ({row.language_code})")
     if still_there:
-        raise RuntimeError(f"'{marker}' is still in: {', '.join(sorted(still_there))}. Edit it in the admin instead.")
+        raise RuntimeError(f"The passed deadline is still in: {'; '.join(sorted(still_there))}. Edit it in the admin.")
 
 
 def _text_of(translation_id: int) -> str:
@@ -159,7 +165,7 @@ def _text_of(translation_id: int) -> str:
     return _english_text(translation).strip()
 
 
-def _delete_warning(warning) -> None:
+def _delete_warning(warning: "WarningMessage") -> None:
     """Delete a warning and the translation rows only it used."""
     from translations.models import Translation
 
@@ -198,17 +204,17 @@ def remove_passed_deadlines(apps: StateApps, schema_editor: BaseDatabaseSchemaEd
         remaining = _remaining_english(warning.message_id, MYSPARK_SENTENCES)
         if remaining is None:
             myspark_ids.append(warning.message_id)
-        elif not remaining and _text_of(warning.link_url_id):
+        elif not remaining and (_text_of(warning.link_url_id) or _text_of(warning.link_text_id)):
             # the link would be lost with the row; leave that call to a person
-            raise RuntimeError(f"Warning '{warning.external_name}' has a link, so it isn't deleted. Edit it in the admin.")
+            raise RuntimeError(f"Warning '{warning.external_name}' has a link or link text, so it isn't deleted. Edit it in the admin.")
         elif not remaining:
             _delete_warning(warning)
         else:
             myspark_ids.append(warning.message_id)
             _apply_remaining(warning.message_id, remaining)
 
-    _assert_gone(first_step_ids, FIRST_STEP_MARKER)
-    _assert_gone(myspark_ids, MYSPARK_MARKER)
+    _assert_gone(first_step_ids, FIRST_STEP_MARKERS)
+    _assert_gone(myspark_ids, MYSPARK_MARKERS)
     # Each edit cleared the cache before this transaction committed; clear it again once it has
     transaction.on_commit(_invalidate_translation_cache)
 

@@ -6,7 +6,7 @@ from django.apps import apps as django_apps
 from django.conf import settings
 from django.test import SimpleTestCase, TestCase
 
-from programs.models import UrgentNeed, UrgentNeedFunction, WarningMessage
+from programs.models import Program, UrgentNeed, UrgentNeedFunction, WarningMessage
 from screener.models import WhiteLabel
 from translations.models import Translation
 
@@ -71,6 +71,14 @@ class RemoveSentenceTests(SimpleTestCase):
     def test_keeps_paragraph_break(self) -> None:
         text = f"First.\n\n{self.deadline}.\n\nLast."
         self.assertEqual(migration.remove_sentence(text, self.deadline), "First.\n\nLast.")
+
+    def test_a_stop_inside_a_number_or_abbreviation_does_not_end_the_sentence(self) -> None:
+        text = f"Keep. {self.first} may get $500.00/year for the first 5 years, for U.S. citizens only. Next one."
+        self.assertEqual(migration.remove_sentence(text, self.first), "Keep. Next one.")
+
+    def test_an_indented_sentence_after_a_non_breaking_space_is_found(self) -> None:
+        self.assertTrue(migration.contains_sentence(f"  {self.first} may qualify.", self.first))
+        self.assertTrue(migration.contains_sentence(f"Intro.\u00a0{self.first} may qualify.", self.first))
 
     def test_a_sentence_on_its_own_line_takes_the_line(self) -> None:
         self.assertEqual(migration.remove_sentence(f"A\n{self.deadline}.\nB", self.deadline), "A\nB")
@@ -168,9 +176,8 @@ class RemovePassedDeadlinesTests(TestCase):
 
         self.assertEqual(_text(need.description_id), FIRST_STEP_DESCRIPTION)
 
-    def test_hand_edited_protected_translation_stops_the_migration_before_english_changes(self) -> None:
+    def test_hand_edited_translation_stops_the_migration_before_english_changes(self) -> None:
         need = self._urgent_need("first_step")
-        Translation.objects.filter(pk=need.description_id).update(no_auto=True)
         Translation.objects.edit_translation_by_id(
             need.description_id, OTHER_LANG, "Antes del 31 de diciembre de 2025.", manual=True
         )
@@ -215,8 +222,49 @@ class RemovePassedDeadlinesTests(TestCase):
             with self.assertRaises(RuntimeError):
                 self._run()
 
+    def test_a_myspark_variant_that_keeps_the_august_date_stops_the_migration(self) -> None:
+        self._myspark("Applications open on August 1, 2026. Apply before September 30, 2026 for the fall cycle.")
+        with patch.object(migration, "Translate", _fake_translate(_translated("Applications open on August 1, 2026."))):
+            with self.assertRaises(RuntimeError):
+                self._run()
+
+    def test_myspark_warning_with_only_one_of_the_sentences_keeps_the_other_text(self) -> None:
+        warning = self._myspark("Apply before September 30, 2026 for the fall cycle. See the website.")
+
+        self._run_translating("See the website.")
+
+        self.assertEqual(_text(warning.message_id), "See the website.")
+
+    def test_myspark_warning_with_link_text_only_is_not_deleted(self) -> None:
+        warning = self._myspark(MYSPARK_TEXT)
+        Translation.objects.add_translation(warning.link_text.label, "Apply here")
+        with self.assertRaises(RuntimeError):
+            self._run()
+
+    def test_a_translation_shared_with_another_warning_is_kept_when_the_warning_is_deleted(self) -> None:
+        warning = self._myspark(MYSPARK_TEXT)
+        other = WarningMessage.objects.new_warning("co", "_show", "other_warning")
+        other.link_url = warning.link_url
+        other.save()
+
+        self._run()
+
+        self.assertFalse(WarningMessage.objects.filter(external_name="myspark_date").exists())
+        self.assertTrue(Translation.objects.filter(label=warning.link_url.label).exists())
+
+    def test_myspark_warning_on_a_program_is_deleted(self) -> None:
+        warning = self._myspark(MYSPARK_TEXT)
+        program = Program.objects.new_program(white_label="co", name_abbreviated="myspark")
+        warning.programs.add(program)
+
+        self._run()
+
+        self.assertFalse(WarningMessage.objects.filter(external_name="myspark_date").exists())
+        self.assertTrue(Program.objects.filter(pk=program.pk).exists())
+
     def test_is_a_no_op_when_the_text_is_already_gone(self) -> None:
         need = self._urgent_need("first_step", description=FIRST_STEP_REMAINING)
+        warning = self._myspark("Open to Denver students.")
 
         translate = _fake_translate({})
         with patch.object(migration, "Translate", translate):
@@ -225,6 +273,7 @@ class RemovePassedDeadlinesTests(TestCase):
 
         translate.return_value.bulk_translate.assert_not_called()
         self.assertEqual(_text(need.description_id), FIRST_STEP_REMAINING)
+        self.assertEqual(_text(warning.message_id), "Open to Denver students.")
 
     def test_is_a_no_op_when_the_rows_do_not_exist(self) -> None:
         self._run()
