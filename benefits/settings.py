@@ -395,6 +395,9 @@ LOGGING["loggers"]["twilio.http_client"] = {"level": "WARNING"}
 # line with Twilio's error code and no number, in place of the Sentry error it was.
 LOGGING["loggers"]["screener.views"] = {"handlers": ["console"], "level": "INFO"}
 LOGGING["loggers"]["authentication.views"] = {"handlers": ["console"], "level": "INFO"}
+# One INFO line per outbound PolicyEngine request ("pe_request ..."), so call volume can be
+# counted from the logs.
+LOGGING["loggers"]["integrations.clients.policyengine.engines"] = {"handlers": ["console"], "level": "INFO"}
 
 # Cache Configuration
 # Uses Redis in production (REDIS_URL is set automatically by the Heroku Redis add-on).

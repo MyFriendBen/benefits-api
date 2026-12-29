@@ -1,7 +1,11 @@
+import logging
+import time
 from typing import Optional
 from django.core.cache import cache
 from decouple import config
 import requests
+
+logger = logging.getLogger(__name__)
 
 
 class PolicyEngineAPIError(RuntimeError):
@@ -103,17 +107,33 @@ class PrivateApiSim(Sim):
         }
 
         self.request_payload = data
+        started = time.monotonic()
+        status_code: Optional[int] = None
+        outcome = "ok"
         try:
             res = requests.post(self.pe_url, json=data, headers=headers, timeout=(5, 30))
+            status_code = res.status_code
             if res.status_code == 401:
                 cache.delete(_PE_TOKEN_CACHE_KEY)
             res.raise_for_status()
             self.response_json = res.json()
         except requests.RequestException as e:
+            outcome = "error"
             status_code = getattr(getattr(e, "response", None), "status_code", None)
             raise PolicyEngineAPIError(_request_failed_message(self.method_name, e), status_code) from e
         except ValueError as e:
+            outcome = "error"
             raise PolicyEngineAPIError(f"{self.method_name} returned non-JSON {e}") from e
+        finally:
+            # One line per outbound PolicyEngine request, so calls can be counted from the
+            # logs (e.g. `heroku logs` / log drain search for "pe_request"). Deliberately
+            # excludes the payload: it holds household data.
+            logger.info(
+                "pe_request outcome=%s status=%s duration_ms=%d",
+                outcome,
+                status_code,
+                (time.monotonic() - started) * 1000,
+            )
         if "result" not in self.response_json:
             raise PolicyEngineAPIError("Missing 'result' key in Policy Engine response")
         self.data = self.response_json["result"]
