@@ -4,13 +4,15 @@ from ..base import UrgentNeedFunction
 class CoLegalServices(UrgentNeedFunction):
     dependencies = ["income_amount", "income_frequency", "household_size", "age"]
     max_age = 60
+    fpl_percent = 1.25
 
     def eligible(self):
         """
-        Return True if the household is has an income bellow 200% FPL or someone in the household is over 60 years old
+        Return True if the household has an income at or below 125% FPL or someone in the household is over 60 years old
         """
-        fpl = self.urgent_need.year.as_dict()
-        is_income_eligible = self.screen.calc_gross_income("yearly", ["all"]) < fpl[self.screen.household_size]
+        income = self.screen.calc_gross_income("yearly", ["all"])
+        income_limit = int(self.urgent_need.year.get_limit(self.screen.household_size) * self.fpl_percent)
+        is_income_eligible = income <= income_limit
         is_age_eligible = self.screen.num_adults(age_max=self.max_age) > 0
         main_eligibility = is_age_eligible or is_income_eligible
         has_rent_or_mortgage = self.screen.has_expense(["rent", "mortgage"])
